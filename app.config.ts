@@ -6,8 +6,8 @@ const IS_PREVIEW = APP_VARIANT === "preview";
 
 // TODO: Rename these identifiers for your app.
 const BUNDLE_ID = "com.example.app";
-const BASE_APP_NAME = "React Native Template";
-const BASE_SCHEME = "rntemplate";
+const BASE_APP_NAME = "Cyfamod Technologies";
+const BASE_SCHEME = "cyfamod";
 
 const getUniqueIdentifier = () => {
   if (IS_DEV) return `${BUNDLE_ID}.dev`;
@@ -30,7 +30,7 @@ const getAppScheme = () => {
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: getAppName(),
-  slug: "react-native-template",
+  slug: "cyfamod-technologies",
   version: "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "light",

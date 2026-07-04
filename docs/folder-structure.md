@@ -4,7 +4,7 @@ This document describes the repository layout and the responsibility of each
 important directory. The path alias `~/*` maps to `src/*`.
 
 ```
-react-native-template/
+cyfamod-technologies/
 ├── .eas/
 │   └── workflows/              # EAS Workflows (preview + production pipelines)
 ├── .github/
