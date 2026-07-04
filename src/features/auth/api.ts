@@ -1,11 +1,20 @@
 import { axiosInstance, axiosPrivate } from "~/lib/config/axios";
-import type { Token, LoginDTO, User } from "./types";
+import type { Token, LoginDTO, StudentLoginDTO, User } from "./types";
 
 // TODO: Align these endpoints with your backend's auth API.
 const AuthService = {
   login: async (data: LoginDTO): Promise<Token> => {
     const { data: response } = await axiosInstance.post<{ data: Token }>(
       "/auth/signin",
+      data,
+    );
+    return response.data;
+  },
+
+  // TODO: point at your real student-auth endpoint.
+  studentLogin: async (data: StudentLoginDTO): Promise<Token> => {
+    const { data: response } = await axiosInstance.post<{ data: Token }>(
+      "/auth/student/signin",
       data,
     );
     return response.data;

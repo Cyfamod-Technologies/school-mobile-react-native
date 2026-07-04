@@ -1,9 +1,9 @@
-import { View, Text, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text } from "react-native";
 import { useState } from "react";
 import { Link } from "expo-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Screen } from "~/components/screen";
+import { AuthShell } from "~/components/auth-shell";
 import { Logo } from "~/components/logo";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
@@ -29,71 +29,56 @@ export default function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1"
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <Screen
-        variant="detail"
-        padded={false}
-        className="bg-transparent px-6"
-        contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
-      >
-        <View className="gap-8">
-          {/* Header */}
-          <View className="flex-col items-center gap-2">
-            <Logo size="lg" />
+    <AuthShell>
+      <View className="flex-col items-center gap-2">
+        <Logo size="lg" />
+        <Text className="text-sm text-muted-foreground">
+          Sign in to get started
+        </Text>
+      </View>
+
+      <View className="gap-4">
+        <FormField
+          control={control}
+          name="email"
+          type="email"
+          variant="auth"
+          label="Email"
+          placeholder="you@example.com"
+        />
+
+        <FormField
+          control={control}
+          name="password"
+          type="password"
+          variant="auth"
+          label="Password"
+          placeholder="••••••••"
+        />
+
+        <View className="mb-2 flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2">
+            <Checkbox
+              checked={keepLoggedIn}
+              onCheckedChange={setKeepLoggedIn}
+            />
             <Text className="text-sm text-muted-foreground">
-              Sign in to get started
+              Keep me logged in
             </Text>
           </View>
-
-          {/* Form */}
-          <View className="gap-4">
-            <FormField
-              control={control}
-              name="email"
-              type="email"
-              variant="auth"
-              label="Email"
-              placeholder="you@example.com"
-            />
-
-            <FormField
-              control={control}
-              name="password"
-              type="password"
-              variant="auth"
-              label="Password"
-              placeholder="••••••••"
-            />
-
-            {/* Keep me logged in + Forgot password */}
-            <View className="mb-8 flex-row items-center justify-between">
-              <View className="flex-row items-center gap-2">
-                <Checkbox
-                  checked={keepLoggedIn}
-                  onCheckedChange={setKeepLoggedIn}
-                />
-                <Text className="text-sm text-muted-foreground">
-                  Keep me logged in
-                </Text>
-              </View>
-              <Link href="/(auth)/forgot-password">
-                <Text className="text-sm text-primary">Forgot password?</Text>
-              </Link>
-            </View>
-
-            <Button
-              onPress={handleSubmit(onSubmit)}
-              loading={isPending || isSubmitting}
-              size="lg"
-            >
-              Login
-            </Button>
-          </View>
+          <Link href="/(auth)/forgot-password">
+            <Text className="text-sm text-primary">Forgot password?</Text>
+          </Link>
         </View>
-      </Screen>
-    </KeyboardAvoidingView>
+
+        <Button
+          onPress={handleSubmit(onSubmit)}
+          loading={isPending || isSubmitting}
+          size="lg"
+        >
+          Login
+        </Button>
+      </View>
+    </AuthShell>
   );
 }

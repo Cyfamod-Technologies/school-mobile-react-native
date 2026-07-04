@@ -6,8 +6,8 @@
 /**
  * Whether the light/dark theme switch (`ThemeToggle`) is shown.
  *
- * Visible by default; set `EXPO_PUBLIC_ENABLE_THEME_SWITCH="false"` to hide it —
- * e.g. to lock the app to a single theme.
+ * The app is light-mode only for now, so this is hidden by default; set
+ * `EXPO_PUBLIC_ENABLE_THEME_SWITCH="true"` to re-enable it.
  */
 export const isThemeSwitchEnabled =
-  process.env.EXPO_PUBLIC_ENABLE_THEME_SWITCH !== "false";
+  process.env.EXPO_PUBLIC_ENABLE_THEME_SWITCH === "true";

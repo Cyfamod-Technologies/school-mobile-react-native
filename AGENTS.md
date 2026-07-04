@@ -96,3 +96,4 @@ workflows/branch model, update [docs/dev.md](docs/dev.md) in the same change.
 - [docs/folder-structure.md](docs/folder-structure.md) — where everything lives
 - [docs/setup.md](docs/setup.md) — env vars, scripts, EAS
 - [docs/optimistic-updates.md](docs/optimistic-updates.md) — mutation pattern
+- [docs/student-app-features.md](docs/student-app-features.md) — planned feature spec for the student app

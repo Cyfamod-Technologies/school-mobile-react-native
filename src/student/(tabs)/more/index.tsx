@@ -2,39 +2,25 @@ import { View, Text, Pressable } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
-import { useThemeStore } from "~/lib/stores/theme-store";
-import { darkColors, lightColors } from "~/lib/colors";
+import { useThemeColors } from "~/lib/colors";
 
 interface MenuItemProps {
   label: string;
   description: string;
   icon: React.ComponentProps<typeof Ionicons>["name"];
-  iconColor: string;
-  iconBg: string;
   onPress: () => void;
 }
 
-function MenuItem({
-  label,
-  description,
-  icon,
-  iconColor,
-  iconBg,
-  onPress,
-}: MenuItemProps) {
-  const theme = useThemeStore((s) => s.theme);
-  const palette = theme === "dark" ? darkColors : lightColors;
+function MenuItem({ label, description, icon, onPress }: MenuItemProps) {
+  const colors = useThemeColors();
 
   return (
     <Pressable
       onPress={onPress}
       className="flex-row items-center gap-4 rounded-2xl border border-border bg-card p-4 active:opacity-70"
     >
-      <View
-        className="h-10 w-10 items-center justify-center rounded-full"
-        style={{ backgroundColor: iconBg }}
-      >
-        <Ionicons name={icon} size={20} color={iconColor} />
+      <View className="bg-primary/15 h-10 w-10 items-center justify-center rounded-full">
+        <Ionicons name={icon} size={20} color={colors.primary} />
       </View>
       <View className="flex-1 gap-0.5">
         <Text className="text-sm font-semibold text-foreground">{label}</Text>
@@ -43,7 +29,7 @@ function MenuItem({
       <Ionicons
         name="chevron-forward"
         size={16}
-        color={palette["muted-foreground"]}
+        color={colors["muted-foreground"]}
       />
     </Pressable>
   );
@@ -58,8 +44,6 @@ export default function MoreMenuScreen() {
         label="Settings"
         description="Profile, theme, and account"
         icon="settings-outline"
-        iconColor="#60A5FA"
-        iconBg="rgba(96,165,250,0.12)"
         onPress={() => router.push("/(tabs)/more/settings")}
       />
     </Screen>

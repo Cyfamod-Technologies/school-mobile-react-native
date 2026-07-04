@@ -14,17 +14,16 @@ interface LogoProps {
   textClassName?: string;
 }
 
-// TODO: Replace the placeholder icon below with your app's brand.
 // Wordmark comes from app.config.ts's per-route `name`, so it's correct for
 // whichever of src/staff, src/student, src/parent this build targets.
 const APP_NAME = Constants.expoConfig?.name ?? "App";
 
-const sizes: Record<LogoSize, { icon: number; text: string }> = {
-  xs: { icon: 16, text: "text-base" },
-  sm: { icon: 24, text: "text-lg" },
-  default: { icon: 32, text: "text-2xl" },
-  lg: { icon: 48, text: "text-3xl" },
-  xl: { icon: 64, text: "text-4xl" },
+const sizes: Record<LogoSize, { icon: number; badge: number; text: string }> = {
+  xs: { icon: 12, badge: 24, text: "text-base" },
+  sm: { icon: 16, badge: 32, text: "text-lg" },
+  default: { icon: 20, badge: 40, text: "text-2xl" },
+  lg: { icon: 28, badge: 56, text: "text-3xl" },
+  xl: { icon: 40, badge: 76, text: "text-4xl" },
 };
 
 export function Logo({
@@ -33,7 +32,7 @@ export function Logo({
   className,
   textClassName,
 }: LogoProps) {
-  const { icon: iconSize, text: textSize } = sizes[size];
+  const { icon: iconSize, badge: badgeSize, text: textSize } = sizes[size];
   const isIconOnly = variant === "icon";
   const colors = useThemeColors();
 
@@ -44,14 +43,19 @@ export function Logo({
       accessibilityLabel={`${APP_NAME} logo`}
       accessibilityRole="image"
     >
-      <Ionicons name="cube" size={iconSize} color={colors.primary} />
+      <View
+        className="items-center justify-center rounded-full bg-primary"
+        style={{ width: badgeSize, height: badgeSize }}
+      >
+        <Ionicons
+          name="school"
+          size={iconSize}
+          color={colors["primary-foreground"]}
+        />
+      </View>
       {!isIconOnly && (
         <Text
-          className={cn(
-            "font-bold text-black dark:text-white",
-            textSize,
-            textClassName,
-          )}
+          className={cn("font-bold text-secondary", textSize, textClassName)}
           accessibilityElementsHidden
         >
           {APP_NAME}

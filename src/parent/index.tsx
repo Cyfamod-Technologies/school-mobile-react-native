@@ -8,17 +8,12 @@ import Animated, {
   withTiming,
   Easing,
 } from "react-native-reanimated";
+import { AuthShell } from "~/components/auth-shell";
 import { Logo } from "~/components/logo";
 import { Button } from "~/components/ui/button";
 import { hasToken } from "~/lib/secure-storage";
-import { darkColors, lightColors } from "~/lib/colors";
-import { useThemeStore } from "~/lib/stores/theme-store";
 
 export default function SplashIndex() {
-  const { theme } = useThemeStore();
-  const isDark = theme === "dark";
-  const palette = isDark ? darkColors : lightColors;
-
   const contentOpacity = useSharedValue(0);
   const contentTranslateY = useSharedValue(16);
 
@@ -41,7 +36,7 @@ export default function SplashIndex() {
       150,
       withTiming(0, { duration: 500, easing: Easing.out(Easing.quad) }),
     );
-  }, [showGetStarted]);
+  }, [showGetStarted, contentOpacity, contentTranslateY]);
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity: contentOpacity.value,
@@ -49,36 +44,38 @@ export default function SplashIndex() {
   }));
 
   return (
-    <View className="flex-1 items-center justify-center bg-background px-6">
-      <StatusBar
-        barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={palette.background}
-      />
+    <AuthShell card={false}>
+      <StatusBar barStyle="light-content" />
 
-      <Logo size="xl" />
+      <View className="flex-1 items-center justify-center">
+        <Logo size="xl" />
 
-      {showGetStarted && (
-        <Animated.View
-          style={[
-            contentStyle,
-            { position: "absolute", bottom: 0, left: 0, right: 0 },
-          ]}
-          className="gap-6 px-6 pb-24"
-        >
-          <View className="gap-2">
-            <Text className="text-3xl font-medium text-foreground">
-              Welcome
-            </Text>
-            <Text className="text-sm leading-relaxed text-muted-foreground">
-              A starting point for your next React Native app.
-            </Text>
-          </View>
+        {showGetStarted && (
+          <Animated.View
+            style={[
+              contentStyle,
+              { position: "absolute", bottom: 0, left: 0, right: 0 },
+            ]}
+            className="gap-6 pb-6"
+          >
+            <View className="items-center gap-2">
+              <Text className="text-3xl font-bold text-card">Welcome</Text>
+              <Text className="text-card/80 text-center text-sm leading-relaxed">
+                Stay connected to your child&apos;s progress, all in one place.
+              </Text>
+            </View>
 
-          <Button size="lg" onPress={() => router.replace("/(auth)/login")}>
-            Get started
-          </Button>
-        </Animated.View>
-      )}
-    </View>
+            <Button
+              size="lg"
+              className="bg-card"
+              textClassName="text-secondary"
+              onPress={() => router.replace("/(auth)/login")}
+            >
+              Get started
+            </Button>
+          </Animated.View>
+        )}
+      </View>
+    </AuthShell>
   );
 }

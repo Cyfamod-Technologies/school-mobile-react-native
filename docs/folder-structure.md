@@ -22,7 +22,8 @@ cyfamod-technologies/
 │   ├── components/             # Shared app components
 │   │   ├── forms/              # Form field components (form-field, date-time-field)
 │   │   ├── ui/                 # Reusable UI primitives
-│   │   └── screen.tsx          # Reusable safe-area scroll container
+│   │   ├── screen.tsx          # Reusable safe-area scroll container
+│   │   └── auth-shell.tsx      # Gradient + card shell shared by all auth screens
 │   ├── features/               # Domain feature modules (auth, app-version)
 │   ├── hooks/                  # Shared hooks (auth store)
 │   ├── lib/                    # App infrastructure & utilities

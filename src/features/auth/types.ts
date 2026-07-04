@@ -7,6 +7,12 @@ export interface LoginDTO {
   password: string;
 }
 
+/** Students log in with their admission number instead of an email. */
+export interface StudentLoginDTO {
+  admissionNumber: string;
+  password: string;
+}
+
 /** Shape returned by GET /auth/me — adjust to match your backend. */
 export interface User {
   email: string;

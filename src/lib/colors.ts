@@ -1,55 +1,59 @@
 import { useThemeStore } from "~/lib/stores/theme-store";
 
-// Dark mode palette — matches the web's .dark CSS vars (oklch → hex)
+// Dark mode palette — amber/navy brand, kept for infra completeness.
+// Hidden by default (see EXPO_PUBLIC_ENABLE_THEME_SWITCH in .env.example).
 export const darkColors = {
   background: "#0B0F14",
   foreground: "#F8FAFC",
-  authBackground: "#1A2230",
+  authBackground: "#241C63",
+  authGradientStart: "#5A4BD1",
+  authGradientEnd: "#241C63",
   card: "#03060880",
   "card-foreground": "#F8FAFC",
   popover: "#1E293B",
   "popover-foreground": "#F8FAFC",
-  primary: "#6ECAFF",
-  "primary-foreground": "#0F172A",
-  secondary: "#334155",
+  primary: "#F5B454",
+  "primary-foreground": "#0B2A4A",
+  secondary: "#13385C",
   "secondary-foreground": "#F8FAFC",
   muted: "#1E293B",
   "muted-foreground": "#CED1DB",
-  accent: "#1E3A5F",
-  "accent-foreground": "#60A5FA",
+  accent: "#3A2E12",
+  "accent-foreground": "#F5B454",
   destructive: "#EF4444",
   "destructive-foreground": "#F8FAFC",
   border: "#1E293B",
   input: "#0B0F1480",
-  ring: "#60A5FA",
+  ring: "#F5B454",
   success: "#22C55E",
   warning: "#F59E0B",
 } as const;
 
-// Light mode palette — derived from the web frontend's :root CSS vars (oklch → hex)
-// oklch(0.985 0.004 248) → #F8FAFC  |  oklch(37% 0.013 285) → #334155
-// oklch(0.52 0.12 235)  → #2F7DC4  |  oklch(0.91 0.015 248) → #CBD5E1
+// Light mode palette — Cyfamod brand: amber primary, deep navy secondary,
+// purple gradient auth background (see AuthShell).
 export const lightColors = {
   background: "#F8FAFC",
   foreground: "#334155",
-  authBackground: "#EEF2F7",
+  authBackground: "#4C3FBF",
+  authGradientStart: "#6C5CE7",
+  authGradientEnd: "#3B2FA0",
   card: "#FFFFFF",
   "card-foreground": "#334155",
   popover: "#FFFFFF",
   "popover-foreground": "#334155",
-  primary: "#2F7DC4",
-  "primary-foreground": "#F8FAFC",
-  secondary: "#EEF2F7",
-  "secondary-foreground": "#334155",
+  primary: "#F2A93D",
+  "primary-foreground": "#0B2A4A",
+  secondary: "#0B2A4A",
+  "secondary-foreground": "#F8FAFC",
   muted: "#EEF2F7",
   "muted-foreground": "#64748B",
-  accent: "#EEF2F7",
-  "accent-foreground": "#1E293B",
+  accent: "#FDF1DE",
+  "accent-foreground": "#0B2A4A",
   destructive: "#DC2626",
   "destructive-foreground": "#FFFFFF",
   border: "#CBD5E1",
   input: "#CBD5E1",
-  ring: "#2F7DC4",
+  ring: "#F2A93D",
   success: "#16A34A",
   warning: "#D97706",
 } as const;

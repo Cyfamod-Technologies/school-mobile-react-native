@@ -12,7 +12,7 @@ export default function HomeScreen() {
       <View className="gap-1">
         <Text className="text-2xl font-semibold text-foreground">Home</Text>
         <Text className="text-sm text-muted-foreground">
-          This is your starting screen. Build your app from here.
+          Your classes and students will show up here.
         </Text>
       </View>
 

@@ -1,21 +1,14 @@
 import { Stack } from "expo-router";
-import { ThemeToggle } from "~/components/theme-toggle";
-import { useThemeStore } from "~/lib/stores/theme-store";
-import { darkColors, lightColors } from "~/lib/colors";
+import { useThemeColors } from "~/lib/colors";
 
 export default function AuthLayout() {
-  const theme = useThemeStore((s) => s.theme);
-  const palette = theme === "dark" ? darkColors : lightColors;
+  const colors = useThemeColors();
 
   return (
     <Stack
       screenOptions={{
-        headerShown: true,
-        headerStyle: { backgroundColor: palette.authBackground },
-        headerShadowVisible: false,
-        headerTitle: () => null,
-        headerRight: () => <ThemeToggle />,
-        contentStyle: { backgroundColor: palette.authBackground },
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.authBackground },
         animation: "slide_from_right",
       }}
     />

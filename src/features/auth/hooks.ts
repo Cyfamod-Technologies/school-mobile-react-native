@@ -52,6 +52,36 @@ export function useLogin() {
   });
 }
 
+export function useStudentLogin() {
+  const { setAuthToken } = useAuthStore();
+
+  return useMutation({
+    mutationFn: AuthService.studentLogin,
+    onSuccess: async (data) => {
+      setAuthToken(data);
+      axiosPrivate.defaults.headers.common["Authorization"] =
+        `Bearer ${data.access}`;
+      await saveToken(data.access);
+      router.replace("/(tabs)");
+    },
+    onError: (error) => {
+      const errorData = (error as AxiosError).response
+        ?.data as ApiErrorResponse;
+      handleApiError(error, {
+        404: () =>
+          notifyError({
+            message:
+              "Invalid credentials, please check your inputs and try again",
+          }),
+        401: () =>
+          notifyError({
+            message: errorData?.message || "Authentication failed",
+          }),
+      });
+    },
+  });
+}
+
 export function useLogout() {
   const { clearAuthToken, token } = useAuthStore();
 
