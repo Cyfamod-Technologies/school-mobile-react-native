@@ -92,7 +92,12 @@ export default function StudentLoginScreen() {
         </Button>
 
         {isDemoModeEnabled && (
-          <Button variant="outline" className="w-fit" size="sm" onPress={fillDemoCredentials}>
+          <Button
+            variant="outline"
+            className="w-fit"
+            size="sm"
+            onPress={fillDemoCredentials}
+          >
             Use demo login
           </Button>
         )}
