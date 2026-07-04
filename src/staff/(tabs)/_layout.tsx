@@ -2,6 +2,7 @@ import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { darkColors, lightColors } from "~/lib/colors";
+import { createTabScreenOptions } from "~/lib/navigation/tab-screen-options";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -32,23 +33,7 @@ export default function TabLayout() {
   const palette = theme === "dark" ? darkColors : lightColors;
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: palette.background },
-        tabBarStyle: {
-          backgroundColor: palette.background,
-          borderTopColor: palette.border,
-          borderTopWidth: 1,
-        },
-        tabBarActiveTintColor: palette.primary,
-        tabBarInactiveTintColor: palette["muted-foreground"],
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontFamily: "DMSans-Medium",
-        },
-      }}
-    >
+    <Tabs screenOptions={createTabScreenOptions(palette)}>
       {TABS.map(({ name, title, icon, iconFocused }) => (
         <Tabs.Screen
           key={name}
