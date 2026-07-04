@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { useThemeColors } from "~/lib/colors";
+import { cardShadow } from "~/components/ui/card";
 
 interface MenuItemProps {
   label: string;
@@ -17,7 +18,8 @@ function MenuItem({ label, description, icon, onPress }: MenuItemProps) {
   return (
     <Pressable
       onPress={onPress}
-      className="flex-row items-center gap-4 rounded-2xl border border-border bg-card p-4 active:opacity-70"
+      className="flex-row items-center gap-4 rounded-2xl bg-card p-4 active:opacity-70"
+      style={cardShadow}
     >
       <View className="bg-primary/15 h-10 w-10 items-center justify-center rounded-full">
         <Ionicons name={icon} size={20} color={colors.primary} />

@@ -44,11 +44,11 @@ export default function SplashIndex() {
   }));
 
   return (
-    <AuthShell card={false}>
+    <AuthShell card={false} scroll={false}>
       <StatusBar barStyle="light-content" />
 
       <View className="flex-1 items-center justify-center">
-        <Logo size="xl" />
+        <Logo size="xl" textClassName="text-white" />
 
         {showGetStarted && (
           <Animated.View

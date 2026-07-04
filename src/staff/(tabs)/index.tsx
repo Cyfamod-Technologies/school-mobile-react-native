@@ -20,12 +20,14 @@ function StatCard({
   const colors = useThemeColors();
 
   return (
-    <Card className="flex-1 items-center gap-2">
-      <View className="bg-primary/15 h-10 w-10 items-center justify-center rounded-full">
-        <Ionicons name={icon} size={20} color={colors.primary} />
+    <Card className="flex-1 gap-3">
+      <View className="flex-row items-center justify-between">
+        <Text className="text-xs text-muted-foreground">{label}</Text>
+        <View className="bg-primary/15 h-8 w-8 items-center justify-center rounded-full">
+          <Ionicons name={icon} size={16} color={colors.primary} />
+        </View>
       </View>
-      <Text className="text-2xl font-bold text-foreground">{value}</Text>
-      <Text className="text-xs text-muted-foreground">{label}</Text>
+      <Text className="text-3xl font-bold text-foreground">{value}</Text>
     </Card>
   );
 }

@@ -10,6 +10,10 @@ interface AuthShellProps {
   /** Render children directly on the gradient (no white card). Used by the
    * splash/landing screen, which has no form to contain. */
   card?: boolean;
+  /** Set to false for screens that need precise full-height layout (e.g. the
+   * splash screen's absolutely-positioned bottom content) rather than a
+   * scrolling form. Defaults to true. */
+  scroll?: boolean;
   className?: string;
 }
 
@@ -22,6 +26,7 @@ interface AuthShellProps {
 export function AuthShell({
   children,
   card = true,
+  scroll = true,
   className,
 }: AuthShellProps) {
   const colors = useThemeColors();
@@ -38,13 +43,14 @@ export function AuthShell({
         <Screen
           variant="detail"
           padded={false}
+          scroll={scroll}
           className="bg-transparent px-6"
           contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
         >
           <View
             className={cn(
               card && "gap-8 rounded-3xl bg-card p-6 shadow-lg",
-              !card && "gap-8",
+              !card && "flex-1 gap-8",
               className,
             )}
           >

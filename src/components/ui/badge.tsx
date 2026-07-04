@@ -47,22 +47,22 @@ const variantStylesDark: Record<BadgeVariant, VariantStyle> = {
 /** Light UI: slightly richer fills + stronger borders so chips stay legible on pale surfaces. */
 const variantStylesLight: Record<BadgeVariant, VariantStyle> = {
   default: {
-    container: "border border-primary/40 bg-primary/12",
+    container: "border border-primary bg-primary/12",
     text: "text-primary",
     dot: "bg-primary",
   },
   success: {
-    container: "border border-success/35 bg-success/15",
+    container: "border border-success bg-success/15",
     text: "text-success",
     dot: "bg-success",
   },
   destructive: {
-    container: "border border-destructive/35 bg-destructive/15",
+    container: "border border-destructive bg-destructive/15",
     text: "text-destructive",
     dot: "bg-destructive",
   },
   warning: {
-    container: "border border-warning/35 bg-warning/15",
+    container: "border border-warning bg-warning/15",
     text: "text-warning",
     dot: "bg-warning",
   },
