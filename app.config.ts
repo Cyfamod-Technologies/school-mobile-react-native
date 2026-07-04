@@ -86,6 +86,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: "light",
   newArchEnabled: true,
   scheme: getAppScheme(),
+  icon: "./assets/icon.png",
   ios: {
     supportsTablet: true,
     bundleIdentifier: getUniqueIdentifier(),
@@ -95,8 +96,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
-    // TODO: add an adaptiveIcon once you have brand assets.
     package: getUniqueIdentifier(),
+    // TODO: Replace with each app's real brand icon once available.
+    adaptiveIcon: {
+      foregroundImage: "./assets/adaptive-icon.png",
+      backgroundColor: "#0B2A4A",
+    },
+  },
+  web: {
+    favicon: "./assets/favicon.png",
   },
   plugins: [
     "expo-router",
@@ -119,7 +127,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#0F172A",
+        image: "./assets/splash-icon.png",
+        backgroundColor: "#0B2A4A",
         resizeMode: "contain",
       },
     ],

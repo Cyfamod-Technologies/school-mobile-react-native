@@ -110,7 +110,9 @@ export function useForgotPassword() {
       notifySuccess({
         message: "Password reset email sent. Please check your inbox.",
       });
-      router.push("/(auth)/reset-password");
+      router.push(
+        "/(auth)/reset-password" as Parameters<typeof router.push>[0],
+      );
     },
     onError: (error) => {
       handleApiError(error, {
