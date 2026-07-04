@@ -9,27 +9,39 @@ const IS_PREVIEW = APP_VARIANT === "preview";
 export type AppRoute = "staff" | "student" | "parent";
 const ROUTE = (process.env.EXPO_PUBLIC_ROUTE ?? "staff") as AppRoute;
 
+// EAS project owner (org) for all 3 apps.
+const EAS_OWNER = "cyfamod-technologies";
+
 const ROUTE_CONFIG: Record<
   AppRoute,
-  { bundleId: string; appName: string; scheme: string; slug: string }
+  {
+    bundleId: string;
+    appName: string;
+    scheme: string;
+    slug: string;
+    projectId: string;
+  }
 > = {
   staff: {
     bundleId: "com.cyfamod.staff",
     appName: "Cyfamod Staff",
     scheme: "cyfamod-staff",
-    slug: "cyfamod-staff",
+    slug: "cyfamod-staff-app",
+    projectId: "58789254-f87a-476b-954b-ca6e24e4a096",
   },
   student: {
     bundleId: "com.cyfamod.student",
     appName: "Cyfamod Student",
     scheme: "cyfamod-student",
-    slug: "cyfamod-student",
+    slug: "cyfamod-student-app",
+    projectId: "3ca20a91-9a31-4ae2-b01a-b7a3eea54586",
   },
   parent: {
     bundleId: "com.cyfamod.parent",
     appName: "Cyfamod Parent",
     scheme: "cyfamod-parent",
-    slug: "cyfamod-parent",
+    slug: "cyfamod-parent-app",
+    projectId: "2dab6aa5-73bf-4cc8-af2d-5e6155604659",
   },
 };
 
@@ -44,6 +56,7 @@ const {
   appName: BASE_APP_NAME,
   scheme: BASE_SCHEME,
   slug: SLUG,
+  projectId: PROJECT_ID,
 } = ROUTE_CONFIG[ROUTE];
 
 const getUniqueIdentifier = () => {
@@ -135,14 +148,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       ios: "https://apps.apple.com/app/id000000000",
       android: `https://play.google.com/store/apps/details?id=${BUNDLE_ID}`,
     },
-    // TODO: Add this route's EAS projectId after running `eas init` (once per route).
-    // eas: { projectId: "" },
+    eas: { projectId: PROJECT_ID },
   },
-  // TODO: Point updates.url at your own EAS project once configured.
-  // updates: { url: "https://u.expo.dev/<your-project-id>" },
+  updates: { url: `https://u.expo.dev/${PROJECT_ID}` },
   runtimeVersion: {
     policy: "appVersion",
   },
-  // TODO: Set your Expo account/organization owner.
-  // owner: "your-expo-account",
+  owner: EAS_OWNER,
 });
