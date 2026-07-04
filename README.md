@@ -1,4 +1,4 @@
-# React Native Template
+# Cyfamod Technologies
 
 An opinionated Expo React Native starter template. It ships the scaffolding an
 app needs on day one — authentication flow, tab navigation, a themed UI kit,
