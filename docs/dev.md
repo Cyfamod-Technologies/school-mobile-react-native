@@ -30,11 +30,13 @@ deployments stay predictable.
 ## End-to-end workflow
 
 1. **Branch from `main`** — sync `main`, then create a feature branch.
-2. **Develop and test locally** — run `npm run dev` and use the development
-   client (not Expo Go).
+2. **Develop and test locally** — run `npm run dev:staff` (or `:student` /
+   `:parent`) and use the development client (not Expo Go).
 3. **Open a PR into `main`** — GitHub Actions CI (`.github/workflows/ci.yml`)
-   runs format check, lint, type-check, and build. Get review + green CI, then
-   merge.
+   runs format check, lint, and type-check once (they're route-agnostic —
+   one `tsconfig`/`eslint` pass covers `src/staff`, `src/student`, and
+   `src/parent`), then runs `expo export` once per route in a matrix job to
+   catch route-specific bundling issues. Get review + green CI, then merge.
    - **What else runs:** the merge (a push to `main`) triggers the EAS Workflow
      **Deploy to preview** (`.eas/workflows/publish-preview-update.yml`). It
      fingerprints the project, reuses an existing native build when the

@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "expo-web-staff",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "EXPO_PUBLIC_ROUTE=staff",
+        "expo",
+        "start",
+        "--web"
+      ],
+      "port": 8081
+    },
+    {
+      "name": "expo-web-student",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "EXPO_PUBLIC_ROUTE=student",
+        "expo",
+        "start",
+        "--web"
+      ],
+      "port": 8082
+    },
+    {
+      "name": "expo-web-parent",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "EXPO_PUBLIC_ROUTE=parent",
+        "expo",
+        "start",
+        "--web"
+      ],
+      "port": 8083
+    }
+  ]
+}

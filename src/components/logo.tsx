@@ -1,4 +1,5 @@
 import { View, Text } from "react-native";
+import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import { cn } from "~/lib/utils/helpers";
 import { useThemeColors } from "~/lib/colors";
@@ -13,8 +14,10 @@ interface LogoProps {
   textClassName?: string;
 }
 
-// TODO: Replace the placeholder icon + wordmark below with your app's brand.
-const APP_NAME = "App";
+// TODO: Replace the placeholder icon below with your app's brand.
+// Wordmark comes from app.config.ts's per-route `name`, so it's correct for
+// whichever of src/staff, src/student, src/parent this build targets.
+const APP_NAME = Constants.expoConfig?.name ?? "App";
 
 const sizes: Record<LogoSize, { icon: number; text: string }> = {
   xs: { icon: 16, text: "text-base" },

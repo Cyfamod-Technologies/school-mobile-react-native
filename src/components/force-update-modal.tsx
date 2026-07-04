@@ -13,14 +13,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { useThemeColors } from "~/lib/colors";
 import { useGetAppVersionConfig } from "~/features/app-version/hooks";
 
-// ─── Store URLs ───────────────────────────────────────────────────────────────
-// TODO: Replace with your real store links once the app is published.
-const APP_STORE_URL = "https://apps.apple.com/app/id000000000";
+// ─── Store URLs & name ──────────────────────────────────────────────────────
+// Sourced from app.config.ts's per-route `extra.storeUrls`/`name`, so this
+// stays a single shared component across src/staff, src/student, src/parent.
+const APP_STORE_URL =
+  Constants.expoConfig?.extra?.storeUrls?.ios ??
+  "https://apps.apple.com/app/id000000000";
 const PLAY_STORE_URL =
+  Constants.expoConfig?.extra?.storeUrls?.android ??
   "https://play.google.com/store/apps/details?id=com.example.app";
 
-// TODO: Replace with your app's display name.
-const APP_NAME = "the app";
+const APP_NAME = Constants.expoConfig?.name ?? "the app";
 
 const STORAGE_KEY = "FORCE_UPDATE_DISMISS_COUNT";
 const MAX_DISMISSALS = 3;

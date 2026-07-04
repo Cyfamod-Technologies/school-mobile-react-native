@@ -11,7 +11,9 @@ cyfamod-technologies/
 │   └── workflows/              # GitHub Actions CI (lint, format, typecheck, build)
 ├── docs/                       # Developer documentation (this folder)
 ├── src/
-│   ├── app/                    # Expo Router file-based routes
+│   ├── staff/                  # Expo Router routes for the staff app
+│   ├── student/                # Expo Router routes for the student app
+│   ├── parent/                 # Expo Router routes for the parent app
 │   │   ├── _layout.tsx         # Root layout (fonts, providers, theme, global UI)
 │   │   ├── global.css          # NativeWind global stylesheet entry
 │   │   ├── index.tsx           # Splash/landing screen
@@ -51,16 +53,30 @@ push to `prod`). See [dev.md](./dev.md).
 GitHub Actions `ci.yml` runs on PRs into `main`: install, format check, lint,
 type-check, and build (`expo export`).
 
-## `src/app`
+## `src/staff`, `src/student`, `src/parent`
 
-Expo Router routes. Folder and file names define the navigation tree;
-`_layout.tsx` files define nested navigators/stacks. `global.css` is the
-NativeWind stylesheet entry (referenced by `metro.config.js`).
+One Expo project serves 3 audience-specific apps — staff, student, and
+parent — that share every component, hook, feature, and lib in `src/`. Each
+folder is a self-contained Expo Router root (its own `_layout.tsx`,
+`index.tsx`, `global.css`, `(auth)`/`(tabs)` route groups), structured
+identically to what a single-app `src/app` would look like.
+
+Which one is active is controlled by the `EXPO_PUBLIC_ROUTE` env var
+(`staff` | `student` | `parent`), read by `app.config.ts` and
+`metro.config.js`. `app.config.ts` sets `extra.router.root` to
+`./src/<route>`, which Expo Router uses as its routes directory, and derives
+the app name/bundle id/scheme for that route. `metro.config.js` points
+NativeWind's CSS entry at `./src/<route>/global.css`. See
+[dev.md](./dev.md) for the exact commands.
 
 - **`(auth)`** — route group for unauthenticated screens (login, forgot/reset
   password) with its own `_layout.tsx`.
 - **`(tabs)`** — route group for the authenticated experience: the tab navigator
   plus the `more` nested stack.
+
+The three route trees started as identical copies of the same screens and
+are expected to diverge over time as staff/student/parent-specific UI is
+built out.
 
 ## `src/components`
 
@@ -116,8 +132,10 @@ Shared and ambient TypeScript types: `api.ts` (shared API types) and `env.d.ts`
 ## Root configuration files
 
 - **`app.config.ts`** — Expo app config; resolves app identity by `APP_VARIANT`
-  (dev/preview/production), registers plugins, and configures Updates.
-- **`eas.json`** — EAS build profiles and submit settings.
+  (dev/preview/production) and `EXPO_PUBLIC_ROUTE` (staff/student/parent),
+  registers plugins, and configures Updates.
+- **`eas.json`** — EAS build profiles and submit settings, including
+  route-suffixed profiles (`preview-staff`, `production-student`, etc.).
 - **`metro.config.js`** — Metro config wrapping the Sentry Expo config, the SVG
   transformer, and NativeWind.
 - **`babel.config.js`** — `babel-preset-expo` with NativeWind JSX, the `~` →

@@ -4,10 +4,47 @@ const APP_VARIANT = process.env.APP_VARIANT ?? "production";
 const IS_DEV = APP_VARIANT === "development";
 const IS_PREVIEW = APP_VARIANT === "preview";
 
-// TODO: Rename these identifiers for your app.
-const BUNDLE_ID = "com.example.app";
-const BASE_APP_NAME = "Cyfamod Technologies";
-const BASE_SCHEME = "cyfamod";
+// Which audience-specific app this build targets. Controls the Expo Router
+// root directory (src/<route>), bundle identifier, name, and scheme below.
+export type AppRoute = "staff" | "student" | "parent";
+const ROUTE = (process.env.EXPO_PUBLIC_ROUTE ?? "staff") as AppRoute;
+
+const ROUTE_CONFIG: Record<
+  AppRoute,
+  { bundleId: string; appName: string; scheme: string; slug: string }
+> = {
+  staff: {
+    bundleId: "com.cyfamod.staff",
+    appName: "Cyfamod Staff",
+    scheme: "cyfamod-staff",
+    slug: "cyfamod-staff",
+  },
+  student: {
+    bundleId: "com.cyfamod.student",
+    appName: "Cyfamod Student",
+    scheme: "cyfamod-student",
+    slug: "cyfamod-student",
+  },
+  parent: {
+    bundleId: "com.cyfamod.parent",
+    appName: "Cyfamod Parent",
+    scheme: "cyfamod-parent",
+    slug: "cyfamod-parent",
+  },
+};
+
+if (!(ROUTE in ROUTE_CONFIG)) {
+  throw new Error(
+    `Invalid EXPO_PUBLIC_ROUTE "${ROUTE}". Expected one of: ${Object.keys(ROUTE_CONFIG).join(", ")}`,
+  );
+}
+
+const {
+  bundleId: BUNDLE_ID,
+  appName: BASE_APP_NAME,
+  scheme: BASE_SCHEME,
+  slug: SLUG,
+} = ROUTE_CONFIG[ROUTE];
 
 const getUniqueIdentifier = () => {
   if (IS_DEV) return `${BUNDLE_ID}.dev`;
@@ -30,7 +67,7 @@ const getAppScheme = () => {
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: getAppName(),
-  slug: "cyfamod-technologies",
+  slug: SLUG,
   version: "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
@@ -90,9 +127,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     reactCompiler: true,
   },
   extra: {
-    router: {},
+    router: { root: `./src/${ROUTE}` },
     appVariant: APP_VARIANT,
-    // TODO: Add your EAS projectId after running `eas init`.
+    route: ROUTE,
+    storeUrls: {
+      // TODO: Replace with real store links once each app is published.
+      ios: "https://apps.apple.com/app/id000000000",
+      android: `https://play.google.com/store/apps/details?id=${BUNDLE_ID}`,
+    },
+    // TODO: Add this route's EAS projectId after running `eas init` (once per route).
     // eas: { projectId: "" },
   },
   // TODO: Point updates.url at your own EAS project once configured.

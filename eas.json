@@ -12,8 +12,23 @@
         "APP_VARIANT": "development"
       }
     },
-    "ios-simulator": {
+    "development-staff": {
       "extends": "development",
+      "channel": "development-staff",
+      "env": { "EXPO_PUBLIC_ROUTE": "staff" }
+    },
+    "development-student": {
+      "extends": "development",
+      "channel": "development-student",
+      "env": { "EXPO_PUBLIC_ROUTE": "student" }
+    },
+    "development-parent": {
+      "extends": "development",
+      "channel": "development-parent",
+      "env": { "EXPO_PUBLIC_ROUTE": "parent" }
+    },
+    "ios-simulator": {
+      "extends": "development-staff",
       "ios": {
         "simulator": true
       }
@@ -25,19 +40,59 @@
         "APP_VARIANT": "preview"
       }
     },
+    "preview-staff": {
+      "extends": "preview",
+      "channel": "preview-staff",
+      "env": { "EXPO_PUBLIC_ROUTE": "staff" }
+    },
+    "preview-student": {
+      "extends": "preview",
+      "channel": "preview-student",
+      "env": { "EXPO_PUBLIC_ROUTE": "student" }
+    },
+    "preview-parent": {
+      "extends": "preview",
+      "channel": "preview-parent",
+      "env": { "EXPO_PUBLIC_ROUTE": "parent" }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production",
       "env": {
         "APP_VARIANT": "production"
       }
+    },
+    "production-staff": {
+      "extends": "production",
+      "channel": "production-staff",
+      "env": { "EXPO_PUBLIC_ROUTE": "staff" }
+    },
+    "production-student": {
+      "extends": "production",
+      "channel": "production-student",
+      "env": { "EXPO_PUBLIC_ROUTE": "student" }
+    },
+    "production-parent": {
+      "extends": "production",
+      "channel": "production-parent",
+      "env": { "EXPO_PUBLIC_ROUTE": "parent" }
     }
   },
   "submit": {
     "production": {
-      "android": {
-        "track": "internal"
-      },
+      "android": { "track": "internal" },
+      "ios": {}
+    },
+    "production-staff": {
+      "android": { "track": "internal" },
+      "ios": {}
+    },
+    "production-student": {
+      "android": { "track": "internal" },
+      "ios": {}
+    },
+    "production-parent": {
+      "android": { "track": "internal" },
       "ios": {}
     }
   }
