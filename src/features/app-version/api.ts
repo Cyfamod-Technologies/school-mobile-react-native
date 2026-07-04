@@ -1,4 +1,6 @@
+import Constants from "expo-constants";
 import axiosInstance from "~/lib/config/axios";
+import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import type { AppVersionConfig } from "./types";
 
 class AppVersionService {
@@ -10,6 +12,13 @@ class AppVersionService {
    * blocks the app.
    */
   static getMinRequiredVersion = async (): Promise<AppVersionConfig | null> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      // Report the current app version so ForceUpdateModal never fires
+      // mid-demo.
+      return { version: Constants.expoConfig?.version ?? "1.0.0" };
+    }
+
     try {
       const { data } =
         await axiosInstance.get<AppVersionConfig>("/get-app-version");

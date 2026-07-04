@@ -34,11 +34,40 @@ cp .env.example .env.local
 | `EXPO_PUBLIC_SENTRY_DSN`          | No       | Sentry DSN read by `src/lib/config/sentry.ts`. Sentry only initializes for `preview`/`production` builds when set.                                                                                                                                                    |
 | `EXPO_PUBLIC_ENABLE_THEME_SWITCH` | No       | The app is light-mode only, so the light/dark theme switch is hidden by default. Set to `"true"` to re-enable it. Read in `src/lib/config/features.ts`.                                                                                                               |
 | `EXPO_PUBLIC_ROUTE`               | No       | Which app to build/run: `staff` \| `student` \| `parent`. Selects the Expo Router root (`src/<route>`), bundle id, app name, and scheme in `app.config.ts`. Defaults to `staff`. Normally set per-command via the `dev:*`/`build:*` npm scripts, not in `.env.local`. |
+| `EXPO_PUBLIC_DEMO_MODE`           | No       | Fakes every service response (login, forgot/reset password, dashboards, app-version check) after a simulated delay, instead of calling the real backend. Lets the app be demoed end-to-end with no backend running. Defaults to `false`. See [Demo mode](#demo-mode) below. |
 
 > `APP_VARIANT` (separate from the `EXPO_PUBLIC_*` vars) selects the
 > dev/preview/production identity suffix — in `app.config.ts`. It is set per
 > EAS profile in `eas.json` and by the `dev` script. It defaults to
 > `production`.
+
+## Demo mode
+
+Set `EXPO_PUBLIC_DEMO_MODE=true` (in `.env.local`, or inline: `EXPO_PUBLIC_DEMO_MODE=true npm run dev:staff`)
+to run the app with no backend at all — every service function in
+`src/features/*` returns canned data after a short simulated delay instead
+of hitting the real API. This is meant for demoing the UI, not for
+development against a real backend.
+
+What it changes:
+- **Login** (staff/parent email+password, student admission number+password)
+  only succeeds with the fixed demo credentials in
+  `src/features/auth/demo-data.ts` — shown as a hint under the Login button
+  on each login screen. Wrong credentials show the normal "Invalid
+  credentials" error.
+- **Forgot/reset password** succeed unconditionally (any input).
+- **App-version check** reports the current app version, so the force-update
+  modal never appears mid-demo.
+- **Home tab dashboards** (staff/student/parent) render fixture data from
+  `src/features/{staff,student,parent}/demo-data.ts` instead of the generic
+  placeholder — these 3 feature modules have no real backend yet at all, so
+  they only work in demo mode (see the `// TODO` in each `api.ts` for wiring
+  up a real endpoint later).
+
+The demo branch lives inside each service function in `api.ts` (see
+`src/features/auth/api.ts` for the pattern) — hooks and screens are
+unchanged, so flipping the flag off is the only thing needed to go back to
+real network calls once a backend exists.
 
 ## First-time customization
 

@@ -26,4 +26,13 @@ export const QUERY_KEYS = {
   appVersion: {
     config: ["appVersion", "config"] as const,
   },
+  staffDashboard: {
+    root: ["staffDashboard"] as const,
+  },
+  studentDashboard: {
+    root: ["studentDashboard"] as const,
+  },
+  parentDashboard: {
+    root: ["parentDashboard"] as const,
+  },
 };

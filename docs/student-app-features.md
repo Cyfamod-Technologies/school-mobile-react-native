@@ -50,21 +50,23 @@ keep this "two clear things to do" simplicity rather than growing into a
 dense multi-widget dashboard — students are 12–18 and the app should stay
 easy to scan.
 
-## What this needs (not yet in the codebase)
+## What this needs (partially stubbed for demo purposes)
 
-Everything above needs a real backend contract before it can be built. Once
-endpoints exist, this should become a `src/features/student/` module
-following the existing `src/features/<domain>` pattern (see
-[architecture.md](architecture.md) and [code-style.md](code-style.md)):
+A `src/features/student/` module now exists (`api.ts`, `demo-data.ts`,
+`hooks.ts`, `types.ts`), but it's **demo-mode only** — `getDashboard()`
+returns fixture data from `demo-data.ts` when `EXPO_PUBLIC_DEMO_MODE=true`
+(see [setup.md](setup.md#demo-mode)) and otherwise throws, since there's no
+real backend yet. `src/student/(tabs)/index.tsx` renders this fixture data
+in demo mode and falls back to a styled placeholder otherwise.
 
-- `api.ts` — service calls (profile, subjects, results).
-- `hooks.ts` — TanStack Query hooks (`useGetStudentProfile`,
-  `useGetSubjects`, `useGetResults`, etc.), with query keys added to
-  `src/lib/utils/query-keys.ts`.
-- `types.ts` — response/domain types for profile, subject, and result
-  records.
-- `schemas.ts` — Zod schemas for whichever bio-data fields become editable.
+Results aren't part of the demo fixture yet (only profile + subjects). Once
+a real backend contract exists, extend the same module rather than
+restructuring it:
 
-Until then, `src/student/(tabs)/index.tsx` stays a styled placeholder (see
-[folder-structure.md](folder-structure.md)) rather than a dashboard wired to
-fake data.
+- `api.ts` — add the real axios call to each method (see
+  `src/features/auth/api.ts` for the demo-branch pattern to keep), plus a
+  `getResults()` call.
+- `hooks.ts` — add `useGetResults()` alongside `useGetStudentDashboard()`,
+  with query keys added to `src/lib/utils/query-keys.ts`.
+- `types.ts` — extend `StudentDashboard` / add result record types.
+- `schemas.ts` — add once any bio-data fields become editable.

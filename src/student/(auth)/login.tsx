@@ -13,6 +13,8 @@ import {
   studentLoginSchema,
   type StudentLoginFormValues,
 } from "~/features/auth/schemas";
+import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
+import { isDemoModeEnabled } from "~/lib/config/demo";
 
 export default function StudentLoginScreen() {
   const { mutate: login, isPending } = useStudentLogin();
@@ -82,6 +84,13 @@ export default function StudentLoginScreen() {
         >
           Login
         </Button>
+
+        {isDemoModeEnabled && (
+          <Text className="text-center text-xs text-muted-foreground">
+            Demo login: {DEMO_CREDENTIALS.student.admissionNumber} /{" "}
+            {DEMO_CREDENTIALS.student.password}
+          </Text>
+        )}
       </View>
     </AuthShell>
   );

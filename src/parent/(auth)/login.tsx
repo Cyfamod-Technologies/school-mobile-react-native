@@ -10,6 +10,8 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { useLogin } from "~/features/auth/hooks";
 import { loginSchema, type LoginFormValues } from "~/features/auth/schemas";
+import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
+import { isDemoModeEnabled } from "~/lib/config/demo";
 
 export default function LoginScreen() {
   const { mutate: login, isPending } = useLogin();
@@ -78,6 +80,13 @@ export default function LoginScreen() {
         >
           Login
         </Button>
+
+        {isDemoModeEnabled && (
+          <Text className="text-center text-xs text-muted-foreground">
+            Demo login: {DEMO_CREDENTIALS.parent.email} /{" "}
+            {DEMO_CREDENTIALS.parent.password}
+          </Text>
+        )}
       </View>
     </AuthShell>
   );
