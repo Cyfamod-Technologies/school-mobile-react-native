@@ -37,10 +37,7 @@ function DemoDashboard() {
         </Text>
         <View className="gap-2">
           <ProfileRow label="Full Name" value={data.child.fullName} />
-          <ProfileRow
-            label="Admission No"
-            value={data.child.admissionNumber}
-          />
+          <ProfileRow label="Admission No" value={data.child.admissionNumber} />
           <ProfileRow label="Class" value={data.child.class} />
           <ProfileRow label="Class Arm" value={data.child.classArm} />
         </View>

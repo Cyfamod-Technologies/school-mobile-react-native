@@ -1,5 +1,10 @@
 import { axiosInstance, axiosPrivate } from "~/lib/config/axios";
-import { isDemoModeEnabled, demoDelay, demoRoute, demoError } from "~/lib/config/demo";
+import {
+  isDemoModeEnabled,
+  demoDelay,
+  demoRoute,
+  demoError,
+} from "~/lib/config/demo";
 import type { Token, LoginDTO, StudentLoginDTO, User } from "./types";
 import { DEMO_CREDENTIALS, DEMO_USERS, DEMO_TOKEN } from "./demo-data";
 

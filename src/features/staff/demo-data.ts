@@ -11,14 +11,29 @@ export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
     address: "Not specified",
   },
   classes: [
-    { className: "SS 3", arm: "A", session: "2024/2025", subjects: ["Physics"] },
+    {
+      className: "SS 3",
+      arm: "A",
+      session: "2024/2025",
+      subjects: ["Physics"],
+    },
     {
       className: "SS 2",
       arm: "A",
       session: "2024/2025",
       subjects: ["Physics", "English Language", "Agric Science", "Chemistry"],
     },
-    { className: "SS 1", arm: "B", session: "2024/2025", subjects: ["Agric Science"] },
-    { className: "Primary 3", arm: "Main", session: "2024/2025", subjects: ["Civic Education"] },
+    {
+      className: "SS 1",
+      arm: "B",
+      session: "2024/2025",
+      subjects: ["Agric Science"],
+    },
+    {
+      className: "Primary 3",
+      arm: "Main",
+      session: "2024/2025",
+      subjects: ["Civic Education"],
+    },
   ],
 };

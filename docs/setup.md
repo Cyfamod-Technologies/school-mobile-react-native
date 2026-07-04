@@ -28,12 +28,12 @@ secrets.
 cp .env.example .env.local
 ```
 
-| Variable                          | Required | Description                                                                                                                                                                                                                                                           |
-| --------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EXPO_PUBLIC_API_BASE_URL`        | Yes      | Base URL of your backend API. Used by the Axios clients in `src/lib/config/axios.ts`.                                                                                                                                                                                 |
-| `EXPO_PUBLIC_SENTRY_DSN`          | No       | Sentry DSN read by `src/lib/config/sentry.ts`. Sentry only initializes for `preview`/`production` builds when set.                                                                                                                                                    |
-| `EXPO_PUBLIC_ENABLE_THEME_SWITCH` | No       | The app is light-mode only, so the light/dark theme switch is hidden by default. Set to `"true"` to re-enable it. Read in `src/lib/config/features.ts`.                                                                                                               |
-| `EXPO_PUBLIC_ROUTE`               | No       | Which app to build/run: `staff` \| `student` \| `parent`. Selects the Expo Router root (`src/<route>`), bundle id, app name, and scheme in `app.config.ts`. Defaults to `staff`. Normally set per-command via the `dev:*`/`build:*` npm scripts, not in `.env.local`. |
+| Variable                          | Required | Description                                                                                                                                                                                                                                                                 |
+| --------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_BASE_URL`        | Yes      | Base URL of your backend API. Used by the Axios clients in `src/lib/config/axios.ts`.                                                                                                                                                                                       |
+| `EXPO_PUBLIC_SENTRY_DSN`          | No       | Sentry DSN read by `src/lib/config/sentry.ts`. Sentry only initializes for `preview`/`production` builds when set.                                                                                                                                                          |
+| `EXPO_PUBLIC_ENABLE_THEME_SWITCH` | No       | The app is light-mode only, so the light/dark theme switch is hidden by default. Set to `"true"` to re-enable it. Read in `src/lib/config/features.ts`.                                                                                                                     |
+| `EXPO_PUBLIC_ROUTE`               | No       | Which app to build/run: `staff` \| `student` \| `parent`. Selects the Expo Router root (`src/<route>`), bundle id, app name, and scheme in `app.config.ts`. Defaults to `staff`. Normally set per-command via the `dev:*`/`build:*` npm scripts, not in `.env.local`.       |
 | `EXPO_PUBLIC_DEMO_MODE`           | No       | Fakes every service response (login, forgot/reset password, dashboards, app-version check) after a simulated delay, instead of calling the real backend. Lets the app be demoed end-to-end with no backend running. Defaults to `false`. See [Demo mode](#demo-mode) below. |
 
 > `APP_VARIANT` (separate from the `EXPO_PUBLIC_*` vars) selects the
@@ -50,6 +50,7 @@ of hitting the real API. This is meant for demoing the UI, not for
 development against a real backend.
 
 What it changes:
+
 - **Login** (staff/parent email+password, student admission number+password)
   only succeeds with the fixed demo credentials in
   `src/features/auth/demo-data.ts` — shown as a hint under the Login button
