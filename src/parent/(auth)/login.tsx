@@ -20,6 +20,7 @@ export default function LoginScreen() {
   const {
     control,
     handleSubmit,
+    setValue,
     formState: { isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -28,6 +29,11 @@ export default function LoginScreen() {
 
   const onSubmit = (values: LoginFormValues) => {
     login(values);
+  };
+
+  const fillDemoCredentials = () => {
+    setValue("email", DEMO_CREDENTIALS.parent.email);
+    setValue("password", DEMO_CREDENTIALS.parent.password);
   };
 
   return (
@@ -82,10 +88,9 @@ export default function LoginScreen() {
         </Button>
 
         {isDemoModeEnabled && (
-          <Text className="text-center text-xs text-muted-foreground">
-            Demo login: {DEMO_CREDENTIALS.parent.email} /{" "}
-            {DEMO_CREDENTIALS.parent.password}
-          </Text>
+          <Button variant="outline" className="w-fit" size="sm" onPress={fillDemoCredentials}>
+            Use demo login
+          </Button>
         )}
       </View>
     </AuthShell>
