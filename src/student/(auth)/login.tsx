@@ -94,7 +94,7 @@ export default function StudentLoginScreen() {
         {isDemoModeEnabled && (
           <Button
             variant="outline"
-            className="w-fit"
+            className="!w-fit"
             size="sm"
             onPress={fillDemoCredentials}
           >

@@ -31,7 +31,7 @@ export default function StudentForgotPasswordScreen() {
         </View>
         <Text className="text-center text-sm leading-relaxed text-muted-foreground">
           Students can&apos;t reset their password from the app. Please contact
-          your teacher or school administrator — they can reset it for you.
+          your teacher or school administrator to reset it for you.
         </Text>
       </View>
 
