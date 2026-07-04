@@ -60,7 +60,7 @@ export default function SplashIndex() {
           >
             <View className="items-center gap-2">
               <Text className="text-3xl font-bold text-card">Welcome</Text>
-              <Text className="text-white text-center text-sm leading-relaxed">
+              <Text className="text-center text-sm leading-relaxed text-white">
                 Stay connected to your child&apos;s progress, all in one place.
               </Text>
             </View>

@@ -3,7 +3,9 @@ import { Tabs } from "expo-router";
 import { darkColors } from "~/lib/colors";
 
 type ThemePalette = Record<keyof typeof darkColors, string>;
-type TabsScreenOptions = NonNullable<ComponentProps<typeof Tabs>["screenOptions"]>;
+type TabsScreenOptions = NonNullable<
+  ComponentProps<typeof Tabs>["screenOptions"]
+>;
 
 export function createTabScreenOptions(
   palette: ThemePalette,
