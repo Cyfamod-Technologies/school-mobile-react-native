@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Image, Pressable, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -133,7 +134,6 @@ export default function ProfileScreen() {
       className="bg-muted"
     >
       <View className="items-center gap-4">
-        <Text className="text-3xl font-bold text-foreground">Profile</Text>
         <View>
           <ProfileAvatar
             fullName={visibleProfile.fullName}

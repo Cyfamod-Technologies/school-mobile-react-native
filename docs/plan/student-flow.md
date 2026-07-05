@@ -117,6 +117,9 @@ The student should be able to view:
 - Class arm.
 - Any other approved student bio-data fields.
 
+The Profile page should include a settings button. Account/session actions
+should live in Settings, not directly in the Profile content.
+
 ### Edit profile flow
 
 1. Student opens the Profile tab.
@@ -130,6 +133,16 @@ The student should be able to view:
 
 Some academic fields may be visible but not editable if they are controlled by
 the school, such as session, term, class, class arm, and admission number.
+
+### Settings and logout flow
+
+1. Student opens the Profile tab.
+2. Student taps the settings button.
+3. App opens the Settings page.
+4. Settings shows account/session options.
+5. Logout is shown at the bottom as a destructive action.
+6. Student taps **Log out**.
+7. App clears the session and returns to login.
 
 ## Assignment
 

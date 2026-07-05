@@ -21,11 +21,13 @@ export function Avater({ src, value, texts, className }: AvaterProps) {
       style={cardShadow}
     >
       {src ? (
-        <Image source={{ uri: src }} className="h-full w-full" resizeMode="cover" />
+        <Image
+          source={{ uri: src }}
+          className="h-full w-full"
+          resizeMode="cover"
+        />
       ) : (
-        <Text className="text-base font-bold text-foreground">
-          {initials}
-        </Text>
+        <Text className="text-base font-bold text-foreground">{initials}</Text>
       )}
     </View>
   );
