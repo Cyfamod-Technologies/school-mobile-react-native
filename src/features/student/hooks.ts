@@ -17,7 +17,9 @@ function useActiveChildAdmissionNumber() {
   const activeChildAdmissionNumber = useAuthStore(
     (s) => s.activeChildAdmissionNumber,
   );
-  return role === "parent" ? (activeChildAdmissionNumber ?? undefined) : undefined;
+  return role === "parent"
+    ? (activeChildAdmissionNumber ?? undefined)
+    : undefined;
 }
 
 export function useGetStudentDashboard() {
@@ -47,7 +49,11 @@ export function useParentChildren() {
   const children = role === "parent" ? (profile?.children ?? []) : [];
 
   useEffect(() => {
-    if (role === "parent" && children.length > 0 && !activeChildAdmissionNumber) {
+    if (
+      role === "parent" &&
+      children.length > 0 &&
+      !activeChildAdmissionNumber
+    ) {
       setActiveChild(children[0].admissionNumber);
     }
   }, [role, children, activeChildAdmissionNumber, setActiveChild]);

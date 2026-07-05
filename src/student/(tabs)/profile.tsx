@@ -203,7 +203,7 @@ export default function ProfileScreen() {
 
       {pendingRequest && !isEditing && (
         <View
-          className="flex-row items-center gap-3 rounded-[28px] border border-primary/30 bg-primary/10 p-4"
+          className="border-primary/30 bg-primary/10 flex-row items-center gap-3 rounded-[28px] border p-4"
           style={cardShadow}
         >
           <View className="bg-primary/20 h-10 w-10 items-center justify-center rounded-2xl">
@@ -214,8 +214,8 @@ export default function ProfileScreen() {
               Awaiting admin approval
             </Text>
             <Text className="text-xs text-muted-foreground">
-              Your submitted changes will take effect once an admin reviews
-              and approves them.
+              Your submitted changes will take effect once an admin reviews and
+              approves them.
             </Text>
           </View>
         </View>
@@ -242,8 +242,8 @@ export default function ProfileScreen() {
             <View className="items-center gap-2 rounded-[24px] bg-muted p-4">
               <Text className="text-center text-sm text-muted-foreground">
                 Tap the camera button on your avatar to choose a new profile
-                image from your phone. Saved changes are sent to the admin
-                for approval before they take effect.
+                image from your phone. Saved changes are sent to the admin for
+                approval before they take effect.
               </Text>
             </View>
             <FormField

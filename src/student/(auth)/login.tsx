@@ -7,7 +7,6 @@ import { AuthShell } from "~/components/auth-shell";
 import { Logo } from "~/components/logo";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useLogin, useStudentLogin } from "~/features/auth/hooks";
 import {
@@ -64,6 +63,8 @@ function StudentLoginForm() {
         label="Password"
         placeholder="••••••••"
       />
+
+      <LoginOptionsRow />
 
       <Button
         onPress={handleSubmit((values) => login(values))}
@@ -125,6 +126,8 @@ function ParentLoginForm() {
         placeholder="••••••••"
       />
 
+      <LoginOptionsRow />
+
       <Button
         onPress={handleSubmit((values) => login(values))}
         loading={isPending || isSubmitting}
@@ -147,9 +150,18 @@ function ParentLoginForm() {
   );
 }
 
+function LoginOptionsRow() {
+  return (
+    <View className="flex-row items-center justify-end">
+      <Link href="/(auth)/forgot-password">
+        <Text className="text-sm text-primary">Forgot password?</Text>
+      </Link>
+    </View>
+  );
+}
+
 export default function StudentLoginScreen() {
   const [loginType, setLoginType] = useState<LoginType>("student");
-  const [keepLoggedIn, setKeepLoggedIn] = useState(false);
 
   return (
     <AuthShell>
@@ -167,18 +179,6 @@ export default function StudentLoginScreen() {
         value={loginType}
         onChange={(value) => setLoginType(value as LoginType)}
       />
-
-      <View className="flex-row items-center justify-between">
-        <View className="flex-row items-center gap-2">
-          <Checkbox checked={keepLoggedIn} onCheckedChange={setKeepLoggedIn} />
-          <Text className="text-sm text-muted-foreground">
-            Keep me logged in
-          </Text>
-        </View>
-        <Link href="/(auth)/forgot-password">
-          <Text className="text-sm text-primary">Forgot password?</Text>
-        </Link>
-      </View>
 
       {loginType === "student" ? <StudentLoginForm /> : <ParentLoginForm />}
     </AuthShell>
