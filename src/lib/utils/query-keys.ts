@@ -31,8 +31,14 @@ export const QUERY_KEYS = {
   },
   studentDashboard: {
     root: ["studentDashboard"] as const,
+    byChild: (admissionNumber?: string) =>
+      ["studentDashboard", admissionNumber ?? "self"] as const,
   },
   parentDashboard: {
     root: ["parentDashboard"] as const,
+  },
+  editRequests: {
+    byChild: (admissionNumber?: string) =>
+      ["editRequests", admissionNumber ?? "self"] as const,
   },
 };

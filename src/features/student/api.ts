@@ -1,5 +1,5 @@
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
-import { DEMO_STUDENT_DASHBOARD } from "./demo-data";
+import { DEMO_CHILD_DASHBOARDS, DEMO_STUDENT_DASHBOARD } from "./demo-data";
 import type { StudentDashboard, StudentResultDownload } from "./types";
 
 interface ValidateResultParams {
@@ -12,9 +12,16 @@ interface ValidateResultParams {
 // add the real axios call here (see src/features/auth/api.ts for the
 // demo-branch pattern to follow).
 const StudentService = {
-  getDashboard: async (): Promise<StudentDashboard> => {
+  /**
+   * `admissionNumber` is only passed when a parent is viewing a specific
+   * child; a logged-in student always fetches their own dashboard.
+   */
+  getDashboard: async (admissionNumber?: string): Promise<StudentDashboard> => {
     if (isDemoModeEnabled) {
       await demoDelay();
+      if (admissionNumber) {
+        return DEMO_CHILD_DASHBOARDS[admissionNumber] ?? DEMO_STUDENT_DASHBOARD;
+      }
       return DEMO_STUDENT_DASHBOARD;
     }
 

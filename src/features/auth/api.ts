@@ -10,10 +10,13 @@ import { DEMO_CREDENTIALS, DEMO_USERS, DEMO_TOKEN } from "./demo-data";
 
 // TODO: Align these endpoints with your backend's auth API.
 const AuthService = {
-  login: async (data: LoginDTO): Promise<Token> => {
+  // `role` overrides the build-time route for demo creds — the student app
+  // hosts the parent flow too, so its build route ("student") can't be used
+  // to pick demo credentials the way the dedicated staff/parent apps do.
+  login: async (data: LoginDTO, role?: "staff" | "parent"): Promise<Token> => {
     if (isDemoModeEnabled) {
       await demoDelay();
-      const route = demoRoute() as "staff" | "parent";
+      const route = role ?? (demoRoute() as "staff" | "parent");
       const creds = DEMO_CREDENTIALS[route];
       if (data.email !== creds.email || data.password !== creds.password) {
         demoError(
@@ -94,11 +97,13 @@ const AuthService = {
     return response;
   },
 
-  getProfile: async (): Promise<User> => {
+  // `role` is set for the student app's parent flow; the staff/parent apps
+  // fall back to the build-time route since they never set a role.
+  getProfile: async (role?: "student" | "parent"): Promise<User> => {
     if (isDemoModeEnabled) {
       await demoDelay(200);
-      const route = demoRoute() as "staff" | "parent";
-      return DEMO_USERS[route];
+      if (role === "student" || role === "parent") return DEMO_USERS[role];
+      return DEMO_USERS[demoRoute()];
     }
 
     const { data: response } = await axiosPrivate.get<User>("/auth/me");

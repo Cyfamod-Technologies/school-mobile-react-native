@@ -12,6 +12,9 @@ export const studentLoginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+/** Parents log in with email + password, same shape as staff. */
+export const parentLoginSchema = loginSchema;
+
 export const forgotPasswordSchema = z.object({
   email: z.string().email("Enter a valid email address"),
 });
@@ -35,5 +38,6 @@ export const resetPasswordSchema = z
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
 export type StudentLoginFormValues = z.infer<typeof studentLoginSchema>;
+export type ParentLoginFormValues = z.infer<typeof parentLoginSchema>;
 export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;

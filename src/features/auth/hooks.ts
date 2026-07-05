@@ -5,26 +5,36 @@ import { axiosPrivate } from "~/lib/config/axios";
 import { saveToken, deleteToken } from "~/lib/secure-storage";
 import { handleApiError } from "~/lib/utils/error-handler";
 import { notifyError, notifySuccess } from "~/lib/utils/toast";
-import { useAuthStore } from "~/hooks/use-auth-store";
+import { useAuthStore, type UserRole } from "~/hooks/use-auth-store";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import type { ApiErrorResponse } from "~/types/api";
 import AuthService from "./api";
 
-export function useGetProfile() {
+export function useGetProfile(enabled = true) {
+  const role = useAuthStore((s) => s.role);
+
   return useQuery({
     queryKey: QUERY_KEYS.users.me,
-    queryFn: AuthService.getProfile,
+    queryFn: () => AuthService.getProfile(role ?? undefined),
     retry: false,
+    enabled,
   });
 }
 
-export function useLogin() {
-  const { setAuthToken } = useAuthStore();
+/**
+ * `role` is only meaningful for the student app, which hosts both the
+ * student and parent flows behind one login screen — pass it to record
+ * which one just signed in. The staff/parent apps can omit it.
+ */
+export function useLogin(role?: UserRole) {
+  const { setAuthToken, setRole } = useAuthStore();
 
   return useMutation({
-    mutationFn: AuthService.login,
+    mutationFn: (data: Parameters<typeof AuthService.login>[0]) =>
+      AuthService.login(data, role === "parent" ? "parent" : undefined),
     onSuccess: async (data) => {
       setAuthToken(data);
+      if (role) setRole(role);
       axiosPrivate.defaults.headers.common["Authorization"] =
         `Bearer ${data.access}`;
       await saveToken(data.access);
@@ -53,12 +63,13 @@ export function useLogin() {
 }
 
 export function useStudentLogin() {
-  const { setAuthToken } = useAuthStore();
+  const { setAuthToken, setRole } = useAuthStore();
 
   return useMutation({
     mutationFn: AuthService.studentLogin,
     onSuccess: async (data) => {
       setAuthToken(data);
+      setRole("student");
       axiosPrivate.defaults.headers.common["Authorization"] =
         `Bearer ${data.access}`;
       await saveToken(data.access);

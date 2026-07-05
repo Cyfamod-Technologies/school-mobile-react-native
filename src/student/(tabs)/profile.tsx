@@ -11,12 +11,30 @@ import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
 import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
+import { useAuthStore } from "~/hooks/use-auth-store";
 import { useGetStudentDashboard } from "~/features/student/hooks";
 import { DEMO_STUDENT_DASHBOARD } from "~/features/student/demo-data";
 import {
   studentProfileSchema,
   type StudentProfileFormValues,
 } from "~/features/student/schemas";
+import {
+  useGetPendingEditRequest,
+  useSubmitEditRequest,
+} from "~/features/edit-requests/hooks";
+
+function diffProfile(
+  before: StudentProfileFormValues,
+  after: StudentProfileFormValues,
+): Partial<StudentProfileFormValues> {
+  const changes: Partial<StudentProfileFormValues> = {};
+  for (const key of Object.keys(after) as (keyof StudentProfileFormValues)[]) {
+    if (after[key] !== before[key]) {
+      (changes as Record<string, unknown>)[key] = after[key];
+    }
+  }
+  return changes;
+}
 
 interface InfoRowProps {
   label: string;
@@ -70,6 +88,14 @@ export default function ProfileScreen() {
   const [currentProfile, setCurrentProfile] =
     useState<StudentProfileFormValues>(profile);
 
+  const role = useAuthStore((s) => s.role) ?? "student";
+  const targetAdmissionNumber = profile.admissionNumber;
+  const { data: pendingRequest } = useGetPendingEditRequest(
+    targetAdmissionNumber,
+  );
+  const { mutate: submitEditRequest, isPending: isSubmittingEdit } =
+    useSubmitEditRequest();
+
   const {
     control,
     handleSubmit,
@@ -118,9 +144,21 @@ export default function ProfileScreen() {
   };
 
   const handleSave = (values: StudentProfileFormValues) => {
-    setCurrentProfile(values);
-    reset(values);
-    setIsEditing(false);
+    const changes = diffProfile(currentProfile, values);
+    if (Object.keys(changes).length === 0) {
+      setIsEditing(false);
+      return;
+    }
+
+    submitEditRequest(
+      { targetAdmissionNumber, requestedBy: role, changes },
+      {
+        onSuccess: () => {
+          reset(currentProfile);
+          setIsEditing(false);
+        },
+      },
+    );
   };
 
   const handleCancel = () => {
@@ -171,7 +209,8 @@ export default function ProfileScreen() {
           </Text>
           <Pressable
             onPress={isEditing ? handleCancel : () => setIsEditing(true)}
-            className="rounded-full bg-muted px-4 py-2"
+            disabled={!isEditing && !!pendingRequest}
+            className="rounded-full bg-muted px-4 py-2 disabled:opacity-50"
           >
             <Text className="text-sm font-bold text-foreground">
               {isEditing ? "Cancel" : "Edit"}
@@ -179,12 +218,26 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
+        {pendingRequest && !isEditing && (
+          <View className="flex-row items-center gap-2 rounded-[24px] bg-primary/10 p-4">
+            <Ionicons
+              name="time-outline"
+              size={18}
+              color={colors.foreground}
+            />
+            <Text className="flex-1 text-sm text-foreground">
+              Your changes were submitted and are awaiting admin approval.
+            </Text>
+          </View>
+        )}
+
         {isEditing ? (
           <View className="gap-4">
             <View className="items-center gap-2 rounded-[24px] bg-muted p-4">
               <Text className="text-center text-sm text-muted-foreground">
                 Tap the camera button on your avatar to choose a new profile
-                image from your phone.
+                image from your phone. Saved changes are sent to the admin
+                for approval before they take effect.
               </Text>
             </View>
             <FormField
@@ -227,10 +280,11 @@ export default function ProfileScreen() {
             <Button
               onPress={handleSubmit(handleSave)}
               disabled={!isValid}
+              loading={isSubmittingEdit}
               className="bg-foreground"
               textClassName="text-background"
             >
-              Save Changes
+              Submit for Approval
             </Button>
           </View>
         ) : (

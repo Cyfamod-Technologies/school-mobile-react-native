@@ -1,3 +1,12 @@
+/** Minimal shape of a child shown in a parent's child switcher. */
+export interface StudentSummary {
+  admissionNumber: string;
+  fullName: string;
+  class: string;
+  classArm: string;
+  profileImageUrl?: string;
+}
+
 export interface StudentProfile {
   admissionNumber: string;
   fullName: string;

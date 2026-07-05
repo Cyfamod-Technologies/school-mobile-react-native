@@ -1,4 +1,4 @@
-import type { StudentDashboard } from "./types";
+import type { StudentDashboard, StudentSummary } from "./types";
 
 export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
   profile: {
@@ -39,3 +39,48 @@ export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
     "Physics",
   ],
 };
+
+const DEMO_SECOND_CHILD_DASHBOARD: StudentDashboard = {
+  profile: {
+    admissionNumber: "DIS006-2024/2025/84",
+    fullName: "Ibrahim Abdullahi",
+    email: "ibrahim.abdullahi@student.cyfamod.test",
+    phone: "+234 803 456 7890",
+    address: "12 School Road, Lagos",
+    guardianName: "Mrs. Abdullahi",
+    guardianPhone: "+234 802 345 6789",
+    session: "2024/2025",
+    term: "3rd",
+    class: "JSS 3",
+    classArm: "Gold",
+  },
+  subjects: [
+    "Christian Religious Studies",
+    "Basic Science",
+    "Mathematics",
+    "Civic Education",
+    "Business Studies",
+    "Physical Education",
+    "English Language",
+    "French",
+    "Computer Studies",
+  ],
+};
+
+/** Keyed by admissionNumber — one entry per child a demo parent can view. */
+export const DEMO_CHILD_DASHBOARDS: Record<string, StudentDashboard> = {
+  [DEMO_STUDENT_DASHBOARD.profile.admissionNumber]: DEMO_STUDENT_DASHBOARD,
+  [DEMO_SECOND_CHILD_DASHBOARD.profile.admissionNumber]:
+    DEMO_SECOND_CHILD_DASHBOARD,
+};
+
+/** Children list surfaced to a demo parent's profile/child switcher. */
+export const DEMO_PARENT_CHILDREN: StudentSummary[] = Object.values(
+  DEMO_CHILD_DASHBOARDS,
+).map(({ profile }) => ({
+  admissionNumber: profile.admissionNumber,
+  fullName: profile.fullName,
+  class: profile.class,
+  classArm: profile.classArm,
+  profileImageUrl: profile.profileImageUrl,
+}));

@@ -3,6 +3,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { darkColors, lightColors } from "~/lib/colors";
+import { ChildSwitcherHeader } from "~/components/child-switcher";
+import { useParentChildren } from "~/features/student/hooks";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -44,11 +46,14 @@ export default function TabLayout() {
   const theme = useThemeStore((s) => s.theme);
   const palette = theme === "dark" ? darkColors : lightColors;
   const insets = useSafeAreaInsets();
+  const { children } = useParentChildren();
+  const showChildSwitcher = children.length > 1;
 
   return (
     <Tabs
       screenOptions={{
-        headerShown: false,
+        headerShown: showChildSwitcher,
+        header: () => <ChildSwitcherHeader />,
         sceneStyle: { backgroundColor: palette.background },
         tabBarActiveTintColor: palette.primary,
         tabBarInactiveTintColor: palette["muted-foreground"],

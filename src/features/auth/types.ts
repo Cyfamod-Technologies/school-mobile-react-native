@@ -1,3 +1,5 @@
+import type { StudentSummary } from "~/features/student/types";
+
 export interface Token {
   access: string;
 }
@@ -17,4 +19,6 @@ export interface StudentLoginDTO {
 export interface User {
   email: string;
   full_name?: string;
+  /** Present when the caller is a parent; one entry per child. */
+  children?: StudentSummary[];
 }
