@@ -201,6 +201,27 @@ export default function ProfileScreen() {
           </Text>
         </View>
       </View>
+      </View>
+
+      {pendingRequest && !isEditing && (
+        <View
+          className="flex-row items-center gap-3 rounded-[28px] border border-primary/30 bg-primary/10 p-4"
+          style={cardShadow}
+        >
+          <View className="bg-primary/20 h-10 w-10 items-center justify-center rounded-2xl">
+            <Ionicons name="time-outline" size={20} color={colors.primary} />
+          </View>
+          <View className="flex-1 gap-0.5">
+            <Text className="text-sm font-bold text-foreground">
+              Awaiting admin approval
+            </Text>
+            <Text className="text-xs text-muted-foreground">
+              Your submitted changes will take effect once an admin reviews
+              and approves them.
+            </Text>
+          </View>
+        </View>
+      )}
 
       <Card className="gap-4 rounded-[28px] p-5">
         <View className="flex-row items-center justify-between">
@@ -217,19 +238,6 @@ export default function ProfileScreen() {
             </Text>
           </Pressable>
         </View>
-
-        {pendingRequest && !isEditing && (
-          <View className="flex-row items-center gap-2 rounded-[24px] bg-primary/10 p-4">
-            <Ionicons
-              name="time-outline"
-              size={18}
-              color={colors.foreground}
-            />
-            <Text className="flex-1 text-sm text-foreground">
-              Your changes were submitted and are awaiting admin approval.
-            </Text>
-          </View>
-        )}
 
         {isEditing ? (
           <View className="gap-4">
