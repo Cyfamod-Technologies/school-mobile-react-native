@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { Appearance } from "react-native";
+import { Appearance, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type Theme = "light" | "dark";
@@ -16,13 +16,17 @@ export const useThemeStore = create<ThemeState>((set) => ({
   theme: "light",
   setTheme: (theme) => {
     set({ theme });
-    Appearance.setColorScheme(theme);
+    if (Platform.OS !== "web") {
+      Appearance.setColorScheme(theme);
+    }
     AsyncStorage.setItem(THEME_KEY, theme);
   },
   hydrate: async () => {
     const stored = await AsyncStorage.getItem(THEME_KEY);
     const theme: Theme = stored === "dark" ? "dark" : "light";
-    Appearance.setColorScheme(theme);
+    if (Platform.OS !== "web") {
+      Appearance.setColorScheme(theme);
+    }
     set({ theme });
   },
 }));

@@ -1,100 +1,175 @@
-import { View, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { Screen } from "~/components/screen";
-import { Card } from "~/components/ui/card";
-import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
-import { isDemoModeEnabled } from "~/lib/config/demo";
 import { useGetStudentDashboard } from "~/features/student/hooks";
+import { DEMO_STUDENT_DASHBOARD } from "~/features/student/demo-data";
 
-function ProfileRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="flex-row items-center justify-between">
-      <Text className="text-xs text-muted-foreground">{label}</Text>
-      <Text className="text-xs font-medium text-foreground">{value}</Text>
-    </View>
-  );
+type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
+
+interface SummaryCardProps {
+  label: string;
+  value: string;
+  icon: SummaryIcon;
 }
 
-function DemoDashboard() {
-  const { data, isLoading } = useGetStudentDashboard();
-
-  if (isLoading || !data) {
-    return (
-      <View className="gap-3">
-        <Skeleton className="h-40 rounded-2xl" />
-        <Skeleton className="h-32 rounded-2xl" />
-      </View>
-    );
-  }
-
-  return (
-    <View className="gap-4">
-      <Card>
-        <Text className="mb-3 text-sm font-semibold text-foreground">
-          My profile
-        </Text>
-        <View className="gap-2">
-          <ProfileRow
-            label="Admission No"
-            value={data.profile.admissionNumber}
-          />
-          <ProfileRow label="Full Name" value={data.profile.fullName} />
-          <ProfileRow label="Session" value={data.profile.session} />
-          <ProfileRow label="Term" value={data.profile.term} />
-          <ProfileRow label="Class" value={data.profile.class} />
-          <ProfileRow label="Class Arm" value={data.profile.classArm} />
-        </View>
-      </Card>
-
-      <Card>
-        <Text className="mb-3 text-sm font-semibold text-foreground">
-          My subjects ({data.subjects.length})
-        </Text>
-        <View className="flex-row flex-wrap gap-2">
-          {data.subjects.map((subject) => (
-            <Badge key={subject} label={subject} />
-          ))}
-        </View>
-      </Card>
-    </View>
-  );
-}
-
-function Placeholder() {
+function SummaryCard({ label, value, icon }: SummaryCardProps) {
   const colors = useThemeColors();
 
   return (
-    <Card>
-      <View className="flex-row items-center gap-3">
-        <View className="bg-primary/15 h-10 w-10 items-center justify-center rounded-full">
-          <Ionicons name="rocket-outline" size={20} color={colors.primary} />
+    <View className="w-[48%] overflow-hidden rounded-[28px]" style={cardShadow}>
+      <LinearGradient
+        colors={[colors.primary, colors.warning]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        className="min-h-32 justify-between p-4"
+      >
+        <View className="h-11 w-11 items-center justify-center rounded-2xl bg-white/35">
+          <Ionicons name={icon} size={21} color={colors.foreground} />
         </View>
-        <View className="flex-1">
-          <Text className="text-sm font-semibold text-foreground">
-            You&apos;re all set
+        <View className="gap-1">
+          <Text className="text-foreground/75 text-[11px] font-semibold uppercase tracking-wide">
+            {label}
           </Text>
-          <Text className="text-xs text-muted-foreground">
-            Auth, theming, networking, and the UI kit are ready to use.
+          <Text
+            className="text-2xl font-bold text-foreground"
+            numberOfLines={1}
+          >
+            {value}
           </Text>
         </View>
-      </View>
-    </Card>
+      </LinearGradient>
+    </View>
   );
 }
 
-export default function HomeScreen() {
+function SubjectChip({ subject }: { subject: string }) {
   return (
-    <Screen>
-      <View className="gap-1">
-        <Text className="text-2xl font-semibold text-foreground">Home</Text>
-        <Text className="text-sm text-muted-foreground">
-          Your subjects and results will show up here.
-        </Text>
+    <View className="rounded-full bg-muted px-3 py-2">
+      <Text className="text-xs font-semibold text-foreground">{subject}</Text>
+    </View>
+  );
+}
+
+export default function DashboardScreen() {
+  const colors = useThemeColors();
+  const { data, isLoading } = useGetStudentDashboard();
+  const dashboard = data ?? DEMO_STUDENT_DASHBOARD;
+  const firstName = dashboard.profile.fullName.split(" ")[0] ?? "Student";
+
+  return (
+    <Screen
+      contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
+      className="bg-muted"
+    >
+      <View className="flex-row items-center justify-between">
+        <View className="gap-1">
+          <Text className="text-2xl font-bold text-foreground">
+            Hello, {firstName}
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            Here is your academic snapshot.
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => router.push("./profile")}
+          className="h-12 w-12 items-center justify-center rounded-2xl bg-card"
+          style={cardShadow}
+        >
+          <Ionicons name="person-outline" size={22} color={colors.foreground} />
+        </Pressable>
       </View>
 
-      {isDemoModeEnabled ? <DemoDashboard /> : <Placeholder />}
+      {isLoading ? (
+        <View className="flex-row flex-wrap gap-3">
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+        </View>
+      ) : (
+        <View className="flex-row flex-wrap gap-3">
+          <SummaryCard
+            label="Current session"
+            value={dashboard.profile.session}
+            icon="calendar-outline"
+          />
+          <SummaryCard
+            label="Current term"
+            value={dashboard.profile.term}
+            icon="book-outline"
+          />
+          <SummaryCard
+            label="Class"
+            value={dashboard.profile.class}
+            icon="people-outline"
+          />
+          <SummaryCard
+            label="Class arm"
+            value={dashboard.profile.classArm}
+            icon="school-outline"
+          />
+          <SummaryCard
+            label="Total subjects"
+            value={String(dashboard.subjects.length)}
+            icon="library-outline"
+          />
+        </View>
+      )}
+
+      <Card className="gap-4 rounded-[28px] p-5">
+        <View className="flex-row items-start justify-between gap-4">
+          <View className="flex-1 gap-1">
+            <Text className="text-xl font-bold text-foreground">
+              Assigned subjects
+            </Text>
+            <Text className="text-sm text-muted-foreground">
+              Subjects for your current class and arm.
+            </Text>
+          </View>
+          <View className="bg-primary/15 rounded-full px-3 py-1.5">
+            <Text className="text-xs font-bold text-foreground">
+              {dashboard.subjects.length} total
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row flex-wrap gap-2">
+          {dashboard.subjects.map((subject) => (
+            <SubjectChip key={subject} subject={subject} />
+          ))}
+        </View>
+      </Card>
+
+      <Card className="gap-4 rounded-[28px] bg-foreground p-5">
+        <View className="gap-1">
+          <Text className="text-xl font-bold text-background">
+            Quick action
+          </Text>
+          <Text className="text-background/70 text-sm">
+            Check and download your term result with your result PIN.
+          </Text>
+        </View>
+        <Button
+          onPress={() => router.push("./results")}
+          className="bg-card"
+          textClassName="text-foreground"
+          icon={
+            <Ionicons
+              name="document-text-outline"
+              size={18}
+              color={colors.foreground}
+            />
+          }
+        >
+          View Results
+        </Button>
+      </Card>
     </Screen>
   );
 }

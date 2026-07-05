@@ -46,7 +46,7 @@ export default function MoreMenuScreen() {
         label="Settings"
         description="Profile, theme, and account"
         icon="settings-outline"
-        onPress={() => router.push("/(tabs)/more/settings")}
+        onPress={() => router.push("./settings")}
       />
     </Screen>
   );

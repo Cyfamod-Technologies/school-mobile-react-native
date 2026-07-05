@@ -2,8 +2,13 @@ import type { StudentDashboard } from "./types";
 
 export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
   profile: {
-    admissionNumber: "DEMO-0001",
-    fullName: "Demo Student",
+    admissionNumber: "DIS006-2024/2025/83",
+    fullName: "Aisha Abdullahi",
+    email: "aisha.abdullahi@student.cyfamod.test",
+    phone: "+234 801 234 5678",
+    address: "12 School Road, Lagos",
+    guardianName: "Mrs. Abdullahi",
+    guardianPhone: "+234 802 345 6789",
     session: "2024/2025",
     term: "3rd",
     class: "SS 2",
@@ -25,5 +30,12 @@ export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
     "Geography",
     "English Language",
     "Economics",
+    "Music",
+    "Fine Arts",
+    "French",
+    "Islamic Religious Studies",
+    "Accounting",
+    "Government",
+    "Physics",
   ],
 };
