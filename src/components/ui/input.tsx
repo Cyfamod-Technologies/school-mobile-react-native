@@ -15,7 +15,7 @@ export const inputVariants = cva(
   {
     variants: {
       variant: {
-        default: "border border-border bg-input",
+        default: "border border-border bg-transparent",
         ghost: "border border-transparent bg-muted/30",
         underline:
           "rounded-none border-0 border-b border-border bg-transparent px-0 py-3",
@@ -31,7 +31,7 @@ export const inputVariants = cva(
 const inputContainerVariants = cva("flex-row rounded-3xl border px-5", {
   variants: {
     variant: {
-      default: "border-border bg-input",
+      default: "border-border bg-transparent",
       ghost: "border-transparent bg-muted/30",
       underline:
         "rounded-none border-0 border-b border-border bg-transparent px-0",
@@ -48,7 +48,7 @@ const inputContainerVariants = cva("flex-row rounded-3xl border px-5", {
   },
 });
 
-const inputTextVariants = cva("flex-1 py-0 text-base text-foreground", {
+const inputTextVariants = cva("flex-1 py-0 text-sm text-foreground", {
   variants: {
     variant: {
       default: "placeholder:text-muted-foreground",
@@ -74,7 +74,7 @@ interface InputProps extends TextInputProps, InputVariantProps {
   endAdornment?: React.ReactNode;
 }
 
-const INPUT_FONT_SIZE = 16;
+const INPUT_FONT_SIZE = 14;
 const INPUT_LINE_HEIGHT = 20;
 
 export function Input({

@@ -207,7 +207,7 @@ export function Select({
                   >
                     <Text
                       className={cn(
-                        "flex-1 text-sm",
+                        "flex-1 text-base",
                         isSelected
                           ? "font-semibold text-primary"
                           : "text-foreground",

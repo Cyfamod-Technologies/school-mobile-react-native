@@ -110,6 +110,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-router",
     "expo-secure-store",
     [
+      "expo-image-picker",
+      {
+        photosPermission:
+          "Allow this app to let students choose a profile image from their photo library.",
+      },
+    ],
+    [
       "expo-build-properties",
       {
         ios: {
