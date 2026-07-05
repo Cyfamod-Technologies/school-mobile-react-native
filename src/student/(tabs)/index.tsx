@@ -1,15 +1,15 @@
-import { Image, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Screen } from "~/components/screen";
+import { Avater } from "~/components/ui/avater";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
 import { useGetStudentDashboard } from "~/features/student/hooks";
 import { DEMO_STUDENT_DASHBOARD } from "~/features/student/demo-data";
-import { getInitials } from "~/lib/utils/helpers";
 
 type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -38,18 +38,18 @@ function SummaryCard({ label, value, icon }: SummaryCardProps) {
         <View className="h-11 w-11 items-center justify-center rounded-2xl bg-white/35">
           <Ionicons name={icon} size={21} color={colors.foreground} />
         </View>
-        <View className="gap-1">
+        <View className="gap-0.5">
           <Text
-            className="text-foreground/75 text-[11px] font-semibold uppercase tracking-wide"
+            className="text-foreground/75 text-xs font-semibold uppercase tracking-wide"
             numberOfLines={1}
           >
             {label}
           </Text>
           <Text
-            className="text-2xl font-bold text-foreground"
+            className="text-xl font-bold text-foreground"
             numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
+            // adjustsFontSizeToFit
+            // minimumFontScale={0.75}
           >
             {value}
           </Text>
@@ -63,33 +63,6 @@ function SubjectChip({ subject }: { subject: string }) {
   return (
     <View className="rounded-full bg-muted px-3 py-2">
       <Text className="text-xs font-semibold text-foreground">{subject}</Text>
-    </View>
-  );
-}
-
-function DashboardAvatar({
-  fullName,
-  imageUrl,
-}: {
-  fullName: string;
-  imageUrl?: string;
-}) {
-  return (
-    <View
-      className="bg-primary/20 h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-card"
-      style={cardShadow}
-    >
-      {imageUrl ? (
-        <Image
-          source={{ uri: imageUrl }}
-          className="h-full w-full"
-          resizeMode="cover"
-        />
-      ) : (
-        <Text className="text-base font-bold text-foreground">
-          {getInitials(fullName)}
-        </Text>
-      )}
     </View>
   );
 }
@@ -118,9 +91,9 @@ export default function DashboardScreen() {
           onPress={() => router.push("./profile")}
           className="rounded-full"
         >
-          <DashboardAvatar
-            fullName={dashboard.profile.fullName}
-            imageUrl={dashboard.profile.profileImageUrl}
+          <Avater
+            value={dashboard.profile.fullName}
+            src={dashboard.profile.profileImageUrl}
           />
         </Pressable>
       </View>
