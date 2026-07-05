@@ -1,6 +1,5 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
 import { Screen } from "~/components/screen";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -40,16 +39,8 @@ export default function StudentSettingsScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
-      <View className="flex-row items-center justify-between">
-        <Pressable
-          onPress={() => router.replace("/(tabs)/profile")}
-          className="h-11 w-11 items-center justify-center rounded-2xl bg-card"
-          accessibilityLabel="Go back to profile"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.foreground} />
-        </Pressable>
+      <View className="gap-1">
         <Text className="text-3xl font-bold text-foreground">Settings</Text>
-        <View className="h-11 w-11" />
       </View>
 
       <Card className="gap-3 rounded-[28px] p-5">

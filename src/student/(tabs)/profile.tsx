@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Alert, Image, Pressable, Text, View } from "react-native";
-import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -200,7 +199,6 @@ export default function ProfileScreen() {
             {visibleProfile.admissionNumber}
           </Text>
         </View>
-      </View>
       </View>
 
       {pendingRequest && !isEditing && (

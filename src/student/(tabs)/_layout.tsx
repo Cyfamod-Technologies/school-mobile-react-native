@@ -40,6 +40,12 @@ const TABS: TabConfig[] = [
     icon: "library-outline",
     iconFocused: "library",
   },
+  {
+    name: "settings",
+    title: "Settings",
+    icon: "settings-outline",
+    iconFocused: "settings",
+  },
 ];
 
 export default function TabLayout() {
