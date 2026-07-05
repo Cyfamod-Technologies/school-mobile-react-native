@@ -1,15 +1,21 @@
-import { useMemo, useState } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Image, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
+import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
 import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import { useGetStudentDashboard } from "~/features/student/hooks";
 import { DEMO_STUDENT_DASHBOARD } from "~/features/student/demo-data";
-import type { StudentProfile } from "~/features/student/types";
+import {
+  studentProfileSchema,
+  type StudentProfileFormValues,
+} from "~/features/student/schemas";
 
 interface InfoRowProps {
   label: string;
@@ -60,11 +66,65 @@ export default function ProfileScreen() {
   const { data } = useGetStudentDashboard();
   const profile = data?.profile ?? DEMO_STUDENT_DASHBOARD.profile;
   const [isEditing, setIsEditing] = useState(false);
-  const [form, setForm] = useState<StudentProfile>(profile);
-  const initials = useMemo(() => getInitials(form.fullName), [form.fullName]);
+  const [currentProfile, setCurrentProfile] =
+    useState<StudentProfileFormValues>(profile);
 
-  const updateField = (key: keyof StudentProfile, value: string) => {
-    setForm((current) => ({ ...current, [key]: value }));
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { isValid },
+  } = useForm<StudentProfileFormValues>({
+    resolver: zodResolver(studentProfileSchema),
+    mode: "onChange",
+    defaultValues: currentProfile,
+  });
+
+  const formProfile = watch();
+  const visibleProfile = isEditing ? formProfile : currentProfile;
+
+  useEffect(() => {
+    setCurrentProfile(profile);
+    reset(profile);
+  }, [profile, reset]);
+
+  const pickProfileImage = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!permission.granted) {
+      Alert.alert(
+        "Permission needed",
+        "Allow photo access to update your profile image.",
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+      mediaTypes: ["images"],
+    });
+
+    if (result.canceled || !result.assets[0]?.uri) return;
+
+    setValue("profileImageUrl", result.assets[0].uri, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
+  const handleSave = (values: StudentProfileFormValues) => {
+    setCurrentProfile(values);
+    reset(values);
+    setIsEditing(false);
+  };
+
+  const handleCancel = () => {
+    reset(currentProfile);
+    setIsEditing(false);
   };
 
   return (
@@ -76,13 +136,15 @@ export default function ProfileScreen() {
         <Text className="text-3xl font-bold text-foreground">Profile</Text>
         <View>
           <ProfileAvatar
-            fullName={form.fullName}
-            imageUrl={form.profileImageUrl}
+            fullName={visibleProfile.fullName}
+            imageUrl={visibleProfile.profileImageUrl}
           />
           {isEditing && (
             <Pressable
+              onPress={pickProfileImage}
               className="absolute bottom-0 right-0 h-11 w-11 items-center justify-center rounded-2xl bg-card"
               style={cardShadow}
+              accessibilityLabel="Choose profile image"
             >
               <Ionicons
                 name="camera-outline"
@@ -94,10 +156,10 @@ export default function ProfileScreen() {
         </View>
         <View className="items-center">
           <Text className="text-xl font-bold text-foreground">
-            {form.fullName}
+            {visibleProfile.fullName}
           </Text>
           <Text className="text-sm text-muted-foreground">
-            {form.admissionNumber}
+            {visibleProfile.admissionNumber}
           </Text>
         </View>
       </View>
@@ -108,7 +170,7 @@ export default function ProfileScreen() {
             Personal info
           </Text>
           <Pressable
-            onPress={() => setIsEditing((current) => !current)}
+            onPress={isEditing ? handleCancel : () => setIsEditing(true)}
             className="rounded-full bg-muted px-4 py-2"
           >
             <Text className="text-sm font-bold text-foreground">
@@ -120,56 +182,51 @@ export default function ProfileScreen() {
         {isEditing ? (
           <View className="gap-4">
             <View className="items-center gap-2 rounded-[24px] bg-muted p-4">
-              <View className="bg-primary/20 h-16 w-16 items-center justify-center rounded-full">
-                <Text className="text-xl font-bold text-foreground">
-                  {initials}
-                </Text>
-              </View>
-              <Input
-                label="Profile image URL"
-                value={form.profileImageUrl ?? ""}
-                onChangeText={(value) => updateField("profileImageUrl", value)}
-                placeholder="Paste image URL"
-                containerClassName="w-full"
-              />
+              <Text className="text-center text-sm text-muted-foreground">
+                Tap the camera button on your avatar to choose a new profile
+                image from your phone.
+              </Text>
             </View>
-            <Input
+            <FormField
+              control={control}
+              name="fullName"
               label="Full name"
-              value={form.fullName}
-              onChangeText={(value) => updateField("fullName", value)}
+              type="text"
             />
-            <Input
+            <FormField
+              control={control}
+              name="phone"
               label="Phone"
-              value={form.phone}
-              onChangeText={(value) => updateField("phone", value)}
-              keyboardType="phone-pad"
+              type="phone"
             />
-            <Input
+            <FormField
+              control={control}
+              name="email"
               label="Email"
-              value={form.email}
-              onChangeText={(value) => updateField("email", value)}
-              keyboardType="email-address"
-              autoCapitalize="none"
+              type="email"
             />
-            <Input
+            <FormField
+              control={control}
+              name="address"
               label="Address"
-              value={form.address}
-              onChangeText={(value) => updateField("address", value)}
+              type="text"
               multiline
             />
-            <Input
+            <FormField
+              control={control}
+              name="guardianName"
               label="Guardian name"
-              value={form.guardianName}
-              onChangeText={(value) => updateField("guardianName", value)}
+              type="text"
             />
-            <Input
+            <FormField
+              control={control}
+              name="guardianPhone"
               label="Guardian phone"
-              value={form.guardianPhone}
-              onChangeText={(value) => updateField("guardianPhone", value)}
-              keyboardType="phone-pad"
+              type="phone"
             />
             <Button
-              onPress={() => setIsEditing(false)}
+              onPress={handleSubmit(handleSave)}
+              disabled={!isValid}
               className="bg-foreground"
               textClassName="text-background"
             >
@@ -180,20 +237,32 @@ export default function ProfileScreen() {
           <View className="gap-3">
             <InfoRow
               label="Admission number"
-              value={form.admissionNumber}
+              value={currentProfile.admissionNumber}
               icon="id-card-outline"
             />
             <InfoRow
               label="Full name"
-              value={form.fullName}
+              value={currentProfile.fullName}
               icon="person-outline"
             />
-            <InfoRow label="Phone" value={form.phone} icon="call-outline" />
-            <InfoRow label="Email" value={form.email} icon="mail-outline" />
-            <InfoRow label="Address" value={form.address} icon="home-outline" />
+            <InfoRow
+              label="Phone"
+              value={currentProfile.phone}
+              icon="call-outline"
+            />
+            <InfoRow
+              label="Email"
+              value={currentProfile.email}
+              icon="mail-outline"
+            />
+            <InfoRow
+              label="Address"
+              value={currentProfile.address}
+              icon="home-outline"
+            />
             <InfoRow
               label="Guardian"
-              value={`${form.guardianName} · ${form.guardianPhone}`}
+              value={`${currentProfile.guardianName} · ${currentProfile.guardianPhone}`}
               icon="people-outline"
             />
           </View>
@@ -205,14 +274,22 @@ export default function ProfileScreen() {
         <View className="gap-3">
           <InfoRow
             label="Session"
-            value={form.session}
+            value={currentProfile.session}
             icon="calendar-outline"
           />
-          <InfoRow label="Term" value={form.term} icon="book-outline" />
-          <InfoRow label="Class" value={form.class} icon="school-outline" />
+          <InfoRow
+            label="Term"
+            value={currentProfile.term}
+            icon="book-outline"
+          />
+          <InfoRow
+            label="Class"
+            value={currentProfile.class}
+            icon="school-outline"
+          />
           <InfoRow
             label="Class arm"
-            value={form.classArm}
+            value={currentProfile.classArm}
             icon="ribbon-outline"
           />
         </View>

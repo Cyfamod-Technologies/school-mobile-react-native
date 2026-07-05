@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -9,6 +9,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
 import { useGetStudentDashboard } from "~/features/student/hooks";
 import { DEMO_STUDENT_DASHBOARD } from "~/features/student/demo-data";
+import { getInitials } from "~/lib/utils/helpers";
 
 type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -24,21 +25,31 @@ function SummaryCard({ label, value, icon }: SummaryCardProps) {
   return (
     <View className="w-[48%] overflow-hidden rounded-[28px]" style={cardShadow}>
       <LinearGradient
-        colors={[colors.primary, colors.warning]}
+        colors={["#F8CF74", "#F2AA43"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        className="min-h-32 justify-between p-4"
+        style={{
+          minHeight: 128,
+          padding: 16,
+          gap: 20,
+          justifyContent: "flex-start",
+        }}
       >
         <View className="h-11 w-11 items-center justify-center rounded-2xl bg-white/35">
           <Ionicons name={icon} size={21} color={colors.foreground} />
         </View>
         <View className="gap-1">
-          <Text className="text-foreground/75 text-[11px] font-semibold uppercase tracking-wide">
+          <Text
+            className="text-foreground/75 text-[11px] font-semibold uppercase tracking-wide"
+            numberOfLines={1}
+          >
             {label}
           </Text>
           <Text
             className="text-2xl font-bold text-foreground"
             numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
           >
             {value}
           </Text>
@@ -52,6 +63,33 @@ function SubjectChip({ subject }: { subject: string }) {
   return (
     <View className="rounded-full bg-muted px-3 py-2">
       <Text className="text-xs font-semibold text-foreground">{subject}</Text>
+    </View>
+  );
+}
+
+function DashboardAvatar({
+  fullName,
+  imageUrl,
+}: {
+  fullName: string;
+  imageUrl?: string;
+}) {
+  return (
+    <View
+      className="bg-primary/20 h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-card"
+      style={cardShadow}
+    >
+      {imageUrl ? (
+        <Image
+          source={{ uri: imageUrl }}
+          className="h-full w-full"
+          resizeMode="cover"
+        />
+      ) : (
+        <Text className="text-base font-bold text-foreground">
+          {getInitials(fullName)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -78,10 +116,12 @@ export default function DashboardScreen() {
         </View>
         <Pressable
           onPress={() => router.push("./profile")}
-          className="h-12 w-12 items-center justify-center rounded-2xl bg-card"
-          style={cardShadow}
+          className="rounded-full"
         >
-          <Ionicons name="person-outline" size={22} color={colors.foreground} />
+          <DashboardAvatar
+            fullName={dashboard.profile.fullName}
+            imageUrl={dashboard.profile.profileImageUrl}
+          />
         </Pressable>
       </View>
 
@@ -151,7 +191,7 @@ export default function DashboardScreen() {
           <Text className="text-xl font-bold text-background">
             Quick action
           </Text>
-          <Text className="text-background/70 text-sm">
+          <Text className="text-sm text-white/75">
             Check and download your term result with your result PIN.
           </Text>
         </View>

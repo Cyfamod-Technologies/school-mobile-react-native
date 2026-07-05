@@ -50,7 +50,7 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: palette.background },
-        tabBarActiveTintColor: palette.foreground,
+        tabBarActiveTintColor: palette.primary,
         tabBarInactiveTintColor: palette["muted-foreground"],
         tabBarLabelStyle: {
           fontSize: 11,

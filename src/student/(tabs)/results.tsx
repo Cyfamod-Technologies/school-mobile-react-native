@@ -1,25 +1,31 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
+import { FormField } from "~/components/forms/form-field";
+import { SelectField } from "~/components/forms/select-field";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import { Select, type SelectOption } from "~/components/ui/select";
 import { useThemeColors } from "~/lib/colors";
 import {
   useDownloadStudentResult,
   useValidateStudentResult,
 } from "~/features/student/hooks";
+import {
+  resultRequestSchema,
+  type ResultRequestFormValues,
+} from "~/features/student/schemas";
 import type { StudentResultDownload } from "~/features/student/types";
 
-const SESSION_OPTIONS: SelectOption[] = [
+const SESSION_OPTIONS = [
   { label: "2023/2024", value: "2023/2024" },
   { label: "2024/2025", value: "2024/2025" },
   { label: "2025/2026", value: "2025/2026" },
 ];
 
-const TERM_OPTIONS: SelectOption[] = [
+const TERM_OPTIONS = [
   { label: "1st", value: "1st" },
   { label: "2nd", value: "2nd" },
   { label: "3rd", value: "3rd" },
@@ -27,27 +33,36 @@ const TERM_OPTIONS: SelectOption[] = [
 
 export default function ResultsScreen() {
   const colors = useThemeColors();
-  const [session, setSession] = useState("2024/2025");
-  const [term, setTerm] = useState("3rd");
-  const [pin, setPin] = useState("");
   const [validatedResult, setValidatedResult] =
     useState<StudentResultDownload | null>(null);
   const validateResult = useValidateStudentResult();
   const downloadResult = useDownloadStudentResult();
 
-  const canSubmit = useMemo(
-    () => Boolean(session && term && pin.trim()),
-    [pin, session, term],
-  );
+  const {
+    control,
+    handleSubmit,
+    watch,
+    formState: { isValid },
+  } = useForm<ResultRequestFormValues>({
+    resolver: zodResolver(resultRequestSchema),
+    mode: "onChange",
+    defaultValues: {
+      session: "2024/2025",
+      term: "3rd",
+      pin: "",
+    },
+  });
 
-  const handleViewResult = () => {
+  const watchedValues = watch();
+
+  useEffect(() => {
     setValidatedResult(null);
-    validateResult.mutate(
-      { session, term, pin },
-      {
-        onSuccess: (result) => setValidatedResult(result),
-      },
-    );
+  }, [watchedValues.session, watchedValues.term, watchedValues.pin]);
+
+  const handleViewResult = (values: ResultRequestFormValues) => {
+    validateResult.mutate(values, {
+      onSuccess: (result) => setValidatedResult(result),
+    });
   };
 
   const handleDownload = () => {
@@ -76,50 +91,40 @@ export default function ResultsScreen() {
       </View>
 
       <Card className="gap-5 rounded-[28px] p-5">
-        <View className="bg-primary/20 h-14 w-14 items-center justify-center rounded-3xl">
-          <Ionicons
-            name="shield-checkmark-outline"
-            size={26}
-            color={colors.primary}
-          />
-        </View>
 
         <View className="gap-4">
-          <Select
+          <SelectField
+            control={control}
+            name="session"
             label="Session"
-            value={session}
-            onValueChange={(value) => {
-              setSession(value);
-              setValidatedResult(null);
-            }}
             options={SESSION_OPTIONS}
           />
-          <Select
+          <SelectField
+            control={control}
+            name="term"
             label="Term"
-            value={term}
-            onValueChange={(value) => {
-              setTerm(value);
-              setValidatedResult(null);
-            }}
             options={TERM_OPTIONS}
           />
-          <Input
+          <FormField
+            control={control}
+            name="pin"
+            type="text"
             label="Result PIN"
-            value={pin}
-            onChangeText={(value) => {
-              setPin(value);
-              setValidatedResult(null);
-            }}
             placeholder="Enter result PIN"
             autoCapitalize="characters"
             hint="Get your PIN from the school or portal admin before checking your result."
-            error={validateResult.error?.message}
           />
         </View>
 
+        {validateResult.error && (
+          <Text className="text-sm text-destructive">
+            {validateResult.error.message}
+          </Text>
+        )}
+
         <Button
-          onPress={handleViewResult}
-          disabled={!canSubmit}
+          onPress={handleSubmit(handleViewResult)}
+          disabled={!isValid}
           loading={validateResult.isPending}
           className="bg-foreground"
           textClassName="text-background"
