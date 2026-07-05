@@ -41,13 +41,13 @@ export default function StudentSettingsScreen() {
       className="bg-muted"
     >
       <View className="flex-row items-center justify-between">
-        {/* <Pressable
+        <Pressable
           onPress={() => router.replace("/(tabs)/profile")}
           className="h-11 w-11 items-center justify-center rounded-2xl bg-card"
-          accessibilityLabel="Go back"
+          accessibilityLabel="Go back to profile"
         >
           <Ionicons name="chevron-back" size={22} color={colors.foreground} />
-        </Pressable> */}
+        </Pressable>
         <Text className="text-3xl font-bold text-foreground">Settings</Text>
         <View className="h-11 w-11" />
       </View>
