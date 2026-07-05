@@ -1,0 +1,22 @@
+# Product Flow Plans
+
+This folder captures mobile app flow planning before implementation. Use these
+docs to agree on product scope, navigation, role boundaries, and MVP sequencing.
+
+## App packaging direction
+
+The long-term product direction is **2 shipped apps**:
+
+- **Parent + Student app** — one app for household users. Students and parents
+  have different permissions and entry points, but share the same install.
+- **Staff + Admin app** — one app for school operators. Teachers, staff, and
+  admins share the same install, with role-based navigation and actions.
+
+For now, planning is focused on the **student** and **staff** experiences after
+login. Auth is considered acceptable in its current flow and is intentionally
+out of scope for these planning docs.
+
+## Current planning docs
+
+- [Student Flow](./student-flow.md)
+- [Staff Flow](./staff-flow.md)
