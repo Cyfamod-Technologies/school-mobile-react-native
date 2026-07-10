@@ -97,6 +97,24 @@ const AuthService = {
     return response;
   },
 
+  // In-app password change for a signed-in user (as opposed to the OTP-based
+  // forgot-password flow above).
+  changePassword: async (data: {
+    currentPassword: string;
+    newPassword: string;
+  }) => {
+    if (isDemoModeEnabled) {
+      await demoDelay();
+      return { message: "Password updated successfully" };
+    }
+
+    const { data: response } = await axiosPrivate.post(
+      "/auth/change-password",
+      data,
+    );
+    return response;
+  },
+
   // `role` is set for the student app's parent flow; the staff/parent apps
   // fall back to the build-time route since they never set a role.
   getProfile: async (role?: "student" | "parent"): Promise<User> => {

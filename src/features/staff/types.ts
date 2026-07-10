@@ -4,6 +4,9 @@ export interface StaffProfile {
   phone: string;
   role: string;
   address: string;
+  gender?: string;
+  qualifications?: string;
+  employmentStartDate?: string;
 }
 
 export interface StaffClass {
@@ -15,6 +18,8 @@ export interface StaffClass {
 
 /** Shape returned by GET /staff/dashboard — adjust to match your backend. */
 export interface StaffDashboard {
+  currentSession: string;
+  currentTerm: string;
   assignedClassesCount: number;
   subjectsCount: number;
   profile: StaffProfile;

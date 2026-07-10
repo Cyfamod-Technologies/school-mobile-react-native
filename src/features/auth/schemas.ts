@@ -36,8 +36,27 @@ export const resetPasswordSchema = z
     path: ["rePassword"],
   });
 
+/** In-app password change for a signed-in user — requires the current password. */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Current password is required"),
+    newPassword: z
+      .string()
+      .min(8, "Password must be at least 8 characters")
+      .regex(
+        passwordRegex,
+        "Must contain uppercase, lowercase, number, and special character",
+      ),
+    confirmNewPassword: z.string().min(1, "Please confirm your new password"),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    message: "Passwords do not match",
+    path: ["confirmNewPassword"],
+  });
+
 export type LoginFormValues = z.infer<typeof loginSchema>;
 export type StudentLoginFormValues = z.infer<typeof studentLoginSchema>;
 export type ParentLoginFormValues = z.infer<typeof parentLoginSchema>;
 export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;

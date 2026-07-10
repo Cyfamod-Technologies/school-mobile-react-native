@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { View } from "react-native";
+// import { View } from "react-native";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,

@@ -159,3 +159,17 @@ export function useResetPassword() {
     },
   });
 }
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: AuthService.changePassword,
+    onSuccess: () => {
+      notifySuccess({ message: "Password updated successfully." });
+    },
+    onError: (error) => {
+      handleApiError(error, {
+        401: () => notifyError({ message: "Current password is incorrect." }),
+      });
+    },
+  });
+}

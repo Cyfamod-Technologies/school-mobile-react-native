@@ -1,6 +1,8 @@
 import type { StaffDashboard } from "./types";
 
 export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
+  currentSession: "2024/2025",
+  currentTerm: "3rd",
   assignedClassesCount: 4,
   subjectsCount: 3,
   profile: {
@@ -9,6 +11,9 @@ export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
     phone: "+234-000-000-0000",
     role: "Teacher",
     address: "Not specified",
+    gender: "Female",
+    qualifications: "B.Ed., M.Ed.",
+    employmentStartDate: "2021-11-13",
   },
   classes: [
     {

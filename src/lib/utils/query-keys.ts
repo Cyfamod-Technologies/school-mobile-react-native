@@ -41,4 +41,12 @@ export const QUERY_KEYS = {
     byChild: (admissionNumber?: string) =>
       ["editRequests", admissionNumber ?? "self"] as const,
   },
+  staffStudents: {
+    ...createQueryKeys("staffStudents"),
+  },
+  resultEntry: {
+    components: ["resultEntry", "components"] as const,
+    roster: (searchParams?: SearchParams) =>
+      ["resultEntry", "roster", searchParams] as const,
+  },
 };
