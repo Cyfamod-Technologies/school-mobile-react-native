@@ -22,3 +22,4 @@ out of scope for these planning docs.
 - [Staff Flow](./staff-flow.md)
 - [Staff App Student-Style UI Alignment Spec](./staff-student-ui-alignment-spec.md)
 - [Staff Tabs And Settings Profile Correction Spec](./staff-tabs-settings-profile-correction-spec.md)
+- [Staff Alignment, Profile Back, And iOS Input Fix Spec](./staff-alignment-back-input-fix-spec.md)

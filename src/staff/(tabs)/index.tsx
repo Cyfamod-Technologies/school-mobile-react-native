@@ -61,7 +61,7 @@ function SummaryCard({ label, value, icon }: SummaryCardProps) {
 
 function SubjectChip({ subject }: { subject: string }) {
   return (
-    <View className="rounded-full bg-muted px-3 py-2">
+    <View>
       <Text className="text-xs font-semibold text-foreground">{subject}</Text>
     </View>
   );
@@ -95,7 +95,12 @@ export default function DashboardScreen() {
           </Text>
         </View>
         <Pressable
-          onPress={() => router.push("./profile")}
+          onPress={() =>
+            router.push({
+              pathname: "/profile",
+              params: { returnTo: "dashboard" },
+            } as Parameters<typeof router.push>[0])
+          }
           className="rounded-full"
         >
           <Avater value={dashboard.profile.name} />
@@ -158,17 +163,20 @@ export default function DashboardScreen() {
           </View>
         </View>
 
-        <View className="gap-4">
+        <View className="gap-3">
           {dashboard.classes.map((c) => (
             <View
               key={`${c.className}-${c.arm}`}
-              className="gap-2 rounded-[24px] bg-muted p-4"
+              className="gap-3 rounded-[24px] bg-muted p-4"
             >
               <View className="flex-row items-center justify-between">
                 <Text className="text-base font-bold text-foreground">
                   {c.className} {c.arm}
                 </Text>
-                <Text className="text-xs text-muted-foreground">
+                <Text
+                  className="text-xs text-muted-foreground"
+                  numberOfLines={1}
+                >
                   {c.session}
                 </Text>
               </View>

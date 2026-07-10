@@ -75,7 +75,8 @@ interface InputProps extends TextInputProps, InputVariantProps {
 }
 
 const INPUT_FONT_SIZE = 14;
-const INPUT_LINE_HEIGHT = 20;
+const INPUT_LINE_HEIGHT = 18;
+const SINGLE_LINE_HEIGHT = 28;
 
 export function Input({
   label,
@@ -92,6 +93,8 @@ export function Input({
 }: InputProps) {
   const defaultPlaceholder =
     variant === "auth" ? "#ced1db" : colors["muted-foreground"];
+  const isSingleLine = !multiline;
+  const isUnderline = variant === "underline";
 
   return (
     <View className={cn("gap-1.5", containerClassName)}>
@@ -115,10 +118,20 @@ export function Input({
             {
               fontSize: INPUT_FONT_SIZE,
               ...(Platform.OS === "ios"
-                ? { lineHeight: INPUT_LINE_HEIGHT }
+                ? {
+                    lineHeight: INPUT_LINE_HEIGHT,
+                    // Stretch single-line inputs to fill the container height so
+                    // iOS's default content vertical centering aligns the text.
+                    ...(isSingleLine && !isUnderline
+                      ? { height: SINGLE_LINE_HEIGHT }
+                      : {}),
+                  }
                 : {}),
               ...(Platform.OS === "android"
-                ? { textAlignVertical: multiline ? "top" : "center" }
+                ? {
+                    textAlignVertical: multiline ? "top" : "center",
+                    includeFontPadding: false,
+                  }
                 : {}),
             },
             style,

@@ -50,6 +50,8 @@ const selectValueTextVariants = cva("flex-1 text-sm", {
   },
 });
 
+const SELECT_TRIGGER_MIN_HEIGHT = 28;
+
 const selectDropdownVariants = cva("overflow-hidden rounded-3xl border", {
   variants: {
     variant: {
@@ -136,6 +138,7 @@ export function Select({
         <View ref={triggerRef} collapsable={false}>
           <Pressable
             onPress={openDropdown}
+            style={{ minHeight: SELECT_TRIGGER_MIN_HEIGHT }}
             className={cn(
               selectTriggerVariants({ variant }),
               disabled && "opacity-50",
@@ -152,6 +155,8 @@ export function Select({
                 selected &&
                   (variant === "auth" ? "text-zinc-900" : "text-foreground"),
               )}
+              numberOfLines={1}
+              ellipsizeMode="tail"
             >
               {selected?.label ?? placeholder}
             </Text>

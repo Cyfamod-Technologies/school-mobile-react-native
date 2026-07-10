@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -62,12 +62,22 @@ function ProfileAvatar({ fullName }: { fullName: string }) {
   );
 }
 
-function BackButton() {
+function BackButton({ returnTo }: { returnTo?: string }) {
   const colors = useThemeColors();
+
+  const handleBack = () => {
+    if (returnTo === "settings") {
+      router.replace("/settings" as Parameters<typeof router.replace>[0]);
+    } else if (returnTo === "dashboard") {
+      router.replace("/" as Parameters<typeof router.replace>[0]);
+    } else {
+      router.back();
+    }
+  };
 
   return (
     <Pressable
-      onPress={() => router.back()}
+      onPress={handleBack}
       className="flex-row items-center gap-1 active:opacity-70"
       accessibilityLabel="Go back"
     >
@@ -309,13 +319,14 @@ export default function StaffProfileScreen() {
   const { data } = useGetStaffDashboard();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const profile = dashboard.profile;
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
 
   return (
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
-      <BackButton />
+      <BackButton returnTo={returnTo} />
 
       <View className="items-center gap-4">
         <ProfileAvatar fullName={profile.name} />

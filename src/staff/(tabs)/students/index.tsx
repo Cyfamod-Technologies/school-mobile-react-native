@@ -113,23 +113,24 @@ export default function StudentsListScreen() {
           onChangeText={setSearch}
         />
 
-        <View className="flex-row gap-3">
+        <View className="gap-3">
+          <View className="flex-row gap-3">
+            <Select
+              className="flex-1"
+              label="Session"
+              value={session}
+              onValueChange={setSession}
+              options={SESSION_OPTIONS}
+            />
+            <Select
+              className="flex-1"
+              label="Class"
+              value={classFilter}
+              onValueChange={setClassFilter}
+              options={CLASS_OPTIONS}
+            />
+          </View>
           <Select
-            className="flex-1"
-            label="Session"
-            value={session}
-            onValueChange={setSession}
-            options={SESSION_OPTIONS}
-          />
-          <Select
-            className="flex-1"
-            label="Class"
-            value={classFilter}
-            onValueChange={setClassFilter}
-            options={CLASS_OPTIONS}
-          />
-          <Select
-            className="flex-1"
             label="Class Arm"
             value={classArm}
             onValueChange={setClassArm}

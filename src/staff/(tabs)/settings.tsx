@@ -57,7 +57,12 @@ function ProfileCard() {
 
   return (
     <Pressable
-      onPress={() => router.push("./profile")}
+      onPress={() =>
+        router.push({
+          pathname: "/profile",
+          params: { returnTo: "settings" },
+        } as Parameters<typeof router.push>[0])
+      }
       className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3 active:opacity-70"
     >
       <Avater value={profile.name} />
