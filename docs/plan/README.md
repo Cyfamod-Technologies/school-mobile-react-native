@@ -20,3 +20,5 @@ out of scope for these planning docs.
 
 - [Student Flow](./student-flow.md)
 - [Staff Flow](./staff-flow.md)
+- [Staff App Student-Style UI Alignment Spec](./staff-student-ui-alignment-spec.md)
+- [Staff Tabs And Settings Profile Correction Spec](./staff-tabs-settings-profile-correction-spec.md)
