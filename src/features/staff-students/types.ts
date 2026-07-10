@@ -10,12 +10,32 @@ export interface StaffStudentSummary {
   status: StudentStatus;
 }
 
+export interface StudentAttendanceSummary {
+  percentage: number;
+  presentCount: number;
+  absentCount: number;
+  lastMarkedAt?: string;
+}
+
+export interface StudentNote {
+  label: string;
+  value: string;
+  visibility: "staff" | "admin";
+}
+
 export interface StaffStudentDetail extends StaffStudentSummary {
   email: string;
   phone: string;
   address: string;
   guardianName: string;
   guardianPhone: string;
+  term?: string;
+  gender?: string;
+  dateOfBirth?: string;
+  profileImageUrl?: string;
+  subjects?: string[];
+  attendanceSummary?: StudentAttendanceSummary;
+  notes?: StudentNote[];
 }
 
 export interface StaffStudentFilters {

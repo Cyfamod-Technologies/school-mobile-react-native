@@ -38,11 +38,10 @@ function StudentRow({ student }: { student: StaffStudentDetail }) {
   return (
     <Pressable
       onPress={() =>
-        router.push(
-          `/students/${student.admissionNumber}` as Parameters<
-            typeof router.push
-          >[0],
-        )
+        router.push({
+          pathname: "/students/[admissionNumber]",
+          params: { admissionNumber: student.admissionNumber },
+        } as Parameters<typeof router.push>[0])
       }
       className="flex-row items-center gap-3 rounded-[24px] bg-card p-4 active:opacity-70"
       style={cardShadow}
