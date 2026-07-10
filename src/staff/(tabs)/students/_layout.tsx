@@ -9,10 +9,10 @@ export default function StudentsLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: palette.background },
+        headerStyle: { backgroundColor: palette.muted },
         headerTintColor: palette.foreground,
         headerShadowVisible: false,
-        contentStyle: { backgroundColor: palette.background },
+        contentStyle: { backgroundColor: palette.muted },
         headerTitleStyle: { fontFamily: "DMSans-SemiBold", fontSize: 17 },
       }}
     >

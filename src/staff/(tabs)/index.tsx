@@ -208,32 +208,6 @@ export default function DashboardScreen() {
           Open Results
         </Button>
       </Card>
-
-      {/* <Card className="gap-3 rounded-[28px] p-5">
-        <Text className="text-sm font-semibold text-foreground">
-          Profile summary
-        </Text>
-        <View className="gap-2">
-          <View className="flex-row items-center justify-between">
-            <Text className="text-xs text-muted-foreground">Name</Text>
-            <Text className="text-xs font-medium text-foreground">
-              {dashboard.profile.name}
-            </Text>
-          </View>
-          <View className="flex-row items-center justify-between">
-            <Text className="text-xs text-muted-foreground">Email</Text>
-            <Text className="text-xs font-medium text-foreground">
-              {dashboard.profile.email}
-            </Text>
-          </View>
-          <View className="flex-row items-center justify-between">
-            <Text className="text-xs text-muted-foreground">Role</Text>
-            <Text className="text-xs font-medium text-foreground">
-              {dashboard.profile.role}
-            </Text>
-          </View>
-        </View>
-      </Card> */}
     </Screen>
   );
 }

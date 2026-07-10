@@ -44,7 +44,7 @@ function StudentRow({ student }: { student: StaffStudentDetail }) {
           >[0],
         )
       }
-      className="flex-row items-center gap-3 rounded-2xl bg-card p-4 active:opacity-70"
+      className="flex-row items-center gap-3 rounded-[24px] bg-card p-4 active:opacity-70"
       style={cardShadow}
     >
       <View className="bg-primary/15 h-11 w-11 items-center justify-center rounded-full">
@@ -95,52 +95,57 @@ export default function StudentsListScreen() {
   const { data, isLoading } = useGetStaffStudents(filters);
 
   return (
-    <Screen contentContainerStyle={{ gap: 16 }}>
+    <Screen
+      contentContainerStyle={{ paddingBottom: 128, gap: 16 }}
+      className="bg-muted"
+    >
       <View className="gap-1">
-        <Text className="text-2xl font-bold text-foreground">Students</Text>
+        <Text className="text-3xl font-bold text-foreground">Students</Text>
         <Text className="text-sm text-muted-foreground">
           View and search students in your assigned classes.
         </Text>
       </View>
 
-      <Input
-        placeholder="Search students..."
-        value={search}
-        onChangeText={setSearch}
-      />
+      <Card className="gap-4 rounded-[28px] p-5">
+        <Input
+          placeholder="Search students..."
+          value={search}
+          onChangeText={setSearch}
+        />
 
-      <View className="flex-row gap-3">
-        <Select
-          className="flex-1"
-          label="Session"
-          value={session}
-          onValueChange={setSession}
-          options={SESSION_OPTIONS}
-        />
-        <Select
-          className="flex-1"
-          label="Class"
-          value={classFilter}
-          onValueChange={setClassFilter}
-          options={CLASS_OPTIONS}
-        />
-        <Select
-          className="flex-1"
-          label="Class Arm"
-          value={classArm}
-          onValueChange={setClassArm}
-          options={CLASS_ARM_OPTIONS}
-        />
-      </View>
+        <View className="flex-row gap-3">
+          <Select
+            className="flex-1"
+            label="Session"
+            value={session}
+            onValueChange={setSession}
+            options={SESSION_OPTIONS}
+          />
+          <Select
+            className="flex-1"
+            label="Class"
+            value={classFilter}
+            onValueChange={setClassFilter}
+            options={CLASS_OPTIONS}
+          />
+          <Select
+            className="flex-1"
+            label="Class Arm"
+            value={classArm}
+            onValueChange={setClassArm}
+            options={CLASS_ARM_OPTIONS}
+          />
+        </View>
+      </Card>
 
       {isLoading ? (
         <View className="gap-3">
-          <Skeleton className="h-20 rounded-2xl" />
-          <Skeleton className="h-20 rounded-2xl" />
-          <Skeleton className="h-20 rounded-2xl" />
+          <Skeleton className="h-20 rounded-[24px]" />
+          <Skeleton className="h-20 rounded-[24px]" />
+          <Skeleton className="h-20 rounded-[24px]" />
         </View>
       ) : !data || data.length === 0 ? (
-        <Card>
+        <Card className="rounded-[28px]">
           <Text className="text-center text-sm text-muted-foreground">
             No students match these filters.
           </Text>

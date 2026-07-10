@@ -39,15 +39,23 @@ export default function StudentDetailScreen() {
 
   if (isLoading || !student) {
     return (
-      <Screen variant="detail" contentContainerStyle={{ gap: 16 }}>
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-40 rounded-2xl" />
+      <Screen
+        variant="detail"
+        contentContainerStyle={{ gap: 16 }}
+        className="bg-muted"
+      >
+        <Skeleton className="h-24 rounded-[28px]" />
+        <Skeleton className="h-40 rounded-[28px]" />
       </Screen>
     );
   }
 
   return (
-    <Screen variant="detail" contentContainerStyle={{ gap: 22 }}>
+    <Screen
+      variant="detail"
+      contentContainerStyle={{ paddingBottom: 32, gap: 22 }}
+      className="bg-muted"
+    >
       <View className="items-center gap-3">
         <View className="bg-primary/20 h-24 w-24 items-center justify-center rounded-full border-4 border-card">
           <Text className="text-2xl font-bold text-foreground">

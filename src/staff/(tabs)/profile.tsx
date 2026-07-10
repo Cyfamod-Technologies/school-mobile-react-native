@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -58,6 +59,21 @@ function ProfileAvatar({ fullName }: { fullName: string }) {
         {getInitials(fullName)}
       </Text>
     </View>
+  );
+}
+
+function BackButton() {
+  const colors = useThemeColors();
+
+  return (
+    <Pressable
+      onPress={() => router.back()}
+      className="flex-row items-center gap-1 active:opacity-70"
+      accessibilityLabel="Go back"
+    >
+      <Ionicons name="chevron-back" size={24} color={colors.foreground} />
+      <Text className="text-base font-semibold text-foreground">Back</Text>
+    </Pressable>
   );
 }
 
@@ -299,6 +315,8 @@ export default function StaffProfileScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
+      <BackButton />
+
       <View className="items-center gap-4">
         <ProfileAvatar fullName={profile.name} />
         <View className="items-center">

@@ -27,16 +27,16 @@ const TABS: TabConfig[] = [
     iconFocused: "document-text",
   },
   {
+    name: "students",
+    title: "Students",
+    icon: "people-outline",
+    iconFocused: "people",
+  },
+  {
     name: "assignment",
     title: "Assignments",
     icon: "library-outline",
     iconFocused: "library",
-  },
-  {
-    name: "profile",
-    title: "Profile",
-    icon: "person-circle-outline",
-    iconFocused: "person-circle",
   },
   {
     name: "settings",
@@ -101,14 +101,18 @@ export default function TabLayout() {
           listeners={({ navigation }) => ({
             tabPress: (e) => {
               e.preventDefault();
-              navigation.navigate(name);
+              if (name === "index") {
+                navigation.navigate("index");
+              } else {
+                navigation.navigate(name, { screen: "index" });
+              }
             },
           })}
         />
       ))}
 
-      {/* Student management stays navigable via push but is not a visible tab. */}
-      <Tabs.Screen name="students" options={{ href: null }} />
+      {/* Profile is opened from Settings, not shown in the tab bar. */}
+      <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
   );
 }

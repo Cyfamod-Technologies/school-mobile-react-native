@@ -1,12 +1,17 @@
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
+import { Avater } from "~/components/ui/avater";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Skeleton } from "~/components/ui/skeleton";
 import { ThemeToggle } from "~/components/theme-toggle";
 import { isThemeSwitchEnabled } from "~/lib/config/features";
 import { useThemeColors } from "~/lib/colors";
 import { useLogout } from "~/features/auth/hooks";
+import { useGetStaffDashboard } from "~/features/staff/hooks";
+import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 
 function SettingsRow({
   label,
@@ -32,6 +37,47 @@ function SettingsRow({
   );
 }
 
+function ProfileCard() {
+  const colors = useThemeColors();
+  const { data, isLoading } = useGetStaffDashboard();
+  const dashboard = data ?? DEMO_STAFF_DASHBOARD;
+  const profile = dashboard.profile;
+
+  if (isLoading) {
+    return (
+      <View className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3">
+        <Skeleton className="h-12 w-12 rounded-full" />
+        <View className="flex-1 gap-1">
+          <Skeleton className="h-4 w-32 rounded-lg" />
+          <Skeleton className="h-3 w-48 rounded-lg" />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={() => router.push("./profile")}
+      className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3 active:opacity-70"
+    >
+      <Avater value={profile.name} />
+      <View className="flex-1 gap-0.5">
+        <Text className="text-base font-semibold text-foreground">
+          {profile.name}
+        </Text>
+        <Text className="text-sm text-muted-foreground">
+          {profile.email} · {profile.role}
+        </Text>
+      </View>
+      <Ionicons
+        name="chevron-forward"
+        size={20}
+        color={colors["muted-foreground"]}
+      />
+    </Pressable>
+  );
+}
+
 export default function StaffSettingsScreen() {
   const colors = useThemeColors();
   const { mutate: logout, isPending } = useLogout();
@@ -47,11 +93,7 @@ export default function StaffSettingsScreen() {
 
       <Card className="gap-3 rounded-[28px] p-5">
         <Text className="text-xl font-bold text-foreground">Account</Text>
-        <SettingsRow
-          label="Profile"
-          description="Manage your staff bio-data from the Profile tab."
-          icon="person-circle-outline"
-        />
+        <ProfileCard />
         <SettingsRow
           label="Session"
           description="You are signed in on this device."
