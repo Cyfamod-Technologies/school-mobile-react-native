@@ -2,7 +2,7 @@ import { Stack } from "expo-router";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { darkColors, lightColors } from "~/lib/colors";
 
-export default function MoreLayout() {
+export default function StudentsLayout() {
   const theme = useThemeStore((s) => s.theme);
   const palette = theme === "dark" ? darkColors : lightColors;
 
@@ -17,7 +17,7 @@ export default function MoreLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="settings" options={{ title: "Settings" }} />
+      <Stack.Screen name="[admissionNumber]" options={{ title: "Student" }} />
     </Stack>
   );
 }

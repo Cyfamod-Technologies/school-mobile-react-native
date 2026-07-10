@@ -1,146 +1,239 @@
-import { View, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { Screen } from "~/components/screen";
-import { Card } from "~/components/ui/card";
-import { Badge } from "~/components/ui/badge";
+import { Avater } from "~/components/ui/avater";
+import { Button } from "~/components/ui/button";
+import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
-import { isDemoModeEnabled } from "~/lib/config/demo";
 import { useGetStaffDashboard } from "~/features/staff/hooks";
+import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 
-function StatCard({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>["name"];
+type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
+
+interface SummaryCardProps {
   label: string;
-  value: number;
-}) {
+  value: string;
+  icon: SummaryIcon;
+}
+
+function SummaryCard({ label, value, icon }: SummaryCardProps) {
   const colors = useThemeColors();
 
   return (
-    <Card className="flex-1 gap-3">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-xs text-muted-foreground">{label}</Text>
-        <View className="bg-primary/15 h-8 w-8 items-center justify-center rounded-full">
-          <Ionicons name={icon} size={16} color={colors.primary} />
+    <View className="w-[48%] overflow-hidden rounded-[28px]" style={cardShadow}>
+      <LinearGradient
+        colors={["#F8CF74", "#F2AA43"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          minHeight: 128,
+          padding: 16,
+          gap: 20,
+          justifyContent: "flex-start",
+        }}
+      >
+        <View className="h-11 w-11 items-center justify-center rounded-2xl bg-white/35">
+          <Ionicons name={icon} size={21} color={colors.foreground} />
         </View>
-      </View>
-      <Text className="text-3xl font-bold text-foreground">{value}</Text>
-    </Card>
+        <View className="gap-0.5">
+          <Text
+            className="text-foreground/75 text-xs font-semibold uppercase tracking-wide"
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+          <Text
+            className="text-xl font-bold text-foreground"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          >
+            {value}
+          </Text>
+        </View>
+      </LinearGradient>
+    </View>
   );
 }
 
-function DemoDashboard() {
-  const { data, isLoading } = useGetStaffDashboard();
+function SubjectChip({ subject }: { subject: string }) {
+  return (
+    <View className="rounded-full bg-muted px-3 py-2">
+      <Text className="text-xs font-semibold text-foreground">{subject}</Text>
+    </View>
+  );
+}
 
-  if (isLoading || !data) {
-    return (
-      <View className="gap-3">
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-40 rounded-2xl" />
-      </View>
-    );
-  }
+function isAdminRole(role: string) {
+  return role.toLowerCase().includes("admin");
+}
+
+export default function DashboardScreen() {
+  const colors = useThemeColors();
+  const { data, isLoading } = useGetStaffDashboard();
+  const dashboard = data ?? DEMO_STAFF_DASHBOARD;
+  const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
+  const admin = isAdminRole(dashboard.profile.role);
 
   return (
-    <View className="gap-4">
-      <View className="flex-row gap-3">
-        <StatCard
-          icon="people-outline"
-          label="Assigned classes"
-          value={data.assignedClassesCount}
-        />
-        <StatCard
-          icon="book-outline"
-          label="Subjects"
-          value={data.subjectsCount}
-        />
+    <Screen
+      contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
+      className="bg-muted"
+    >
+      <View className="flex-row items-center justify-between">
+        <View className="gap-1">
+          <Text className="text-2xl font-bold text-foreground">
+            Hello, {firstName}
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            {admin
+              ? "Here is your school operations snapshot."
+              : "Here is your teaching snapshot."}
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => router.push("./profile")}
+          className="rounded-full"
+        >
+          <Avater value={dashboard.profile.name} />
+        </Pressable>
       </View>
 
-      <Card>
-        <Text className="mb-3 text-sm font-semibold text-foreground">
-          Teacher profile
-        </Text>
-        <View className="gap-2">
-          <View className="flex-row items-center justify-between">
-            <Text className="text-xs text-muted-foreground">Name</Text>
-            <Text className="text-xs font-medium text-foreground">
-              {data.profile.name}
+      {isLoading ? (
+        <View className="flex-row flex-wrap gap-3">
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+        </View>
+      ) : (
+        <View className="flex-row flex-wrap gap-3">
+          <SummaryCard
+            label="Current session"
+            value={dashboard.currentSession}
+            icon="calendar-outline"
+          />
+          <SummaryCard
+            label="Current term"
+            value={dashboard.currentTerm}
+            icon="book-outline"
+          />
+          <SummaryCard
+            label="Assigned classes"
+            value={String(dashboard.assignedClassesCount)}
+            icon="people-outline"
+          />
+          <SummaryCard
+            label="Subjects"
+            value={String(dashboard.subjectsCount)}
+            icon="library-outline"
+          />
+          <SummaryCard
+            label="Role"
+            value={dashboard.profile.role}
+            icon="briefcase-outline"
+          />
+        </View>
+      )}
+
+      <Card className="gap-4 rounded-[28px] p-5">
+        <View className="flex-row items-start justify-between gap-4">
+          <View className="flex-1 gap-1">
+            <Text className="text-xl font-bold text-foreground">
+              Assigned classes
+            </Text>
+            <Text className="text-sm text-muted-foreground">
+              {admin
+                ? "Classes and subjects currently available."
+                : "Classes and subjects currently assigned to you."}
             </Text>
           </View>
-          <View className="flex-row items-center justify-between">
-            <Text className="text-xs text-muted-foreground">Email</Text>
-            <Text className="text-xs font-medium text-foreground">
-              {data.profile.email}
-            </Text>
-          </View>
-          <View className="flex-row items-center justify-between">
-            <Text className="text-xs text-muted-foreground">Role</Text>
-            <Text className="text-xs font-medium text-foreground">
-              {data.profile.role}
+          <View className="bg-primary/15 rounded-full px-3 py-1.5">
+            <Text className="text-xs font-bold text-foreground">
+              {dashboard.assignedClassesCount} total
             </Text>
           </View>
         </View>
-      </Card>
 
-      <Card>
-        <Text className="mb-3 text-sm font-semibold text-foreground">
-          Assigned classes & subjects
-        </Text>
         <View className="gap-4">
-          {data.classes.map((c) => (
-            <View key={`${c.className}-${c.arm}`} className="gap-2">
-              <Text className="text-sm font-medium text-foreground">
-                {c.className} {c.arm}
-              </Text>
+          {dashboard.classes.map((c) => (
+            <View
+              key={`${c.className}-${c.arm}`}
+              className="gap-2 rounded-[24px] bg-muted p-4"
+            >
+              <View className="flex-row items-center justify-between">
+                <Text className="text-base font-bold text-foreground">
+                  {c.className} {c.arm}
+                </Text>
+                <Text className="text-xs text-muted-foreground">
+                  {c.session}
+                </Text>
+              </View>
               <View className="flex-row flex-wrap gap-2">
                 {c.subjects.map((subject) => (
-                  <Badge key={subject} label={subject} />
+                  <SubjectChip key={subject} subject={subject} />
                 ))}
               </View>
             </View>
           ))}
         </View>
       </Card>
-    </View>
-  );
-}
 
-function Placeholder() {
-  const colors = useThemeColors();
-
-  return (
-    <Card>
-      <View className="flex-row items-center gap-3">
-        <View className="bg-primary/15 h-10 w-10 items-center justify-center rounded-full">
-          <Ionicons name="rocket-outline" size={20} color={colors.primary} />
-        </View>
-        <View className="flex-1">
-          <Text className="text-sm font-semibold text-foreground">
-            You&apos;re all set
+      <Card className="gap-4 rounded-[28px] bg-foreground p-5">
+        <View className="gap-1">
+          <Text className="text-xl font-bold text-background">
+            Quick action
           </Text>
-          <Text className="text-xs text-muted-foreground">
-            Auth, theming, networking, and the UI kit are ready to use.
+          <Text className="text-sm text-white/75">
+            {admin
+              ? "Open result tools for student records."
+              : "Enter or update student results for your assigned classes."}
           </Text>
         </View>
-      </View>
-    </Card>
-  );
-}
+        <Button
+          onPress={() => router.push("./results")}
+          className="bg-card"
+          textClassName="text-foreground"
+          icon={
+            <Ionicons
+              name="document-text-outline"
+              size={18}
+              color={colors.foreground}
+            />
+          }
+        >
+          Open Results
+        </Button>
+      </Card>
 
-export default function HomeScreen() {
-  return (
-    <Screen>
-      <View className="gap-1">
-        <Text className="text-2xl font-semibold text-foreground">Home</Text>
-        <Text className="text-sm text-muted-foreground">
-          Your classes and students will show up here.
+      {/* <Card className="gap-3 rounded-[28px] p-5">
+        <Text className="text-sm font-semibold text-foreground">
+          Profile summary
         </Text>
-      </View>
-
-      {isDemoModeEnabled ? <DemoDashboard /> : <Placeholder />}
+        <View className="gap-2">
+          <View className="flex-row items-center justify-between">
+            <Text className="text-xs text-muted-foreground">Name</Text>
+            <Text className="text-xs font-medium text-foreground">
+              {dashboard.profile.name}
+            </Text>
+          </View>
+          <View className="flex-row items-center justify-between">
+            <Text className="text-xs text-muted-foreground">Email</Text>
+            <Text className="text-xs font-medium text-foreground">
+              {dashboard.profile.email}
+            </Text>
+          </View>
+          <View className="flex-row items-center justify-between">
+            <Text className="text-xs text-muted-foreground">Role</Text>
+            <Text className="text-xs font-medium text-foreground">
+              {dashboard.profile.role}
+            </Text>
+          </View>
+        </View>
+      </Card> */}
     </Screen>
   );
 }

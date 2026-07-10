@@ -1,5 +1,4 @@
 import { View, Text } from "react-native";
-import { useState } from "react";
 import { Link } from "expo-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -7,7 +6,6 @@ import { AuthShell } from "~/components/auth-shell";
 import { Logo } from "~/components/logo";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
 import { useLogin } from "~/features/auth/hooks";
 import { loginSchema, type LoginFormValues } from "~/features/auth/schemas";
 import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
@@ -15,7 +13,6 @@ import { isDemoModeEnabled } from "~/lib/config/demo";
 
 export default function LoginScreen() {
   const { mutate: login, isPending } = useLogin();
-  const [keepLoggedIn, setKeepLoggedIn] = useState(false);
 
   const {
     control,
@@ -41,7 +38,7 @@ export default function LoginScreen() {
       <View className="flex-col items-center gap-2">
         <Logo size="lg" />
         <Text className="text-sm text-muted-foreground">
-          Sign in to get started
+          Sign in with your staff account
         </Text>
       </View>
 
@@ -64,16 +61,7 @@ export default function LoginScreen() {
           placeholder="••••••••"
         />
 
-        <View className="mb-2 flex-row items-center justify-between">
-          <View className="flex-row items-center gap-2">
-            <Checkbox
-              checked={keepLoggedIn}
-              onCheckedChange={setKeepLoggedIn}
-            />
-            <Text className="text-sm text-muted-foreground">
-              Keep me logged in
-            </Text>
-          </View>
+        <View className="flex-row items-center justify-end">
           <Link href="/(auth)/forgot-password">
             <Text className="text-sm text-primary">Forgot password?</Text>
           </Link>

@@ -8,7 +8,11 @@ export const DEMO_CREDENTIALS = {
 } as const;
 
 export const DEMO_USERS: Record<"staff" | "parent" | "student", User> = {
-  staff: { email: DEMO_CREDENTIALS.staff.email, full_name: "Demo Staff" },
+  staff: {
+    email: DEMO_CREDENTIALS.staff.email,
+    full_name: "Demo Staff",
+    role: "staff",
+  },
   parent: {
     email: DEMO_CREDENTIALS.parent.email,
     full_name: "Demo Parent",
