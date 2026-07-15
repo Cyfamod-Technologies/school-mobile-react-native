@@ -13,7 +13,7 @@ export function demoDelay(ms = 600): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Which app (staff/student/parent) this demo response should be shaped for. */
+/** Which build route (staff/student) this demo response should be shaped for. */
 export function demoRoute(): AppRoute {
   return (Constants.expoConfig?.extra?.route as AppRoute) ?? "staff";
 }

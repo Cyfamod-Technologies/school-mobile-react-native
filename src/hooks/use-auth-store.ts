@@ -17,7 +17,7 @@ const ACTIVE_CHILD_KEY = "app_active_child";
 
 interface AuthState {
   token: Token | null;
-  /** Set on login for the student app; unused by the staff/parent apps. */
+  /** Set on login for the household app; unused by the staff app. */
   role: UserRole | null;
   /** Which child a parent is currently viewing; null for the student role. */
   activeChildAdmissionNumber: string | null;

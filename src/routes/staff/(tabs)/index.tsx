@@ -99,7 +99,7 @@ export default function DashboardScreen() {
             router.push({
               pathname: "/profile",
               params: { returnTo: "dashboard" },
-            } as Parameters<typeof router.push>[0])
+            } as unknown as Parameters<typeof router.push>[0])
           }
           className="rounded-full"
         >
