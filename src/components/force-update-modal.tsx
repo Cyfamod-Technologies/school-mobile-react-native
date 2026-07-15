@@ -15,7 +15,7 @@ import { useGetAppVersionConfig } from "~/features/app-version/hooks";
 
 // ─── Store URLs & name ──────────────────────────────────────────────────────
 // Sourced from app.config.ts's per-route `extra.storeUrls`/`name`, so this
-// stays a single shared component across src/staff, src/student, src/parent.
+// stays a single shared component across both route trees.
 const APP_STORE_URL =
   Constants.expoConfig?.extra?.storeUrls?.ios ??
   "https://apps.apple.com/app/id000000000";

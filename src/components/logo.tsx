@@ -15,7 +15,7 @@ interface LogoProps {
 }
 
 // Wordmark comes from app.config.ts's per-route `name`, so it's correct for
-// whichever of src/staff, src/student, src/parent this build targets.
+// whichever of the staff or student route trees this build targets.
 const APP_NAME = Constants.expoConfig?.name ?? "App";
 
 const sizes: Record<LogoSize, { icon: number; badge: number; text: string }> = {
