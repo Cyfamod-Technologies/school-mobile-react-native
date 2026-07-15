@@ -24,7 +24,7 @@ export function useGetProfile(enabled = true) {
 /**
  * `role` is only meaningful for the student app, which hosts both the
  * student and parent flows behind one login screen — pass it to record
- * which one just signed in. The staff/parent apps can omit it.
+ * which one just signed in. The staff app can omit it.
  */
 export function useLogin(role?: UserRole) {
   const { setAuthToken, setRole } = useAuthStore();

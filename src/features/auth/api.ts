@@ -12,7 +12,7 @@ import { DEMO_CREDENTIALS, DEMO_USERS, DEMO_TOKEN } from "./demo-data";
 const AuthService = {
   // `role` overrides the build-time route for demo creds — the student app
   // hosts the parent flow too, so its build route ("student") can't be used
-  // to pick demo credentials the way the dedicated staff/parent apps do.
+  // to pick demo credentials the way a dedicated audience build would.
   login: async (data: LoginDTO, role?: "staff" | "parent"): Promise<Token> => {
     if (isDemoModeEnabled) {
       await demoDelay();
@@ -115,7 +115,7 @@ const AuthService = {
     return response;
   },
 
-  // `role` is set for the student app's parent flow; the staff/parent apps
+  // `role` is set for the student app's parent flow; the staff app
   // fall back to the build-time route since they never set a role.
   getProfile: async (role?: "student" | "parent"): Promise<User> => {
     if (isDemoModeEnabled) {
