@@ -11,14 +11,14 @@ cyfamod-technologies/
 │   └── workflows/              # GitHub Actions CI (lint, format, typecheck, build)
 ├── docs/                       # Developer documentation (this folder)
 ├── src/
-│   ├── staff/                  # Expo Router routes for the staff app
-│   ├── student/                # Expo Router routes for the student app
-│   ├── parent/                 # Expo Router routes for the parent app
-│   │   ├── _layout.tsx         # Root layout (fonts, providers, theme, global UI)
-│   │   ├── global.css          # NativeWind global stylesheet entry
-│   │   ├── index.tsx           # Splash/landing screen
-│   │   ├── (auth)/             # Unauthenticated screens (login, forgot/reset)
-│   │   └── (tabs)/             # Authenticated tab navigation + nested stacks
+│   ├── routes/
+│   │   ├── staff/              # Expo Router routes for the staff app
+│   │   └── student/            # Routes for the combined student/parent app
+│   │       ├── _layout.tsx     # Root layout (fonts, providers, theme, global UI)
+│   │       ├── global.css      # NativeWind global stylesheet entry
+│   │       ├── index.tsx       # Splash/landing screen
+│   │       ├── (auth)/         # Unauthenticated screens (login, forgot/reset)
+│   │       └── (tabs)/         # Authenticated tab navigation + nested stacks
 │   ├── components/             # Shared app components
 │   │   ├── forms/              # Form field components (form-field, date-time-field)
 │   │   ├── ui/                 # Reusable UI primitives
@@ -54,20 +54,20 @@ push to `prod`). See [dev.md](./dev.md).
 GitHub Actions `ci.yml` runs on PRs into `main`: install, format check, lint,
 type-check, and build (`expo export`).
 
-## `src/staff`, `src/student`, `src/parent`
+## `src/routes/staff` and `src/routes/student`
 
-One Expo project serves 3 audience-specific apps — staff, student, and
-parent — that share every component, hook, feature, and lib in `src/`. Each
+One Expo project serves 2 apps — staff and student/parent — that share every
+component, hook, feature, and lib in `src/`. Each
 folder is a self-contained Expo Router root (its own `_layout.tsx`,
 `index.tsx`, `global.css`, `(auth)`/`(tabs)` route groups), structured
 identically to what a single-app `src/app` would look like.
 
 Which one is active is controlled by the `EXPO_PUBLIC_ROUTE` env var
-(`staff` | `student` | `parent`), read by `app.config.ts` and
+(`staff` | `student`), read by `app.config.ts` and
 `metro.config.js`. `app.config.ts` sets `extra.router.root` to
-`./src/<route>`, which Expo Router uses as its routes directory, and derives
+`./src/routes/<route>`, which Expo Router uses as its routes directory, and derives
 the app name/bundle id/scheme for that route. `metro.config.js` points
-NativeWind's CSS entry at `./src/<route>/global.css`. See
+NativeWind's CSS entry at `./src/routes/<route>/global.css`. See
 [dev.md](./dev.md) for the exact commands.
 
 - **`(auth)`** — route group for unauthenticated screens (login, forgot/reset
@@ -75,9 +75,9 @@ NativeWind's CSS entry at `./src/<route>/global.css`. See
 - **`(tabs)`** — route group for the authenticated experience: the tab navigator
   plus the `more` nested stack.
 
-The three route trees started as identical copies of the same screens and
-are expected to diverge over time as staff/student/parent-specific UI is
-built out.
+The route trees provide staff-specific and household-specific navigation.
+Student and parent users share the student app and are separated by role-based
+authentication, permissions, and screens where needed.
 
 ## `src/components`
 
@@ -133,7 +133,7 @@ Shared and ambient TypeScript types: `api.ts` (shared API types) and `env.d.ts`
 ## Root configuration files
 
 - **`app.config.ts`** — Expo app config; resolves app identity by `APP_VARIANT`
-  (dev/preview/production) and `EXPO_PUBLIC_ROUTE` (staff/student/parent),
+  (dev/preview/production) and `EXPO_PUBLIC_ROUTE` (staff/student),
   registers plugins, and configures Updates.
 - **`eas.json`** — EAS build profiles and submit settings, including
   route-suffixed profiles (`preview-staff`, `production-student`, etc.).

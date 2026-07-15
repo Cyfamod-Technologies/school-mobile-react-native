@@ -19,10 +19,11 @@ by Prettier and ESLint (see [setup.md](./setup.md)).
 
 ## Project organization
 
-- **Keep route screens in `src/staff`, `src/student`, `src/parent`.** Each
+- **Keep route screens in `src/routes/staff` and `src/routes/student`.** Each
   defines an Expo Router navigation tree for that app; keep them focused on
   screen composition and wiring. Everything else in `src/` is shared across
-  all three — put shared logic there, not inside a route tree.
+  both apps — put shared logic there, not inside a route tree. Parent mode is
+  part of the student route tree.
 - **Group domain logic in `src/features/<domain>`**, split by responsibility:
   - `api.ts` — service calls
   - `hooks.ts` — TanStack Query hooks

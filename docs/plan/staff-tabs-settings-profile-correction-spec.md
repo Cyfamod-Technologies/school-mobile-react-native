@@ -26,18 +26,18 @@ student app, but with these tabs in this exact order:
 
 Route mapping:
 
-- `src/staff/(tabs)/index.tsx` -> `Dashboard`
-- `src/staff/(tabs)/results/index.tsx` -> `Results`
-- `src/staff/(tabs)/students/index.tsx` -> `Students`
-- `src/staff/(tabs)/assignment.tsx` -> `Assignments`
-- `src/staff/(tabs)/settings.tsx` -> `Settings`
+- `src/routes/staff/(tabs)/index.tsx` -> `Dashboard`
+- `src/routes/staff/(tabs)/results/index.tsx` -> `Results`
+- `src/routes/staff/(tabs)/students/index.tsx` -> `Students`
+- `src/routes/staff/(tabs)/assignment.tsx` -> `Assignments`
+- `src/routes/staff/(tabs)/settings.tsx` -> `Settings`
 
 Important corrections:
 
 - Do not remove the Students tab.
 - Do not keep a More tab.
 - Do not keep Profile as a bottom tab.
-- If `src/staff/(tabs)/profile.tsx` remains, it should be hidden from the tab
+- If `src/routes/staff/(tabs)/profile.tsx` remains, it should be hidden from the tab
   bar and opened from Settings, or moved under a Settings stack.
 
 ## Students Tab Requirements
@@ -61,7 +61,7 @@ Update the Students UI to match the student app's visual system:
 
 Student detail routes can remain under:
 
-- `src/staff/(tabs)/students/[admissionNumber].tsx`
+- `src/routes/staff/(tabs)/students/[admissionNumber].tsx`
 
 The student detail page should also be restyled toward the same rounded,
 muted-background UI language when touched.
@@ -108,14 +108,14 @@ Interaction:
 
 Recommended route:
 
-- Keep `src/staff/(tabs)/profile.tsx` as a hidden tab screen with
+- Keep `src/routes/staff/(tabs)/profile.tsx` as a hidden tab screen with
   `options={{ href: null }}` in the staff tab layout, then navigate to it from
   Settings.
 
 Alternative route:
 
 - Create a settings stack and move the detail view to
-  `src/staff/(tabs)/settings/profile.tsx`.
+  `src/routes/staff/(tabs)/settings/profile.tsx`.
 
 Recommended MVP: hidden `profile` tab route, because it is the smallest change
 from the current file structure.
@@ -176,7 +176,7 @@ Mirror the student Assignment page:
 - Title: `Assignments Coming Soon`.
 - Staff-specific message:
   `Assigned class work and tasks will appear here once this feature is
-  available.`
+available.`
 
 Do not add fake assignment data.
 
@@ -201,36 +201,36 @@ Update the avatar/profile interaction:
 
 ## Implementation Checklist
 
-1. Update `src/staff/(tabs)/_layout.tsx`.
+1. Update `src/routes/staff/(tabs)/_layout.tsx`.
    - Visible tabs in order: Dashboard, Results, Students, Assignments,
      Settings.
    - Remove More from visible tabs.
-   - Hide Profile from the tab bar if keeping `src/staff/(tabs)/profile.tsx`.
+   - Hide Profile from the tab bar if keeping `src/routes/staff/(tabs)/profile.tsx`.
 
-2. Update `src/staff/(tabs)/settings.tsx`.
+2. Update `src/routes/staff/(tabs)/settings.tsx`.
    - Add a tappable profile card in the Account card.
    - Show avatar/initials, first/last name, and supporting email or role.
    - Navigate to the profile detail view on press.
    - Keep session, theme, and logout UI aligned with the student Settings
      screen.
 
-3. Update `src/staff/(tabs)/profile.tsx`.
+3. Update `src/routes/staff/(tabs)/profile.tsx`.
    - Treat it as a detail page opened from Settings, not a visible tab.
    - Add a back button.
    - Keep the student Profile visual structure.
    - Use staff fields and `useUpdateStaffProfile`.
 
-4. Update `src/staff/(tabs)/students/index.tsx`.
+4. Update `src/routes/staff/(tabs)/students/index.tsx`.
    - Keep it as a visible tab.
    - Restyle toward the student app's rounded muted-background UI.
    - Preserve search/filter/detail behavior.
 
-5. Update `src/staff/(tabs)/assignment.tsx`.
+5. Update `src/routes/staff/(tabs)/assignment.tsx`.
    - Keep it as a visible tab.
    - Mirror the student Assignment empty state.
 
 6. Remove or ignore the old More route.
-   - `src/staff/(tabs)/more` is not part of the corrected navigation.
+   - `src/routes/staff/(tabs)/more` is not part of the corrected navigation.
    - Only delete files after confirming no route imports or navigation calls
      still depend on them.
 

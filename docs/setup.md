@@ -33,7 +33,7 @@ cp .env.example .env.local
 | `EXPO_PUBLIC_API_BASE_URL`        | Yes      | Base URL of your backend API. Used by the Axios clients in `src/lib/config/axios.ts`.                                                                                                                                                                                       |
 | `EXPO_PUBLIC_SENTRY_DSN`          | No       | Sentry DSN read by `src/lib/config/sentry.ts`. Sentry only initializes for `preview`/`production` builds when set.                                                                                                                                                          |
 | `EXPO_PUBLIC_ENABLE_THEME_SWITCH` | No       | The app is light-mode only, so the light/dark theme switch is hidden by default. Set to `"true"` to re-enable it. Read in `src/lib/config/features.ts`.                                                                                                                     |
-| `EXPO_PUBLIC_ROUTE`               | No       | Which app to build/run: `staff` \| `student` \| `parent`. Selects the Expo Router root (`src/<route>`), bundle id, app name, and scheme in `app.config.ts`. Defaults to `staff`. Normally set per-command via the `dev:*`/`build:*` npm scripts, not in `.env.local`.       |
+| `EXPO_PUBLIC_ROUTE`               | No       | Which app to build/run: `staff` \| `student`. Selects the Expo Router root (`src/routes/<route>`), bundle id, app name, and scheme in `app.config.ts`. Defaults to `staff`. Normally set per-command via the `dev:*`/`build:*` npm scripts, not in `.env.local`.            |
 | `EXPO_PUBLIC_DEMO_MODE`           | No       | Fakes every service response (login, forgot/reset password, dashboards, app-version check) after a simulated delay, instead of calling the real backend. Lets the app be demoed end-to-end with no backend running. Defaults to `false`. See [Demo mode](#demo-mode) below. |
 
 > `APP_VARIANT` (separate from the `EXPO_PUBLIC_*` vars) selects the
@@ -51,7 +51,7 @@ development against a real backend.
 
 What it changes:
 
-- **Login** (staff/parent email+password, student admission number+password)
+- **Login** (staff email+password; the household app supports student and parent credentials)
   only succeeds with the fixed demo credentials in
   `src/features/auth/demo-data.ts` — shown as a hint under the Login button
   on each login screen. Wrong credentials show the normal "Invalid
@@ -59,7 +59,7 @@ What it changes:
 - **Forgot/reset password** succeed unconditionally (any input).
 - **App-version check** reports the current app version, so the force-update
   modal never appears mid-demo.
-- **Home tab dashboards** (staff/student/parent) render fixture data from
+- **Home tab dashboards** (staff/student/parent roles) render fixture data from
   `src/features/{staff,student,parent}/demo-data.ts` instead of the generic
   placeholder — these 3 feature modules have no real backend yet at all, so
   they only work in demo mode (see the `// TODO` in each `api.ts` for wiring
@@ -90,14 +90,13 @@ Search the codebase for `TODO` and set:
 | `npm run dev`          | Starts Expo with `APP_VARIANT=development` (via `cross-env`).               |
 | `npm run dev:staff`    | Starts the **staff** app in development mode.                               |
 | `npm run dev:student`  | Starts the **student** app in development mode.                             |
-| `npm run dev:parent`   | Starts the **parent** app in development mode.                              |
 | `npm run start:tunnel` | Starts the dev server over an Expo tunnel (use on a different network).     |
 | `npm run ios`          | Starts and opens the app in the iOS Simulator.                              |
 | `npm run android`      | Starts and opens the app in the Android emulator.                           |
 | `npm run web`          | Starts the app in a browser (React Native Web).                             |
 
-All 3 apps share one `node_modules`/Metro bundler process type — just run one
-route at a time (`dev:staff`, `dev:student`, or `dev:parent`) per dev server.
+Both apps share one `node_modules`/Metro bundler process type — just run one
+route at a time (`dev:staff` or `dev:student`) per dev server.
 
 ### Use a development build, not Expo Go
 
@@ -138,11 +137,9 @@ Per-app builds (any platform, either preview or production):
 | -------------------------------- | --------------------- |
 | `npm run build:android:staff`    | `preview-staff`       |
 | `npm run build:android:student`  | `preview-student`     |
-| `npm run build:android:parent`   | `preview-parent`      |
 | `npm run build:ios:staff` (etc.) | matching `preview-*`  |
 | `npm run build:prod:staff`       | `production-staff`    |
 | `npm run build:prod:student`     | `production-student`  |
-| `npm run build:prod:parent`      | `production-parent`   |
 | `npm run submit:staff` (etc.)    | `production-*` submit |
 
 To build a development client directly:
@@ -154,22 +151,22 @@ eas build --profile ios-simulator --platform ios
 
 ## EAS build profiles (`eas.json`)
 
-| Profile                                  | Highlights                                                                                                    |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `development`                            | Dev client, internal distribution, `development` channel. Base for the routes below.                          |
-| `development-staff`/`-student`/`-parent` | Extends `development`, sets `EXPO_PUBLIC_ROUTE` and a per-route channel.                                      |
-| `ios-simulator`                          | Extends `development-staff` with `ios.simulator: true`.                                                       |
-| `preview`                                | Internal distribution, `preview` channel. Used by the preview EAS Workflow (defaults to the `staff` route).   |
-| `preview-staff`/`-student`/`-parent`     | Extends `preview`, sets `EXPO_PUBLIC_ROUTE` and a per-route channel.                                          |
-| `production`                             | Auto-incrementing, `production` channel. Used by the production EAS Workflow (defaults to the `staff` route). |
-| `production-staff`/`-student`/`-parent`  | Extends `production`, sets `EXPO_PUBLIC_ROUTE` and a per-route channel.                                       |
+| Profile                        | Highlights                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `development`                  | Dev client, internal distribution, `development` channel. Base for the routes below.                          |
+| `development-staff`/`-student` | Extends `development`, sets `EXPO_PUBLIC_ROUTE` and a per-route channel.                                      |
+| `ios-simulator`                | Extends `development-staff` with `ios.simulator: true`.                                                       |
+| `preview`                      | Internal distribution, `preview` channel. Used by the preview EAS Workflow (defaults to the `staff` route).   |
+| `preview-staff`/`-student`     | Extends `preview`, sets `EXPO_PUBLIC_ROUTE` and a per-route channel.                                          |
+| `production`                   | Auto-incrementing, `production` channel. Used by the production EAS Workflow (defaults to the `staff` route). |
+| `production-staff`/`-student`  | Extends `production`, sets `EXPO_PUBLIC_ROUTE` and a per-route channel.                                       |
 
 > The `.eas/workflows/*.yml` pipelines (triggered on push to `main`/`prod`)
 > still only build the base `preview`/`production` profiles — i.e. the
-> `staff` app. Extending them to build all 3 apps on every push (or
+> `staff` app. Extending them to build both apps on every push (or
 > independently per app) is a deliberate follow-up once the release strategy
 > per app is decided; until then, use the per-route `npm run build:*` /
-> `submit:*` scripts above to build/submit `student` and `parent` manually.
+> `submit:*` scripts above to build/submit `student` manually.
 
 ## Deployment
 

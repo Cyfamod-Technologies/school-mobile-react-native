@@ -13,11 +13,11 @@ This document is implementation-facing and should be used together with
 
 ## Relevant Files
 
-- `src/staff/(tabs)/students/index.tsx`
-- `src/staff/(tabs)/index.tsx`
-- `src/staff/(tabs)/settings.tsx`
-- `src/staff/(tabs)/profile.tsx`
-- `src/staff/(tabs)/_layout.tsx`
+- `src/routes/staff/(tabs)/students/index.tsx`
+- `src/routes/staff/(tabs)/index.tsx`
+- `src/routes/staff/(tabs)/settings.tsx`
+- `src/routes/staff/(tabs)/profile.tsx`
+- `src/routes/staff/(tabs)/_layout.tsx`
 - `src/components/ui/input.tsx`
 - `src/components/forms/form-field.tsx`
 - `src/components/ui/select.tsx`
@@ -132,7 +132,7 @@ returns to the Dashboard instead of the page that opened it.
 
 Current likely cause:
 
-- `src/staff/(tabs)/profile.tsx` is registered as a hidden `Tabs.Screen`.
+- `src/routes/staff/(tabs)/profile.tsx` is registered as a hidden `Tabs.Screen`.
 - Opening profile from Settings with `router.push("./profile")` enters another
   tab route, not a normal detail route.
 - In this shape, `router.back()` can fall back to the tab navigator's default
@@ -187,7 +187,7 @@ Longer term, move profile detail out of the tab navigator:
 - Put profile detail in a stack route instead of a hidden tab route.
 - This makes it behave like a detail page rather than a tab destination.
 
-If keeping `src/staff/(tabs)/profile.tsx` as a hidden tab route for MVP, use the
+If keeping `src/routes/staff/(tabs)/profile.tsx` as a hidden tab route for MVP, use the
 explicit `returnTo` approach above.
 
 ### Acceptance Criteria

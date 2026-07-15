@@ -20,21 +20,21 @@ user details returned by the backend.
 
 Relevant student files:
 
-- `src/student/(auth)/login.tsx`
-- `src/student/(tabs)/_layout.tsx`
-- `src/student/(tabs)/index.tsx`
-- `src/student/(tabs)/results.tsx`
+- `src/routes/student/(auth)/login.tsx`
+- `src/routes/student/(tabs)/_layout.tsx`
+- `src/routes/student/(tabs)/index.tsx`
+- `src/routes/student/(tabs)/results.tsx`
 
 Relevant staff files:
 
-- `src/staff/(auth)/login.tsx`
-- `src/staff/(tabs)/_layout.tsx`
-- `src/staff/(tabs)/index.tsx`
-- `src/staff/(tabs)/results/index.tsx`
-- `src/staff/(tabs)/students/index.tsx`
-- `src/staff/(tabs)/more/index.tsx`
-- `src/staff/(tabs)/more/profile.tsx`
-- `src/staff/(tabs)/more/settings.tsx`
+- `src/routes/staff/(auth)/login.tsx`
+- `src/routes/staff/(tabs)/_layout.tsx`
+- `src/routes/staff/(tabs)/index.tsx`
+- `src/routes/staff/(tabs)/results/index.tsx`
+- `src/routes/staff/(tabs)/students/index.tsx`
+- `src/routes/staff/(tabs)/more/index.tsx`
+- `src/routes/staff/(tabs)/more/profile.tsx`
+- `src/routes/staff/(tabs)/more/settings.tsx`
 - `src/features/auth/api.ts`
 - `src/features/auth/hooks.ts`
 - `src/features/auth/types.ts`
@@ -63,7 +63,7 @@ Current observations:
   different tab structure.
 - Staff currently has Profile and Settings nested under a `more` route, but
   the target staff tab model does not include More.
-- Staff Results already exists at `src/staff/(tabs)/results/index.tsx`, so the
+- Staff Results already exists at `src/routes/staff/(tabs)/results/index.tsx`, so the
   dashboard quick action can route to the Results tab without introducing a new
   destination.
 
@@ -132,7 +132,7 @@ present it in the student dashboard style.
 
 ### Page Shell
 
-Update `src/staff/(tabs)/index.tsx` to use:
+Update `src/routes/staff/(tabs)/index.tsx` to use:
 
 - `<Screen className="bg-muted">`
 - Larger bottom padding so content clears the floating tab bar.
@@ -225,8 +225,8 @@ Implementation detail:
 
 ## Staff Tab Bar Requirements
 
-To match the student app screenshot, update `src/staff/(tabs)/_layout.tsx` to
-use the same floating rounded tab bar style as `src/student/(tabs)/_layout.tsx`.
+To match the student app screenshot, update `src/routes/staff/(tabs)/_layout.tsx` to
+use the same floating rounded tab bar style as `src/routes/student/(tabs)/_layout.tsx`.
 
 The staff app must use these bottom tabs in this exact order:
 
@@ -254,15 +254,15 @@ kept as a visible or hidden navigation dependency for Profile and Settings.
 Move the useful Profile and Settings page code into direct tab routes, then
 delete or stop routing through the old More stack:
 
-- `src/staff/(tabs)/more/profile.tsx` -> `src/staff/(tabs)/profile.tsx`
-- `src/staff/(tabs)/more/settings.tsx` -> `src/staff/(tabs)/settings.tsx`
-- Remove `src/staff/(tabs)/more/index.tsx` and
-  `src/staff/(tabs)/more/_layout.tsx` once nothing imports or navigates to
+- `src/routes/staff/(tabs)/more/profile.tsx` -> `src/routes/staff/(tabs)/profile.tsx`
+- `src/routes/staff/(tabs)/more/settings.tsx` -> `src/routes/staff/(tabs)/settings.tsx`
+- Remove `src/routes/staff/(tabs)/more/index.tsx` and
+  `src/routes/staff/(tabs)/more/_layout.tsx` once nothing imports or navigates to
   them.
 
 Add an assignments tab route if it does not already exist:
 
-- `src/staff/(tabs)/assignment.tsx` or `src/staff/(tabs)/assignments.tsx`
+- `src/routes/staff/(tabs)/assignment.tsx` or `src/routes/staff/(tabs)/assignments.tsx`
 
 Use the singular/plural route name that best matches the existing student app
 convention. The visible tab label should be `Assignments`.
@@ -275,9 +275,9 @@ content.
 
 Relevant student reference files:
 
-- `src/student/(tabs)/assignment.tsx`
-- `src/student/(tabs)/profile.tsx`
-- `src/student/(tabs)/settings.tsx`
+- `src/routes/student/(tabs)/assignment.tsx`
+- `src/routes/student/(tabs)/profile.tsx`
+- `src/routes/student/(tabs)/settings.tsx`
 
 ### Assignments
 
@@ -291,7 +291,7 @@ as the student Assignment page:
 - Title: `Assignments Coming Soon`
 - Staff-focused message, for example:
   `Assigned class work and tasks will appear here once this feature is
-  available.`
+available.`
 
 Do not add placeholder assignment data unless a real staff assignments API is
 available.
@@ -366,7 +366,7 @@ dashboard primitives after the staff UI is working:
 
 Recommended order:
 
-1. Implement staff UI directly in `src/staff/(tabs)/index.tsx` using the
+1. Implement staff UI directly in `src/routes/staff/(tabs)/index.tsx` using the
    student patterns.
 2. If duplication is noticeable and stable, extract shared components into
    `src/components/dashboard/`.
@@ -378,7 +378,7 @@ needed.
 
 ## Implementation Checklist
 
-1. Update `src/staff/(auth)/login.tsx`.
+1. Update `src/routes/staff/(auth)/login.tsx`.
    - Remove the unused/unsupported keep-logged-in UI.
    - Keep one email/password form.
    - Align subtitle and spacing with the student auth screen.
@@ -387,14 +387,14 @@ needed.
    - Add staff/admin role fields when backend response shape is confirmed.
    - Avoid adding a staff/admin manual switch.
 
-3. Update `src/staff/(tabs)/_layout.tsx`.
+3. Update `src/routes/staff/(tabs)/_layout.tsx`.
    - Use the floating rounded tab bar style from the student tab layout.
    - Set the visible tabs, in order, to Dashboard, Results, Assignments,
      Profile, Settings.
    - Remove Students and More from the visible tab bar.
    - Do not keep More as the path for Profile or Settings.
 
-4. Update `src/staff/(tabs)/index.tsx`.
+4. Update `src/routes/staff/(tabs)/index.tsx`.
    - Use muted background and student-style spacing.
    - Add personalized header and avatar.
    - Replace generic stat cards with orange gradient summary tiles.

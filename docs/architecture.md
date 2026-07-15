@@ -11,21 +11,21 @@ use Expo Updates.
 ## Routing
 
 Routing is file-based via **Expo Router 6** (`main: "expo-router/entry"`).
-This one project ships 3 apps — staff, student, parent — each with its own
-route tree at `src/staff`, `src/student`, `src/parent`. Which one Expo
+This one project ships 2 apps — staff and student/parent — each with its own
+route tree at `src/routes/staff` and `src/routes/student`. Which one Expo
 Router treats as its root is set by `app.config.ts` (`extra.router.root =
-"./src/<route>"`), driven by the `EXPO_PUBLIC_ROUTE` env var. Typed routes
+"./src/routes/<route>"`), driven by the `EXPO_PUBLIC_ROUTE` env var. Typed routes
 are enabled (`experiments.typedRoutes`).
 
 Each route tree currently has the same shape (they started as copies and are
 expected to diverge as audience-specific screens are built):
 
-- `src/<route>/index.tsx` — splash/landing screen; redirects to `(tabs)` when
+- `src/routes/<route>/index.tsx` — splash/landing screen; redirects to `(tabs)` when
   a token is present, otherwise shows a "Get started" CTA into
   `(auth)/login`.
-- `src/<route>/(auth)/` — unauthenticated screens: `login`, `forgot-password`,
+- `src/routes/<route>/(auth)/` — unauthenticated screens: `login`, `forgot-password`,
   `reset-password`, with their own `_layout.tsx`.
-- `src/<route>/(tabs)/` — authenticated tab navigator (`_layout.tsx`) with two
+- `src/routes/<route>/(tabs)/` — authenticated tab navigator (`_layout.tsx`) with two
   tabs:
   - `index` — Home
   - `more/` — nested stack: `index`, `settings`
@@ -33,7 +33,7 @@ expected to diverge as audience-specific screens are built):
 Add tabs and nested stacks under whichever route(s) they apply to as each app
 grows.
 
-## Root layout (`src/<route>/_layout.tsx`)
+## Root layout (`src/routes/<route>/_layout.tsx`)
 
 The root layout is the app's composition root. It:
 

@@ -13,8 +13,8 @@ able to update student bio-data or academic placement from this screen.
 
 Relevant files:
 
-- `src/staff/(tabs)/students/index.tsx`
-- `src/staff/(tabs)/students/[admissionNumber].tsx`
+- `src/routes/staff/(tabs)/students/index.tsx`
+- `src/routes/staff/(tabs)/students/[admissionNumber].tsx`
 - `src/features/staff-students/types.ts`
 - `src/features/staff-students/api.ts`
 - `src/features/staff-students/hooks.ts`
@@ -342,7 +342,7 @@ Empty/missing values:
 
 From Students list:
 
-- Tapping a student row opens `src/staff/(tabs)/students/[admissionNumber].tsx`.
+- Tapping a student row opens `src/routes/staff/(tabs)/students/[admissionNumber].tsx`.
 - The row press should pass the selected student's `admissionNumber` as the
   dynamic route parameter.
 - Each list item should remain a clear press target with active feedback.

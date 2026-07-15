@@ -1,6 +1,6 @@
 # Student App — Planned Features
 
-This is a feature spec for the **student** app (`src/student`), derived from
+This is a feature spec for the **student** app (`src/routes/student`), derived from
 reviewing a reference school-management product's student dashboard. It
 describes what the mobile app should eventually support — it is not an
 implementation guide, and none of this is built yet. The reference's visual
@@ -56,7 +56,7 @@ A `src/features/student/` module now exists (`api.ts`, `demo-data.ts`,
 `hooks.ts`, `types.ts`), but it's **demo-mode only** — `getDashboard()`
 returns fixture data from `demo-data.ts` when `EXPO_PUBLIC_DEMO_MODE=true`
 (see [setup.md](setup.md#demo-mode)) and otherwise throws, since there's no
-real backend yet. `src/student/(tabs)/index.tsx` renders this fixture data
+real backend yet. `src/routes/student/(tabs)/index.tsx` renders this fixture data
 in demo mode and falls back to a styled placeholder otherwise.
 
 Results aren't part of the demo fixture yet (only profile + subjects). Once
