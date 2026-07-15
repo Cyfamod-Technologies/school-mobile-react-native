@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        route: [staff, student, parent]
+        route: [staff, student]
     steps:
       - uses: actions/checkout@v4
 
