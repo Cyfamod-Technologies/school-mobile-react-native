@@ -11,12 +11,13 @@ NativeWind · TanStack Query · Axios · Zustand · React Hook Form + Zod ·
 Sentry · EAS**. It ships auth, a tab shell, a themed UI kit, networking, and
 OTA/force update handling.
 
-One project ships **3 apps — staff, student, parent** — from a single
-`src/`. `src/staff`, `src/student`, and `src/parent` each hold a full Expo
+One project ships **2 apps — staff and student/parent** — from a single
+`src/`. `src/routes/staff` and `src/routes/student` each hold a full Expo
 Router route tree for that audience; everything else in `src/` (components,
 features, hooks, lib, providers, types) is shared across all three. Which
 one builds/runs is controlled by the `EXPO_PUBLIC_ROUTE` env var — see
-`app.config.ts` and the `dev:staff`/`dev:student`/`dev:parent` npm scripts.
+`app.config.ts` and the `dev:staff`/`dev:student` npm scripts. Parent users are
+an authenticated mode within the student app, not a separate build target.
 
 ## Golden rules
 
@@ -25,26 +26,26 @@ one builds/runs is controlled by the `EXPO_PUBLIC_ROUTE` env var — see
 2. **Use the `~/*` alias** for all `src` imports (`~/lib/...`, `~/components/...`).
 3. **Type everything.** Strict mode is on; avoid `any`. Type API responses,
    DTOs, and hook returns.
-4. **Keep the layers separate:** screens in `src/<route>` (composition/wiring
-   only, where `<route>` is `staff`/`student`/`parent`), domain logic in
+4. **Keep the layers separate:** screens in `src/routes/<route>` (composition/wiring
+   only, where `<route>` is `staff`/`student`), domain logic in
    `src/features/<feature>` (`api.ts`, `hooks.ts`, `types.ts`, `schemas.ts`),
    infra in `src/lib`.
 5. **Don't hardcode secrets, colors, or app identity.** Use `EXPO_PUBLIC_*` env
    vars, the theme system, and `Constants.expoConfig` (name, store URLs) —
-   never a literal app name/URL, since the same component serves all 3 apps.
+   never a literal app name/URL, since the same component can serve both apps.
 
 ## Where things go
 
-| You want to…              | Do this                                                                                                                                   |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Add a screen              | Create a route file under `src/<route>` (respect `(auth)` / `(tabs)` groups); mirror it into the other routes if it applies to all 3 apps |
-| Call an API               | Add a method to `src/features/<feature>/api.ts` (use `axiosPrivate` for auth'd, `axiosInstance` for public)                               |
-| Fetch/mutate server state | Wrap the service in a hook in `src/features/<feature>/hooks.ts` using `QUERY_KEYS`                                                        |
-| Add a query key           | Extend `QUERY_KEYS` in `src/lib/utils/query-keys.ts` — never inline arrays                                                                |
-| Build a form              | React Hook Form + Zod schema in the feature's `schemas.ts`; use `FormField` from `src/components/forms/form-field.tsx`                    |
-| A scrollable screen       | Wrap content in `<Screen>` (`src/components/screen.tsx`), don't re-implement insets                                                       |
-| Style something           | NativeWind `className` + `cn()`; runtime colors via `useThemeColors()`                                                                    |
-| New shared UI primitive   | Add to `src/components/ui`, following the existing `cva` variant pattern                                                                  |
+| You want to…              | Do this                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add a screen              | Create a route file under `src/routes/<route>` (respect `(auth)` / `(tabs)` groups); mirror it into the other route if it applies to both apps |
+| Call an API               | Add a method to `src/features/<feature>/api.ts` (use `axiosPrivate` for auth'd, `axiosInstance` for public)                                    |
+| Fetch/mutate server state | Wrap the service in a hook in `src/features/<feature>/hooks.ts` using `QUERY_KEYS`                                                             |
+| Add a query key           | Extend `QUERY_KEYS` in `src/lib/utils/query-keys.ts` — never inline arrays                                                                     |
+| Build a form              | React Hook Form + Zod schema in the feature's `schemas.ts`; use `FormField` from `src/components/forms/form-field.tsx`                         |
+| A scrollable screen       | Wrap content in `<Screen>` (`src/components/screen.tsx`), don't re-implement insets                                                            |
+| Style something           | NativeWind `className` + `cn()`; runtime colors via `useThemeColors()`                                                                         |
+| New shared UI primitive   | Add to `src/components/ui`, following the existing `cva` variant pattern                                                                       |
 
 ## Data & networking
 

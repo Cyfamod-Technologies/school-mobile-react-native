@@ -22,11 +22,11 @@ const withPreviewSingleArch = (config: ExpoConfig): ExpoConfig =>
     : config;
 
 // Which audience-specific app this build targets. Controls the Expo Router
-// root directory (src/<route>), bundle identifier, name, and scheme below.
-export type AppRoute = "staff" | "student" | "parent";
+// root directory (src/routes/<route>), bundle identifier, name, and scheme below.
+export type AppRoute = "staff" | "student";
 const ROUTE = (process.env.EXPO_PUBLIC_ROUTE ?? "staff") as AppRoute;
 
-// EAS project owner (org) for all 3 apps.
+// EAS project owner (org) for both apps.
 const EAS_OWNER = "cyfamod-technologies";
 
 const ROUTE_CONFIG: Record<
@@ -52,13 +52,6 @@ const ROUTE_CONFIG: Record<
     scheme: "cyfamod-student",
     slug: "cyfamod-student-app",
     projectId: "3ca20a91-9a31-4ae2-b01a-b7a3eea54586",
-  },
-  parent: {
-    bundleId: "com.cyfamod.parent",
-    appName: "Cyfamod Parent",
-    scheme: "cyfamod-parent",
-    slug: "cyfamod-parent-app",
-    projectId: "2dab6aa5-73bf-4cc8-af2d-5e6155604659",
   },
 };
 
@@ -174,7 +167,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       reactCompiler: true,
     },
     extra: {
-      router: { root: `./src/${ROUTE}` },
+      router: { root: `./src/routes/${ROUTE}` },
       appVariant: APP_VARIANT,
       route: ROUTE,
       storeUrls: {

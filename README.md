@@ -1,7 +1,7 @@
 # Cyfamod Technologies
 
-An Expo React Native app that ships **3 apps from one codebase** — staff,
-student, and parent — sharing one set of components, hooks, and
+An Expo React Native app that ships **2 apps from one codebase** — staff and
+student/parent — sharing one set of components, hooks, and
 infrastructure, and switching between them via the `EXPO_PUBLIC_ROUTE` env
 var. It ships the scaffolding an app needs on day one — authentication flow,
 tab navigation, a themed UI kit, networking, and production update handling.
@@ -33,7 +33,7 @@ Query · Axios · Zustand · EAS · Sentry**.
 ```bash
 npm install
 cp .env.example .env.local   # then fill in EXPO_PUBLIC_API_BASE_URL
-npm run dev:staff            # or dev:student / dev:parent
+npm run dev:staff            # or dev:student
 ```
 
 Day-to-day development runs on the **EAS development client**, not Expo Go
@@ -48,9 +48,9 @@ in [docs/setup.md](docs/setup.md#first-time-customization).
 
 ```
 src/
-  staff/          Expo Router routes for the staff app
-  student/        Expo Router routes for the student app
-  parent/         Expo Router routes for the parent app
+  routes/
+    staff/        Expo Router routes for the staff app
+    student/      Expo Router routes for the combined student/parent app
                   (each: (auth), (tabs), _layout, index, global.css)
   components/     UI kit (ui/), forms, and shared components
   features/       Feature modules (api / hooks / types / schemas)
@@ -60,7 +60,7 @@ src/
   types/          Shared TypeScript types
 ```
 
-`EXPO_PUBLIC_ROUTE` (`staff` | `student` | `parent`) selects which route tree
+`EXPO_PUBLIC_ROUTE` (`staff` | `student`) selects which route tree
 is active — see `app.config.ts` and [docs/setup.md](docs/setup.md).
 
 ## Documentation

@@ -24,22 +24,16 @@
     "submit:android": "eas submit --platform android",
     "dev:staff": "cross-env APP_VARIANT=development EXPO_PUBLIC_ROUTE=staff npx expo start",
     "dev:student": "cross-env APP_VARIANT=development EXPO_PUBLIC_ROUTE=student npx expo start",
-    "dev:parent": "cross-env APP_VARIANT=development EXPO_PUBLIC_ROUTE=parent npx expo start",
     "build:staff": "cross-env EXPO_PUBLIC_ROUTE=staff expo export",
     "build:student": "cross-env EXPO_PUBLIC_ROUTE=student expo export",
-    "build:parent": "cross-env EXPO_PUBLIC_ROUTE=parent expo export",
     "build:android:staff": "eas build --platform android --profile preview-staff",
     "build:android:student": "eas build --platform android --profile preview-student",
-    "build:android:parent": "eas build --platform android --profile preview-parent",
     "build:ios:staff": "eas build --platform ios --profile preview-staff",
     "build:ios:student": "eas build --platform ios --profile preview-student",
-    "build:ios:parent": "eas build --platform ios --profile preview-parent",
     "build:prod:staff": "eas build --profile production-staff --platform all",
     "build:prod:student": "eas build --profile production-student --platform all",
-    "build:prod:parent": "eas build --profile production-parent --platform all",
     "submit:staff": "eas submit --platform all --profile production-staff",
-    "submit:student": "eas submit --platform all --profile production-student",
-    "submit:parent": "eas submit --platform all --profile production-parent"
+    "submit:student": "eas submit --platform all --profile production-student"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.2.3",

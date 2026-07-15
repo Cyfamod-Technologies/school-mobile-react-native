@@ -18,5 +18,5 @@ config.resolver = {
 const ROUTE = process.env.EXPO_PUBLIC_ROUTE ?? "staff";
 
 module.exports = withNativeWind(config, {
-  input: `./src/${ROUTE}/global.css`,
+  input: `./src/routes/${ROUTE}/global.css`,
 });

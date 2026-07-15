@@ -22,11 +22,6 @@
       "channel": "development-student",
       "env": { "EXPO_PUBLIC_ROUTE": "student" }
     },
-    "development-parent": {
-      "extends": "development",
-      "channel": "development-parent",
-      "env": { "EXPO_PUBLIC_ROUTE": "parent" }
-    },
     "ios-simulator": {
       "extends": "development-staff",
       "ios": {
@@ -50,11 +45,6 @@
       "channel": "preview-student",
       "env": { "EXPO_PUBLIC_ROUTE": "student" }
     },
-    "preview-parent": {
-      "extends": "preview",
-      "channel": "preview-parent",
-      "env": { "EXPO_PUBLIC_ROUTE": "parent" }
-    },
     "production": {
       "autoIncrement": true,
       "channel": "production",
@@ -71,11 +61,6 @@
       "extends": "production",
       "channel": "production-student",
       "env": { "EXPO_PUBLIC_ROUTE": "student" }
-    },
-    "production-parent": {
-      "extends": "production",
-      "channel": "production-parent",
-      "env": { "EXPO_PUBLIC_ROUTE": "parent" }
     }
   },
   "submit": {
@@ -88,10 +73,6 @@
       "ios": {}
     },
     "production-student": {
-      "android": { "track": "internal" },
-      "ios": {}
-    },
-    "production-parent": {
       "android": { "track": "internal" },
       "ios": {}
     }
