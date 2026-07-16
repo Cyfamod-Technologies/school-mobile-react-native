@@ -44,8 +44,7 @@ export const QUERY_KEYS = {
     countries: ["studentReference", "countries"] as const,
     states: (countryId?: string) =>
       ["studentReference", "states", countryId ?? "all"] as const,
-    lgas: (stateId: string) =>
-      ["studentReference", "lgas", stateId] as const,
+    lgas: (stateId: string) => ["studentReference", "lgas", stateId] as const,
     bloodGroups: ["studentReference", "bloodGroups"] as const,
   },
   parentDashboard: {
