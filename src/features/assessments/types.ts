@@ -5,14 +5,15 @@ export interface AssessmentComponent {
 }
 
 export interface ResultEntryFilters {
-  session: string;
-  term: string;
-  class: string;
-  classArm: string;
-  subject: string;
+  sessionId: string;
+  termId: string;
+  classId: string;
+  classArmId: string;
+  subjectId: string;
 }
 
 export interface ResultEntryStudent {
+  id: string;
   admissionNumber: string;
   fullName: string;
   class: string;
@@ -24,7 +25,7 @@ export interface ResultEntryStudent {
 
 export interface SubmitResultsPayload extends ResultEntryFilters {
   results: {
-    admissionNumber: string;
+    studentId: string;
     scores: Record<string, number>;
   }[];
 }

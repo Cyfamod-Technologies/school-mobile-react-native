@@ -1,10 +1,80 @@
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
+import { axiosPrivate } from "~/lib/config/axios";
 import { DEMO_STAFF_STUDENTS } from "./demo-data";
 import type { StaffStudentDetail, StaffStudentFilters } from "./types";
 
-// No real backend for this yet — demo mode only. Once an endpoint exists,
-// add the real axios call here (see src/features/auth/api.ts for the
-// demo-branch pattern to follow).
+interface BackendStudent {
+  id: string;
+  admission_no?: string | null;
+  first_name?: string | null;
+  middle_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  gender?: string | null;
+  date_of_birth?: string | null;
+  photo_url?: string | null;
+  status?: string | null;
+  school_class?: {
+    name?: string | null;
+    subjects?: { name?: string }[];
+  } | null;
+  class_arm?: { name?: string | null } | null;
+  session?: { name?: string | null } | null;
+  term?: { name?: string | null } | null;
+  current_session?: { name?: string | null } | null;
+  current_term?: { name?: string | null } | null;
+  parent?: {
+    name?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+interface LaravelPage<T> {
+  data: T[];
+}
+
+const fullName = (student: BackendStudent) =>
+  [student.first_name, student.middle_name, student.last_name]
+    .filter(Boolean)
+    .join(" ");
+
+const mapStudent = (student: BackendStudent): StaffStudentDetail => {
+  const parentName =
+    student.parent?.name ??
+    [student.parent?.first_name, student.parent?.last_name]
+      .filter(Boolean)
+      .join(" ");
+  return {
+    id: student.id,
+    admissionNumber: student.admission_no ?? "",
+    fullName: fullName(student),
+    class: student.school_class?.name ?? "",
+    classArm: student.class_arm?.name ?? "",
+    parentName: parentName || null,
+    session:
+      student.current_session?.name ?? student.session?.name ?? "Not set",
+    term: student.current_term?.name ?? student.term?.name ?? undefined,
+    status:
+      student.status?.toLowerCase() === "inactive" ? "Inactive" : "Active",
+    email: student.email ?? student.parent?.email ?? "",
+    phone: student.phone ?? "",
+    address: student.address ?? "",
+    guardianName: parentName ?? "",
+    guardianPhone: student.parent?.phone ?? "",
+    gender: student.gender ?? undefined,
+    dateOfBirth: student.date_of_birth ?? undefined,
+    profileImageUrl: student.photo_url ?? undefined,
+    subjects: student.school_class?.subjects
+      ?.map((subject) => subject.name ?? "")
+      .filter(Boolean),
+  };
+};
+
 const StaffStudentService = {
   getStudents: async (
     filters: StaffStudentFilters,
@@ -17,37 +87,39 @@ const StaffStudentService = {
         if (search && !student.fullName.toLowerCase().includes(search)) {
           return false;
         }
-        if (filters.session && student.session !== filters.session) {
-          return false;
-        }
-        if (filters.class && student.class !== filters.class) return false;
-        if (filters.classArm && student.classArm !== filters.classArm) {
-          return false;
-        }
         return true;
       });
     }
 
-    throw new Error(
-      "StaffStudentService.getStudents: no backend wired up yet. Enable EXPO_PUBLIC_DEMO_MODE to see demo data.",
+    const { data } = await axiosPrivate.get<LaravelPage<BackendStudent>>(
+      "/api/v1/students",
+      {
+        params: {
+          search: filters.search,
+          session_id: filters.sessionId,
+          school_class_id: filters.classId,
+          class_arm_id: filters.classArmId,
+          per_page: 100,
+        },
+      },
     );
+    return data.data.map(mapStudent);
   },
 
   getStudentDetail: async (
-    admissionNumber: string,
+    studentId: string,
   ): Promise<StaffStudentDetail | null> => {
     if (isDemoModeEnabled) {
       await demoDelay(300);
       return (
-        DEMO_STAFF_STUDENTS.find(
-          (student) => student.admissionNumber === admissionNumber,
-        ) ?? null
+        DEMO_STAFF_STUDENTS.find((student) => student.id === studentId) ?? null
       );
     }
 
-    throw new Error(
-      "StaffStudentService.getStudentDetail: no backend wired up yet. Enable EXPO_PUBLIC_DEMO_MODE to see demo data.",
+    const { data } = await axiosPrivate.get<{ data: BackendStudent }>(
+      `/api/v1/students/${studentId}`,
     );
+    return mapStudent(data.data);
   },
 };
 

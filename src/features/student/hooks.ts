@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { isDemoModeEnabled } from "~/lib/config/demo";
@@ -29,7 +29,7 @@ export function useGetStudentDashboard() {
   return useQuery<StudentDashboard, Error>({
     queryKey: QUERY_KEYS.studentDashboard.byChild(admissionNumber),
     queryFn: () => StudentService.getDashboard(admissionNumber),
-    enabled: isDemoModeEnabled && (role !== "parent" || !!admissionNumber),
+    enabled: role !== "parent" || (isDemoModeEnabled && !!admissionNumber),
   });
 }
 
@@ -46,7 +46,10 @@ export function useParentChildren() {
   const setActiveChild = useAuthStore((s) => s.setActiveChild);
   const { data: profile } = useGetProfile(role === "parent");
 
-  const children = role === "parent" ? (profile?.children ?? []) : [];
+  const children = useMemo(
+    () => (role === "parent" ? (profile?.children ?? []) : []),
+    [profile?.children, role],
+  );
 
   useEffect(() => {
     if (
@@ -64,6 +67,13 @@ export function useParentChildren() {
 export function useValidateStudentResult() {
   return useMutation({
     mutationFn: StudentService.validateResult,
+  });
+}
+
+export function useStudentSessions() {
+  return useQuery({
+    queryKey: ["student", "sessions"],
+    queryFn: StudentService.getSessions,
   });
 }
 

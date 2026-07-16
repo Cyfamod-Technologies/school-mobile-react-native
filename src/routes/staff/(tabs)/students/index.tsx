@@ -11,25 +11,19 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import { useGetStaffStudents } from "~/features/staff-students/hooks";
+import {
+  useClassArms,
+  useClasses,
+  useSessions,
+} from "~/features/reference-data/hooks";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
 
-const SESSION_OPTIONS: SelectOption[] = [
-  { label: "2024/2025", value: "2024/2025" },
-];
-
-const CLASS_OPTIONS: SelectOption[] = [
-  { label: "All Classes", value: "" },
-  { label: "Primary 3", value: "Primary 3" },
-  { label: "SS 1", value: "SS 1" },
-  { label: "SS 2", value: "SS 2" },
-  { label: "SS 3", value: "SS 3" },
-];
-
-const CLASS_ARM_OPTIONS: SelectOption[] = [
-  { label: "None", value: "" },
-  { label: "Main", value: "Main" },
-  { label: "A", value: "A" },
-  { label: "B", value: "B" },
+const toOptions = (
+  items: { id: string; name: string }[] | undefined,
+  emptyLabel: string,
+): SelectOption[] => [
+  { label: emptyLabel, value: "" },
+  ...(items ?? []).map((item) => ({ label: item.name, value: item.id })),
 ];
 
 function StudentRow({ student }: { student: StaffStudentDetail }) {
@@ -39,8 +33,8 @@ function StudentRow({ student }: { student: StaffStudentDetail }) {
     <Pressable
       onPress={() =>
         router.push({
-          pathname: "/students/[admissionNumber]",
-          params: { admissionNumber: student.admissionNumber },
+          pathname: "/students/[studentId]",
+          params: { studentId: student.id },
         } as Parameters<typeof router.push>[0])
       }
       className="flex-row items-center gap-3 rounded-[24px] bg-card p-4 active:opacity-70"
@@ -77,18 +71,21 @@ function StudentRow({ student }: { student: StaffStudentDetail }) {
 
 export default function StudentsListScreen() {
   const [search, setSearch] = useState("");
-  const [session, setSession] = useState("2024/2025");
-  const [classFilter, setClassFilter] = useState("");
-  const [classArm, setClassArm] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [classId, setClassId] = useState("");
+  const [classArmId, setClassArmId] = useState("");
+  const { data: sessions } = useSessions();
+  const { data: classes } = useClasses();
+  const { data: arms } = useClassArms(classId);
 
   const filters = useMemo(
     () => ({
       search: search || undefined,
-      session: session || undefined,
-      class: classFilter || undefined,
-      classArm: classArm || undefined,
+      sessionId: sessionId || undefined,
+      classId: classId || undefined,
+      classArmId: classArmId || undefined,
     }),
-    [search, session, classFilter, classArm],
+    [search, sessionId, classId, classArmId],
   );
 
   const { data, isLoading } = useGetStaffStudents(filters);
@@ -117,23 +114,27 @@ export default function StudentsListScreen() {
             <Select
               className="flex-1"
               label="Session"
-              value={session}
-              onValueChange={setSession}
-              options={SESSION_OPTIONS}
+              value={sessionId}
+              onValueChange={setSessionId}
+              options={toOptions(sessions, "All Sessions")}
             />
             <Select
               className="flex-1"
               label="Class"
-              value={classFilter}
-              onValueChange={setClassFilter}
-              options={CLASS_OPTIONS}
+              value={classId}
+              onValueChange={(value) => {
+                setClassId(value);
+                setClassArmId("");
+              }}
+              options={toOptions(classes, "All Classes")}
             />
           </View>
           <Select
             label="Class Arm"
-            value={classArm}
-            onValueChange={setClassArm}
-            options={CLASS_ARM_OPTIONS}
+            value={classArmId}
+            onValueChange={setClassArmId}
+            options={toOptions(arms, "All Arms")}
+            disabled={!classId}
           />
         </View>
       </Card>
@@ -157,7 +158,7 @@ export default function StudentsListScreen() {
           </Text>
           <FlatList
             data={data}
-            keyExtractor={(item) => item.admissionNumber}
+            keyExtractor={(item) => item.id}
             scrollEnabled={false}
             ItemSeparatorComponent={() => <View className="h-3" />}
             renderItem={({ item }) => <StudentRow student={item} />}

@@ -21,7 +21,7 @@ export default function ResetPasswordScreen() {
     formState: { isSubmitting },
   } = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
-    defaultValues: { otp: "", password: "", rePassword: "" },
+    defaultValues: { email: "", token: "", password: "", rePassword: "" },
   });
 
   const onSubmit = (values: ResetPasswordFormValues) => {
@@ -37,7 +37,8 @@ export default function ResetPasswordScreen() {
             Reset password
           </Text>
           <Text className="text-center text-sm text-muted-foreground">
-            Enter the code from your email and choose a new password
+            Enter the email and token from your reset link, then choose a new
+            password
           </Text>
         </View>
       </View>
@@ -45,11 +46,20 @@ export default function ResetPasswordScreen() {
       <View className="gap-4">
         <FormField
           control={control}
-          name="otp"
-          type="otp"
+          name="email"
+          type="email"
           variant="auth"
-          label="Reset Code"
-          placeholder="Enter OTP"
+          label="Email"
+          placeholder="you@example.com"
+        />
+
+        <FormField
+          control={control}
+          name="token"
+          type="text"
+          variant="auth"
+          label="Reset Token"
+          placeholder="Paste token from reset link"
         />
 
         <FormField
@@ -84,7 +94,7 @@ export default function ResetPasswordScreen() {
       <View className="gap-2">
         <View className="flex-row items-center justify-center gap-1">
           <Text className="text-sm text-muted-foreground">
-            Didn&apos;t receive a code?
+            Didn&apos;t receive a link?
           </Text>
           <Link href="/(auth)/forgot-password">
             <Text className="text-sm font-semibold text-primary">Resend</Text>

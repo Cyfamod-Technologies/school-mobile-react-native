@@ -1,4 +1,5 @@
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
+import { axiosPrivate } from "~/lib/config/axios";
 import { DEMO_STAFF_STUDENTS } from "~/features/staff-students/demo-data";
 import { DEMO_ASSESSMENT_COMPONENTS } from "./demo-data";
 import type {
@@ -8,32 +9,52 @@ import type {
   SubmitResultsPayload,
 } from "./types";
 
-// No real backend for this yet — demo mode only. Once an endpoint exists,
-// add the real axios call here (see src/features/auth/api.ts for the
-// demo-branch pattern to follow).
 const rosterKey = (filters: ResultEntryFilters, admissionNumber: string) =>
   [
-    filters.session,
-    filters.term,
-    filters.class,
-    filters.classArm,
-    filters.subject,
+    filters.sessionId,
+    filters.termId,
+    filters.classId,
+    filters.classArmId,
+    filters.subjectId,
     admissionNumber,
   ].join("|");
 
 // In-memory: componentId -> score, keyed by roster row.
 const demoScores = new Map<string, Record<string, number>>();
+const CONTEXT_CLASS_NAMES: Record<string, string> = {
+  "demo-class-p3": "Primary 3",
+  "demo-class-ss1": "SS 1",
+  "demo-class-ss2": "SS 2",
+  "demo-class-ss3": "SS 3",
+};
+const CONTEXT_ARM_NAMES: Record<string, string> = {
+  "demo-arm-main": "Main",
+  "demo-arm-a": "A",
+  "demo-arm-b": "B",
+};
 
 const AssessmentService = {
-  getComponents: async (): Promise<AssessmentComponent[]> => {
+  getComponents: async (subjectId?: string): Promise<AssessmentComponent[]> => {
     if (isDemoModeEnabled) {
       await demoDelay(200);
       return DEMO_ASSESSMENT_COMPONENTS;
     }
 
-    throw new Error(
-      "AssessmentService.getComponents: no backend wired up yet. Enable EXPO_PUBLIC_DEMO_MODE to see demo data.",
-    );
+    const { data } = await axiosPrivate.get<{
+      data: {
+        id: string;
+        name: string;
+        label?: string | null;
+        weight: number | string;
+      }[];
+    }>("/api/v1/settings/assessment-components", {
+      params: { subject_id: subjectId || undefined, per_page: 100 },
+    });
+    return data.data.map((component) => ({
+      id: component.id,
+      label: component.label ?? component.name,
+      maxScore: Number(component.weight),
+    }));
   },
 
   getRoster: async (
@@ -41,11 +62,14 @@ const AssessmentService = {
   ): Promise<ResultEntryStudent[]> => {
     if (isDemoModeEnabled) {
       await demoDelay();
+      const demoClass = CONTEXT_CLASS_NAMES[filters.classId];
+      const demoArm = CONTEXT_ARM_NAMES[filters.classArmId];
       return DEMO_STAFF_STUDENTS.filter(
         (student) =>
-          student.class === filters.class &&
-          student.classArm === filters.classArm,
+          (!demoClass || student.class === demoClass) &&
+          (!demoArm || student.classArm === demoArm),
       ).map((student) => ({
+        id: student.id,
         admissionNumber: student.admissionNumber,
         fullName: student.fullName,
         class: student.class,
@@ -56,9 +80,65 @@ const AssessmentService = {
       }));
     }
 
-    throw new Error(
-      "AssessmentService.getRoster: no backend wired up yet. Enable EXPO_PUBLIC_DEMO_MODE to see demo data.",
-    );
+    const [studentsResponse, resultsResponse] = await Promise.all([
+      axiosPrivate.get<{
+        data: Record<string, unknown>[];
+      }>("/api/v1/students", {
+        params: {
+          session_id: filters.sessionId,
+          term_id: filters.termId,
+          school_class_id: filters.classId,
+          class_arm_id: filters.classArmId,
+          per_page: 100,
+        },
+      }),
+      axiosPrivate.get<{
+        data: {
+          student_id: string;
+          assessment_component_id?: string | null;
+          total_score?: number | string | null;
+        }[];
+      }>("/api/v1/results", {
+        params: {
+          session_id: filters.sessionId,
+          term_id: filters.termId,
+          school_class_id: filters.classId,
+          class_arm_id: filters.classArmId,
+          subject_id: filters.subjectId,
+          per_page: 500,
+        },
+      }),
+    ]);
+
+    const scoresByStudent = new Map<string, Record<string, number>>();
+    for (const result of resultsResponse.data.data) {
+      if (!result.assessment_component_id || result.total_score == null)
+        continue;
+      const current = scoresByStudent.get(result.student_id) ?? {};
+      current[result.assessment_component_id] = Number(result.total_score);
+      scoresByStudent.set(result.student_id, current);
+    }
+
+    return studentsResponse.data.data.map((raw) => {
+      const firstName = String(raw.first_name ?? "");
+      const middleName = String(raw.middle_name ?? "");
+      const lastName = String(raw.last_name ?? "");
+      const schoolClass = raw.school_class as { name?: string } | null;
+      const classArm = raw.class_arm as { name?: string } | null;
+      const id = String(raw.id);
+      return {
+        id,
+        admissionNumber: String(raw.admission_no ?? ""),
+        fullName: [firstName, middleName, lastName].filter(Boolean).join(" "),
+        class: schoolClass?.name ?? "—",
+        classArm: classArm?.name ?? "—",
+        status:
+          String(raw.status).toLowerCase() === "inactive"
+            ? "Inactive"
+            : "Active",
+        scores: scoresByStudent.get(id) ?? {},
+      };
+    });
   },
 
   submitResults: async (
@@ -67,14 +147,39 @@ const AssessmentService = {
     if (isDemoModeEnabled) {
       await demoDelay();
       for (const row of payload.results) {
-        demoScores.set(rosterKey(payload, row.admissionNumber), row.scores);
+        const student = DEMO_STAFF_STUDENTS.find(
+          (item) => item.id === row.studentId,
+        );
+        if (student)
+          demoScores.set(
+            rosterKey(payload, student.admissionNumber),
+            row.scores,
+          );
       }
       return { saved: payload.results.length };
     }
 
-    throw new Error(
-      "AssessmentService.submitResults: no backend wired up yet. Enable EXPO_PUBLIC_DEMO_MODE to see demo behavior.",
+    const entries = payload.results.flatMap((row) =>
+      Object.entries(row.scores).map(([assessmentComponentId, score]) => ({
+        student_id: row.studentId,
+        subject_id: payload.subjectId,
+        assessment_component_id: assessmentComponentId,
+        score,
+      })),
     );
+    if (entries.length === 0) return { saved: 0 };
+
+    const { data } = await axiosPrivate.post<{
+      meta?: { processed?: number };
+      data?: unknown[];
+    }>("/api/v1/results/batch", {
+      session_id: payload.sessionId,
+      term_id: payload.termId,
+      entries,
+    });
+    return {
+      saved: data.meta?.processed ?? data.data?.length ?? entries.length,
+    };
   },
 };
 

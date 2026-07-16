@@ -37,7 +37,7 @@ export default function ForgotPasswordScreen() {
             Forgot password?
           </Text>
           <Text className="text-center text-sm text-muted-foreground">
-            Enter your email and we&apos;ll send you a reset code
+            Enter your email and we&apos;ll send you a reset link
           </Text>
         </View>
       </View>
@@ -57,13 +57,13 @@ export default function ForgotPasswordScreen() {
           loading={isPending || isSubmitting}
           size="lg"
         >
-          Send reset code
+          Send reset link
         </Button>
 
         {isSuccess && (
           <View className="border-success/20 bg-success/10 rounded-xl border px-4 py-3">
             <Text className="text-center text-sm text-success">
-              Check your email for the reset code
+              Check your email for the reset link
             </Text>
           </View>
         )}

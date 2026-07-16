@@ -11,6 +11,7 @@ import { Card } from "~/components/ui/card";
 import { useThemeColors } from "~/lib/colors";
 import {
   useDownloadStudentResult,
+  useStudentSessions,
   useValidateStudentResult,
 } from "~/features/student/hooks";
 import {
@@ -19,45 +20,47 @@ import {
 } from "~/features/student/schemas";
 import type { StudentResultDownload } from "~/features/student/types";
 
-const SESSION_OPTIONS = [
-  { label: "2023/2024", value: "2023/2024" },
-  { label: "2024/2025", value: "2024/2025" },
-  { label: "2025/2026", value: "2025/2026" },
-];
-
-const TERM_OPTIONS = [
-  { label: "1st", value: "1st" },
-  { label: "2nd", value: "2nd" },
-  { label: "3rd", value: "3rd" },
-];
-
 export default function ResultsScreen() {
   const colors = useThemeColors();
   const [validatedResult, setValidatedResult] =
     useState<StudentResultDownload | null>(null);
   const validateResult = useValidateStudentResult();
   const downloadResult = useDownloadStudentResult();
+  const { data: sessions } = useStudentSessions();
 
   const {
     control,
     handleSubmit,
+    setValue,
     watch,
     formState: { isValid },
   } = useForm<ResultRequestFormValues>({
     resolver: zodResolver(resultRequestSchema),
     mode: "onChange",
     defaultValues: {
-      session: "2024/2025",
-      term: "3rd",
+      session: "",
+      term: "",
       pin: "",
     },
   });
 
   const watchedValues = watch();
+  const sessionOptions = (sessions ?? []).map((session) => ({
+    label: session.name,
+    value: session.id,
+  }));
+  const termOptions =
+    sessions
+      ?.find((session) => session.id === watchedValues.session)
+      ?.terms.map((term) => ({ label: term.name, value: term.id })) ?? [];
 
   useEffect(() => {
     setValidatedResult(null);
   }, [watchedValues.session, watchedValues.term, watchedValues.pin]);
+
+  useEffect(() => {
+    setValue("term", "", { shouldValidate: true });
+  }, [watchedValues.session, setValue]);
 
   const handleViewResult = (values: ResultRequestFormValues) => {
     validateResult.mutate(values, {
@@ -96,13 +99,16 @@ export default function ResultsScreen() {
             control={control}
             name="session"
             label="Session"
-            options={SESSION_OPTIONS}
+            options={sessionOptions}
+            placeholder="Select session"
           />
           <SelectField
             control={control}
             name="term"
             label="Term"
-            options={TERM_OPTIONS}
+            options={termOptions}
+            placeholder="Select term"
+            disabled={!watchedValues.session}
           />
           <FormField
             control={control}

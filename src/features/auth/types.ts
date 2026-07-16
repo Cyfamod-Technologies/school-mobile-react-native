@@ -19,8 +19,10 @@ export interface StudentLoginDTO {
  * not from a login screen switch. */
 export type StaffAccountRole = "staff" | "admin";
 
-/** Shape returned by GET /auth/me — adjust to match your backend. */
+/** Normalized identity returned by the audience-specific profile endpoints. */
 export interface User {
+  id?: string;
+  name?: string;
   email: string;
   full_name?: string;
   /** Staff-app role; absent for student/parent accounts. */

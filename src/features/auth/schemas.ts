@@ -21,7 +21,8 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z
   .object({
-    otp: z.string().min(4, "Enter the OTP from your email"),
+    email: z.string().email("Enter a valid email address"),
+    token: z.string().min(1, "Enter the token from your reset link"),
     password: z
       .string()
       .min(8, "Password must be at least 8 characters")

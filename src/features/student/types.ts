@@ -24,7 +24,15 @@ export interface StudentProfile {
 
 export interface StudentResultDownload {
   fileName: string;
-  url: string;
+  sessionId: string;
+  termId: string;
+  localUri?: string;
+}
+
+export interface StudentSession {
+  id: string;
+  name: string;
+  terms: { id: string; name: string }[];
 }
 
 /** Shape returned by GET /student/dashboard — adjust to match your backend. */
