@@ -19,9 +19,12 @@ import {
   type ResultRequestFormValues,
 } from "~/features/student/schemas";
 import type { StudentResultDownload } from "~/features/student/types";
+import { useAuthStore } from "~/hooks/use-auth-store";
+import { isDemoModeEnabled } from "~/lib/config/demo";
 
 export default function ResultsScreen() {
   const colors = useThemeColors();
+  const role = useAuthStore((state) => state.role);
   const [validatedResult, setValidatedResult] =
     useState<StudentResultDownload | null>(null);
   const validateResult = useValidateStudentResult();
@@ -80,6 +83,49 @@ export default function ResultsScreen() {
       },
     });
   };
+
+  if (!role) {
+    return (
+      <Screen className="bg-muted">
+        <Card className="rounded-[28px] p-5">
+          <Text className="text-lg font-bold text-foreground">
+            Loading results…
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (role === "parent" && !isDemoModeEnabled) {
+    return (
+      <Screen
+        contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
+        className="bg-muted"
+      >
+        <View className="gap-1">
+          <Text className="text-3xl font-bold text-foreground">Results</Text>
+          <Text className="text-sm text-muted-foreground">
+            View a linked child&apos;s term results.
+          </Text>
+        </View>
+        <Card className="gap-3 rounded-[28px] p-5">
+          <Ionicons
+            name="lock-closed-outline"
+            size={26}
+            color={colors.foreground}
+          />
+          <Text className="text-lg font-bold text-foreground">
+            Parent result access is not available yet
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            Result preview and download are currently protected by the student
+            login guard. A parent-scoped result endpoint is required before this
+            screen can safely load a child&apos;s result.
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -157,6 +203,42 @@ export default function ResultsScreen() {
               </Text>
             </View>
           </View>
+
+          {validatedResult.results?.length ? (
+            <View className="gap-3">
+              {validatedResult.results.map((result, index) => (
+                <View
+                  key={`${result.subject}-${index}`}
+                  className="gap-2 rounded-[22px] bg-card p-4"
+                >
+                  <View className="flex-row items-center justify-between gap-3">
+                    <Text className="flex-1 text-sm font-bold text-foreground">
+                      {result.subject}
+                    </Text>
+                    <Text className="text-lg font-bold text-foreground">
+                      {result.total ?? "—"}
+                    </Text>
+                  </View>
+                  <View className="flex-row flex-wrap gap-2">
+                    {result.components.map((component) => (
+                      <View
+                        key={component.id}
+                        className="rounded-full bg-muted px-3 py-1.5"
+                      >
+                        <Text className="text-xs text-muted-foreground">
+                          {component.label}: {component.score ?? "—"}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text className="text-sm text-muted-foreground">
+              No result rows were returned for this session and term.
+            </Text>
+          )}
 
           <Button
             onPress={handleDownload}

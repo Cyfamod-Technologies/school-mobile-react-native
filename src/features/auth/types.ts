@@ -31,4 +31,6 @@ export interface User {
   permissions?: string[];
   /** Present when the caller is a parent; one entry per child. */
   children?: StudentSummary[];
+  /** Count returned by the shared user profile until child records are exposed. */
+  linkedStudentsCount?: number;
 }

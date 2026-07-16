@@ -19,7 +19,9 @@ function useAssignmentAdmissionNumber() {
   return {
     admissionNumber:
       role === "parent" ? (activeChildAdmissionNumber ?? undefined) : undefined,
-    enabled: role !== "parent" || Boolean(activeChildAdmissionNumber),
+    enabled:
+      role === "student" ||
+      (role === "parent" && Boolean(activeChildAdmissionNumber)),
   };
 }
 

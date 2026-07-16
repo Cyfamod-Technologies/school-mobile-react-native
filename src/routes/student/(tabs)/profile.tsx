@@ -11,8 +11,13 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import { useAuthStore } from "~/hooks/use-auth-store";
-import { useGetStudentDashboard } from "~/features/student/hooks";
-import { DEMO_STUDENT_DASHBOARD } from "~/features/student/demo-data";
+import {
+  useGetStudentDashboard,
+  useUpdateStudentProfile,
+} from "~/features/student/hooks";
+import { useGetProfile } from "~/features/auth/hooks";
+import { isDemoModeEnabled } from "~/lib/config/demo";
+import type { StudentProfile } from "~/features/student/types";
 import {
   studentProfileSchema,
   type StudentProfileFormValues,
@@ -21,6 +26,20 @@ import {
   useGetPendingEditRequest,
   useSubmitEditRequest,
 } from "~/features/edit-requests/hooks";
+
+const EMPTY_PROFILE: StudentProfile = {
+  admissionNumber: "",
+  fullName: "",
+  email: "",
+  phone: "",
+  address: "",
+  guardianName: "",
+  guardianPhone: "",
+  session: "",
+  term: "",
+  class: "",
+  classArm: "",
+};
 
 function diffProfile(
   before: StudentProfileFormValues,
@@ -81,19 +100,23 @@ function ProfileAvatar({
 
 export default function ProfileScreen() {
   const colors = useThemeColors();
-  const { data } = useGetStudentDashboard();
-  const profile = data?.profile ?? DEMO_STUDENT_DASHBOARD.profile;
+  const { data, isLoading, error, refetch } = useGetStudentDashboard();
+  const profile = data?.profile;
   const [isEditing, setIsEditing] = useState(false);
   const [currentProfile, setCurrentProfile] =
-    useState<StudentProfileFormValues>(profile);
+    useState<StudentProfileFormValues>(EMPTY_PROFILE);
 
-  const role = useAuthStore((s) => s.role) ?? "student";
-  const targetAdmissionNumber = profile.admissionNumber;
+  const storedRole = useAuthStore((s) => s.role);
+  const role = storedRole ?? "student";
+  const { data: parentAccount } = useGetProfile(role === "parent");
+  const targetAdmissionNumber = profile?.admissionNumber ?? "";
   const { data: pendingRequest } = useGetPendingEditRequest(
     targetAdmissionNumber,
   );
   const { mutate: submitEditRequest, isPending: isSubmittingEdit } =
     useSubmitEditRequest();
+  const { mutate: updateProfile, isPending: isUpdatingProfile } =
+    useUpdateStudentProfile();
 
   const {
     control,
@@ -112,6 +135,7 @@ export default function ProfileScreen() {
   const visibleProfile = isEditing ? formProfile : currentProfile;
 
   useEffect(() => {
+    if (!profile) return;
     setCurrentProfile(profile);
     reset(profile);
   }, [profile, reset]);
@@ -149,11 +173,25 @@ export default function ProfileScreen() {
       return;
     }
 
-    submitEditRequest(
-      { targetAdmissionNumber, requestedBy: role, changes },
+    if (isDemoModeEnabled) {
+      submitEditRequest(
+        { targetAdmissionNumber, requestedBy: role, changes },
+        {
+          onSuccess: () => {
+            reset(currentProfile);
+            setIsEditing(false);
+          },
+        },
+      );
+      return;
+    }
+
+    updateProfile(
+      { current: currentProfile, changes },
       {
-        onSuccess: () => {
-          reset(currentProfile);
+        onSuccess: (dashboard) => {
+          setCurrentProfile(dashboard.profile);
+          reset(dashboard.profile);
           setIsEditing(false);
         },
       },
@@ -164,6 +202,78 @@ export default function ProfileScreen() {
     reset(currentProfile);
     setIsEditing(false);
   };
+
+  if (!storedRole) {
+    return (
+      <Screen className="bg-muted">
+        <Card className="rounded-[28px] p-5">
+          <Text className="text-lg font-bold text-foreground">
+            Loading profile…
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (role === "parent" && !isDemoModeEnabled) {
+    return (
+      <Screen
+        contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
+        className="bg-muted"
+      >
+        <View className="gap-1">
+          <Text className="text-3xl font-bold text-foreground">Profile</Text>
+          <Text className="text-sm text-muted-foreground">
+            Your parent account is connected.
+          </Text>
+        </View>
+        <Card className="gap-3 rounded-[28px] p-5">
+          <InfoRow
+            label="Parent name"
+            value={parentAccount?.full_name || parentAccount?.name || "Parent"}
+            icon="person-outline"
+          />
+          <InfoRow
+            label="Email"
+            value={parentAccount?.email || "Not provided"}
+            icon="mail-outline"
+          />
+        </Card>
+        <Card className="gap-2 rounded-[28px] p-5">
+          <Text className="text-lg font-bold text-foreground">
+            Child profiles are not available yet
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            The server can authenticate your parent account, but it does not yet
+            provide a parent-scoped list of linked children or their profiles.
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <Screen
+        contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
+        className="bg-muted"
+      >
+        <Card className="gap-3 rounded-[28px] p-5">
+          <Text className="text-lg font-bold text-foreground">
+            {isLoading ? "Loading profile…" : "Could not load profile"}
+          </Text>
+          {!isLoading && (
+            <>
+              <Text className="text-sm text-muted-foreground">
+                {error?.message || "Please try again."}
+              </Text>
+              <Button onPress={() => refetch()}>Try again</Button>
+            </>
+          )}
+        </Card>
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -201,7 +311,7 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {pendingRequest && !isEditing && (
+      {isDemoModeEnabled && pendingRequest && !isEditing && (
         <View
           className="border-primary/30 bg-primary/10 flex-row items-center gap-3 rounded-[28px] border p-4"
           style={cardShadow}
@@ -228,7 +338,7 @@ export default function ProfileScreen() {
           </Text>
           <Pressable
             onPress={isEditing ? handleCancel : () => setIsEditing(true)}
-            disabled={!isEditing && !!pendingRequest}
+            disabled={!isEditing && isDemoModeEnabled && !!pendingRequest}
             className="rounded-full bg-muted px-4 py-2 disabled:opacity-50"
           >
             <Text className="text-sm font-bold text-foreground">
@@ -242,8 +352,10 @@ export default function ProfileScreen() {
             <View className="items-center gap-2 rounded-[24px] bg-muted p-4">
               <Text className="text-center text-sm text-muted-foreground">
                 Tap the camera button on your avatar to choose a new profile
-                image from your phone. Saved changes are sent to the admin for
-                approval before they take effect.
+                image from your phone.{" "}
+                {isDemoModeEnabled
+                  ? "Demo changes are sent for approval before they take effect."
+                  : "Your saved changes take effect immediately."}
               </Text>
             </View>
             <FormField
@@ -254,14 +366,8 @@ export default function ProfileScreen() {
             />
             <FormField
               control={control}
-              name="phone"
-              label="Phone"
-              type="phone"
-            />
-            <FormField
-              control={control}
               name="email"
-              label="Email"
+              label="Guardian email"
               type="email"
             />
             <FormField
@@ -286,11 +392,11 @@ export default function ProfileScreen() {
             <Button
               onPress={handleSubmit(handleSave)}
               disabled={!isValid}
-              loading={isSubmittingEdit}
+              loading={isSubmittingEdit || isUpdatingProfile}
               className="bg-foreground"
               textClassName="text-background"
             >
-              Submit for Approval
+              {isDemoModeEnabled ? "Submit for Approval" : "Save Changes"}
             </Button>
           </View>
         ) : (
@@ -306,23 +412,22 @@ export default function ProfileScreen() {
               icon="person-outline"
             />
             <InfoRow
-              label="Phone"
-              value={currentProfile.phone}
-              icon="call-outline"
-            />
-            <InfoRow
-              label="Email"
-              value={currentProfile.email}
+              label="Guardian email"
+              value={currentProfile.email || "Not provided"}
               icon="mail-outline"
             />
             <InfoRow
               label="Address"
-              value={currentProfile.address}
+              value={currentProfile.address || "Not provided"}
               icon="home-outline"
             />
             <InfoRow
               label="Guardian"
-              value={`${currentProfile.guardianName} · ${currentProfile.guardianPhone}`}
+              value={
+                [currentProfile.guardianName, currentProfile.guardianPhone]
+                  .filter(Boolean)
+                  .join(" · ") || "Not provided"
+              }
               icon="people-outline"
             />
           </View>

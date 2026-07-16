@@ -9,7 +9,9 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
 import { useGetStudentDashboard } from "~/features/student/hooks";
-import { DEMO_STUDENT_DASHBOARD } from "~/features/student/demo-data";
+import { useGetProfile } from "~/features/auth/hooks";
+import { useAuthStore } from "~/hooks/use-auth-store";
+import { isDemoModeEnabled } from "~/lib/config/demo";
 
 type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -69,8 +71,88 @@ function SubjectChip({ subject }: { subject: string }) {
 
 export default function DashboardScreen() {
   const colors = useThemeColors();
-  const { data, isLoading } = useGetStudentDashboard();
-  const dashboard = data ?? DEMO_STUDENT_DASHBOARD;
+  const role = useAuthStore((state) => state.role);
+  const { data, isLoading, error, refetch } = useGetStudentDashboard();
+  const { data: parentAccount } = useGetProfile(role === "parent");
+
+  if (!role) {
+    return (
+      <Screen className="bg-muted">
+        <Card className="rounded-[28px] p-5">
+          <Text className="text-lg font-bold text-foreground">
+            Loading dashboard…
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (role === "parent" && !isDemoModeEnabled) {
+    const parentName =
+      parentAccount?.full_name || parentAccount?.name || "Parent";
+
+    return (
+      <Screen
+        contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
+        className="bg-muted"
+      >
+        <View className="gap-1">
+          <Text className="text-2xl font-bold text-foreground">
+            Hello, {parentName.split(" ")[0]}
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            Your parent account is connected.
+          </Text>
+        </View>
+        <Card className="gap-3 rounded-[28px] p-5">
+          <View className="bg-primary/15 h-12 w-12 items-center justify-center rounded-2xl">
+            <Ionicons name="people-outline" size={23} color={colors.primary} />
+          </View>
+          <Text className="text-lg font-bold text-foreground">
+            Linked child access is not available yet
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            The current server profile returns how many students are linked, but
+            it does not return the child records needed for dashboard, result,
+            profile, or assignment access.
+          </Text>
+          <View className="rounded-2xl bg-muted px-4 py-3">
+            <Text className="text-xs text-muted-foreground">
+              Linked students
+            </Text>
+            <Text className="text-2xl font-bold text-foreground">
+              {parentAccount?.linkedStudentsCount ?? 0}
+            </Text>
+          </View>
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Screen
+        contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
+        className="bg-muted"
+      >
+        <Card className="gap-3 rounded-[28px] p-5">
+          <Text className="text-lg font-bold text-foreground">
+            {isLoading ? "Loading dashboard…" : "Could not load dashboard"}
+          </Text>
+          {!isLoading && (
+            <>
+              <Text className="text-sm text-muted-foreground">
+                {error?.message || "Please try again."}
+              </Text>
+              <Button onPress={() => refetch()}>Try again</Button>
+            </>
+          )}
+        </Card>
+      </Screen>
+    );
+  }
+
+  const dashboard = data;
   const firstName = dashboard.profile.fullName.split(" ")[0] ?? "Student";
 
   return (
