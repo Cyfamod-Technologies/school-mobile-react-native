@@ -15,6 +15,8 @@ import { getStudentAssignmentStatus } from "~/features/assignments/utils";
 import { useGetStudentDashboard } from "~/features/student/hooks";
 import type { StudentAssignmentListFilter } from "~/features/assignments/types";
 import { isDemoModeEnabled } from "~/lib/config/demo";
+import { AssignmentComingSoon } from "~/components/assignments/assignment-coming-soon";
+import { isAssignmentsEnabled } from "~/lib/config/features";
 
 const FILTERS = [
   { label: "Pending", value: "pending" },
@@ -33,6 +35,14 @@ function Metric({ label, value }: { label: string; value: number }) {
 }
 
 export default function StudentAssignmentsScreen() {
+  if (!isAssignmentsEnabled) {
+    return <AssignmentComingSoon audience="student" />;
+  }
+
+  return <StudentAssignmentFeature />;
+}
+
+function StudentAssignmentFeature() {
   const colors = useThemeColors();
   const storedRole = useAuthStore((state) => state.role);
   const role = storedRole ?? "student";

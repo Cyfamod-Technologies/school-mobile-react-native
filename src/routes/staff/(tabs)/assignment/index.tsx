@@ -12,6 +12,8 @@ import { useThemeColors } from "~/lib/colors";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
 import { getAssignmentStatus } from "~/features/assignments/utils";
 import type { TeacherAssignmentListFilter } from "~/features/assignments/types";
+import { AssignmentComingSoon } from "~/components/assignments/assignment-coming-soon";
+import { isAssignmentsEnabled } from "~/lib/config/features";
 
 const FILTERS = [
   { label: "Active", value: "active" },
@@ -29,6 +31,14 @@ function Metric({ label, value }: { label: string; value: number }) {
 }
 
 export default function TeacherAssignmentsScreen() {
+  if (!isAssignmentsEnabled) {
+    return <AssignmentComingSoon audience="staff" />;
+  }
+
+  return <TeacherAssignmentFeature />;
+}
+
+function TeacherAssignmentFeature() {
   const colors = useThemeColors();
   const [filter, setFilter] = useState<TeacherAssignmentListFilter>("active");
   const { data, isLoading, isRefetching, error, refetch } =
