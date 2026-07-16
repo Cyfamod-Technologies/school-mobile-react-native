@@ -2,18 +2,58 @@ import { demoDelay } from "~/lib/config/demo";
 import {
   DEMO_ASSIGNMENT_CONTEXTS,
   DEMO_ASSIGNMENT_SUBMISSIONS,
+  DEMO_STUDENT_ASSIGNMENT_ADMISSION_NUMBER,
+  DEMO_STUDENT_ASSIGNMENTS_BY_ADMISSION,
   DEMO_TEACHER_ASSIGNMENTS,
 } from "~/features/assignments/demo-data";
-import { getAssignmentStatus } from "~/features/assignments/utils";
+import {
+  getAssignmentStatus,
+  getStudentAssignmentStatus,
+} from "~/features/assignments/utils";
 import type {
+  AssignmentAttachment,
   AssignmentFormValues,
   AssignmentSubmission,
+  StudentAssignment,
+  StudentAssignmentListParams,
+  SubmitStudentAssignmentParams,
   TeacherAssignment,
   TeacherAssignmentContext,
   TeacherAssignmentListParams,
 } from "~/features/assignments/types";
 
 let assignmentStore = [...DEMO_TEACHER_ASSIGNMENTS];
+let studentAssignmentStore = Object.fromEntries(
+  Object.entries(DEMO_STUDENT_ASSIGNMENTS_BY_ADMISSION).map(
+    ([admissionNumber, assignments]) => [
+      admissionNumber,
+      assignments.map((assignment) => ({
+        ...assignment,
+        attachments: [...assignment.attachments],
+        submission: assignment.submission
+          ? {
+              ...assignment.submission,
+              attachments: [...assignment.submission.attachments],
+            }
+          : undefined,
+      })),
+    ],
+  ),
+) as Record<string, StudentAssignment[]>;
+
+function resolveStudentKey(admissionNumber?: string): string {
+  return admissionNumber ?? DEMO_STUDENT_ASSIGNMENT_ADMISSION_NUMBER;
+}
+
+function supportsAttachment(
+  attachment: AssignmentAttachment,
+  submissionType: StudentAssignment["submissionType"],
+): boolean {
+  const isImage = attachment.mimeType.startsWith("image/");
+  if (submissionType === "image") return isImage;
+  if (submissionType === "document") return !isImage;
+  return true;
+}
 
 function resolveContext(contextId: string): TeacherAssignmentContext {
   const context = DEMO_ASSIGNMENT_CONTEXTS.find(
@@ -159,6 +199,90 @@ const AssignmentService = {
       throw new Error("Submission not found.");
     }
     return submission;
+  },
+
+  getStudentAssignments: async ({
+    admissionNumber,
+    filter,
+  }: StudentAssignmentListParams): Promise<StudentAssignment[]> => {
+    await demoDelay(350);
+    const assignments =
+      studentAssignmentStore[resolveStudentKey(admissionNumber)] ?? [];
+
+    return assignments
+      .filter(
+        (assignment) =>
+          filter === "all" || getStudentAssignmentStatus(assignment) === filter,
+      )
+      .sort(
+        (left, right) =>
+          new Date(left.dueAt).getTime() - new Date(right.dueAt).getTime(),
+      );
+  },
+
+  getStudentAssignment: async (
+    assignmentId: string,
+    admissionNumber?: string,
+  ): Promise<StudentAssignment> => {
+    await demoDelay(250);
+    const assignment = (
+      studentAssignmentStore[resolveStudentKey(admissionNumber)] ?? []
+    ).find((item) => item.id === assignmentId);
+    if (!assignment) throw new Error("Assignment not found.");
+    return assignment;
+  },
+
+  submitStudentAssignment: async ({
+    admissionNumber,
+    assignmentId,
+    attachments,
+  }: SubmitStudentAssignmentParams): Promise<StudentAssignment> => {
+    await demoDelay(500);
+    const key = resolveStudentKey(admissionNumber);
+    const assignments = studentAssignmentStore[key] ?? [];
+    const current = assignments.find((item) => item.id === assignmentId);
+
+    if (!current) throw new Error("Assignment not found.");
+    if (!attachments.length) throw new Error("Select at least one file.");
+    if (!current.allowMultipleFiles && attachments.length > 1) {
+      throw new Error("This assignment accepts one file only.");
+    }
+    if (
+      attachments.some(
+        (attachment) => !supportsAttachment(attachment, current.submissionType),
+      )
+    ) {
+      throw new Error("One or more selected files are not accepted.");
+    }
+
+    const isPastDue = new Date(current.dueAt).getTime() < Date.now();
+    if (isPastDue && !current.allowLateSubmission) {
+      throw new Error("The submission deadline has passed.");
+    }
+    if (current.submission && (!current.allowResubmission || isPastDue)) {
+      throw new Error("This assignment cannot be resubmitted.");
+    }
+
+    const updated: StudentAssignment = {
+      ...current,
+      submission: {
+        id:
+          current.submission?.id ??
+          `student-submission-${assignmentId}-${Date.now()}`,
+        submittedAt: new Date().toISOString(),
+        isLate: isPastDue,
+        attemptNumber: (current.submission?.attemptNumber ?? 0) + 1,
+        attachments,
+      },
+    };
+
+    studentAssignmentStore = {
+      ...studentAssignmentStore,
+      [key]: assignments.map((assignment) =>
+        assignment.id === assignmentId ? updated : assignment,
+      ),
+    };
+    return updated;
   },
 };
 

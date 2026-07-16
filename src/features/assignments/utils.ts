@@ -1,6 +1,8 @@
 import { format, formatDistanceToNow, isPast } from "date-fns";
 import type {
   AssignmentStatus,
+  StudentAssignment,
+  StudentAssignmentStatus,
   TeacherAssignment,
 } from "~/features/assignments/types";
 
@@ -18,6 +20,21 @@ export function formatAssignmentDueDistance(dueAt: string): string {
   const date = new Date(dueAt);
   const distance = formatDistanceToNow(date, { addSuffix: true });
   return isPast(date) ? `Closed ${distance}` : `Due ${distance}`;
+}
+
+export function getStudentAssignmentStatus(
+  assignment: Pick<StudentAssignment, "dueAt" | "submission">,
+): StudentAssignmentStatus {
+  if (assignment.submission) return "submitted";
+  return isPast(new Date(assignment.dueAt)) ? "overdue" : "pending";
+}
+
+export function formatAssignmentDate(value: string): string {
+  return format(new Date(value), "d MMM yyyy");
+}
+
+export function formatSubmissionDate(value: string): string {
+  return format(new Date(value), "d MMM yyyy · h:mm a");
 }
 
 export function formatFileSize(sizeBytes: number): string {
