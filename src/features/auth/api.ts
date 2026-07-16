@@ -56,7 +56,7 @@ const AuthService = {
     }
 
     const { data: response } = await axiosInstance.post<LoginResponse>(
-      "/api/v1/login",
+      "/login",
       data,
     );
     return { access: response.token };
@@ -79,7 +79,7 @@ const AuthService = {
     }
 
     const { data: response } = await axiosInstance.post<StudentLoginResponse>(
-      "/api/v1/student/login",
+      "/student/login",
       { admission_no: data.admissionNumber, password: data.password },
     );
     return { access: response.token };
@@ -92,9 +92,7 @@ const AuthService = {
     }
 
     if (role === "parent") return;
-    await axiosPrivate.post(
-      role === "student" ? "/api/v1/student/logout" : "/api/v1/logout",
-    );
+    await axiosPrivate.post(role === "student" ? "/student/logout" : "/logout");
   },
 
   forgotPassword: async (data: { email: string }) => {
@@ -104,7 +102,7 @@ const AuthService = {
     }
 
     const { data: response } = await axiosInstance.post(
-      "/api/v1/password/forgot",
+      "/password/forgot",
       data,
     );
     return response;
@@ -121,15 +119,12 @@ const AuthService = {
       return { message: "Password reset successfully" };
     }
 
-    const { data: response } = await axiosInstance.post(
-      "/api/v1/password/reset",
-      {
-        email: data.email,
-        token: data.token,
-        password: data.password,
-        password_confirmation: data.rePassword,
-      },
-    );
+    const { data: response } = await axiosInstance.post("/password/reset", {
+      email: data.email,
+      token: data.token,
+      password: data.password,
+      password_confirmation: data.rePassword,
+    });
     return response;
   },
 
@@ -144,7 +139,7 @@ const AuthService = {
       return { message: "Password updated successfully" };
     }
 
-    const { data: response } = await axiosPrivate.put("/api/v1/staff/me", {
+    const { data: response } = await axiosPrivate.put("/staff/me", {
       old_password: data.currentPassword,
       password: data.newPassword,
       password_confirmation: data.newPassword,
@@ -168,7 +163,7 @@ const AuthService = {
     if (role === "student") {
       const { data } = await axiosPrivate.get<{
         student: Record<string, unknown>;
-      }>("/api/v1/student/profile");
+      }>("/student/profile");
       const student = data.student;
       return {
         email: String(
@@ -183,7 +178,7 @@ const AuthService = {
 
     try {
       const { data } =
-        await axiosPrivate.get<StaffProfileResponse>("/api/v1/staff/me");
+        await axiosPrivate.get<StaffProfileResponse>("/staff/me");
       return {
         email: data.data.email ?? "",
         full_name: data.data.full_name ?? undefined,
@@ -191,8 +186,7 @@ const AuthService = {
       };
     } catch (error) {
       if (!isAxiosError(error) || error.response?.status !== 404) throw error;
-      const { data } =
-        await axiosPrivate.get<AdminProfileResponse>("/api/v1/user");
+      const { data } = await axiosPrivate.get<AdminProfileResponse>("/user");
       return data.user;
     }
   },

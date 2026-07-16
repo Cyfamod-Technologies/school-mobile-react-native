@@ -92,7 +92,7 @@ const StaffStudentService = {
     }
 
     const { data } = await axiosPrivate.get<LaravelPage<BackendStudent>>(
-      "/api/v1/students",
+      "/students",
       {
         params: {
           search: filters.search,
@@ -117,7 +117,7 @@ const StaffStudentService = {
     }
 
     const { data } = await axiosPrivate.get<{ data: BackendStudent }>(
-      `/api/v1/students/${studentId}`,
+      `/students/${studentId}`,
     );
     return mapStudent(data.data);
   },

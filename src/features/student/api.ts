@@ -38,7 +38,7 @@ const StudentService = {
 
     const { data } = await axiosPrivate.get<{
       student: Record<string, unknown>;
-    }>("/api/v1/student/profile");
+    }>("/student/profile");
     const student = data.student;
     const parent = student.parent as {
       name?: string;
@@ -90,7 +90,7 @@ const StudentService = {
       ];
     }
     const { data } = await axiosPrivate.get<{ data: StudentSession[] }>(
-      "/api/v1/student/sessions",
+      "/student/sessions",
     );
     return data.data;
   },
@@ -114,7 +114,7 @@ const StudentService = {
       };
     }
 
-    await axiosPrivate.post("/api/v1/student/results/preview", {
+    await axiosPrivate.post("/student/results/preview", {
       session_id: session,
       term_id: term,
       pin_code: pin,
@@ -145,7 +145,7 @@ const StudentService = {
       session_id: result.sessionId,
       term_id: result.termId,
     });
-    const remoteUrl = `${baseUrl.replace(/\/$/, "")}/api/v1/student/results/download?${query}`;
+    const remoteUrl = `${baseUrl.replace(/\/$/, "")}/student/results/download?${query}`;
     const localUri = `${FileSystem.cacheDirectory}${result.fileName}`;
     const downloaded = await FileSystem.downloadAsync(remoteUrl, localUri, {
       headers: { Authorization: `Bearer ${token}`, Accept: "text/html" },

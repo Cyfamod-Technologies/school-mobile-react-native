@@ -61,9 +61,8 @@ const StaffService = {
 
     let data: DashboardResponse;
     try {
-      ({ data } = await axiosPrivate.get<DashboardResponse>(
-        "/api/v1/staff/dashboard",
-      ));
+      ({ data } =
+        await axiosPrivate.get<DashboardResponse>("/staff/dashboard"));
     } catch (error) {
       if (
         !isAxiosError(error) ||
@@ -81,7 +80,7 @@ const StaffService = {
             current_term?: { name?: string };
           };
         };
-      }>("/api/v1/user");
+      }>("/user");
       return {
         currentSession: admin.user.school?.current_session?.name ?? "Not set",
         currentTerm: admin.user.school?.current_term?.name ?? "Not set",
@@ -133,13 +132,13 @@ const StaffService = {
     try {
       const { data: response } = await axiosPrivate.put<{
         data: BackendStaff;
-      }>("/api/v1/staff/me", profilePayload(data));
+      }>("/staff/me", profilePayload(data));
       return mapProfile(response.data);
     } catch (error) {
       if (!isAxiosError(error) || error.response?.status !== 404) throw error;
       const { data: response } = await axiosPrivate.put<{
         user: { name?: string; email?: string };
-      }>("/api/v1/user", { name: data.name, email: data.email });
+      }>("/user", { name: data.name, email: data.email });
       return {
         ...data,
         name: response.user.name ?? data.name,

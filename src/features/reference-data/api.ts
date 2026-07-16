@@ -57,7 +57,7 @@ const ReferenceDataService = {
       return demo.sessions;
     }
     const { data } =
-      await axiosPrivate.get<BackendNamedResource[]>("/api/v1/sessions");
+      await axiosPrivate.get<BackendNamedResource[]>("/sessions");
     return data.map(normalize);
   },
 
@@ -67,7 +67,7 @@ const ReferenceDataService = {
       return demo.terms;
     }
     const { data } = await axiosPrivate.get<BackendNamedResource[]>(
-      `/api/v1/sessions/${sessionId}/terms`,
+      `/sessions/${sessionId}/terms`,
     );
     return data.map(normalize);
   },
@@ -77,8 +77,7 @@ const ReferenceDataService = {
       await demoDelay(150);
       return demo.classes;
     }
-    const { data } =
-      await axiosPrivate.get<BackendNamedResource[]>("/api/v1/classes");
+    const { data } = await axiosPrivate.get<BackendNamedResource[]>("/classes");
     return data.map(normalize);
   },
 
@@ -88,7 +87,7 @@ const ReferenceDataService = {
       return demo.arms;
     }
     const { data } = await axiosPrivate.get<BackendNamedResource[]>(
-      `/api/v1/classes/${classId}/arms`,
+      `/classes/${classId}/arms`,
     );
     return data.map(normalize);
   },
@@ -100,7 +99,7 @@ const ReferenceDataService = {
     }
     const { data } = await axiosPrivate.get<
       BackendNamedResource[] | LaravelPage<BackendNamedResource>
-    >("/api/v1/settings/subjects", { params: { per_page: 100 } });
+    >("/settings/subjects", { params: { per_page: 100 } });
     return list(data).map(normalize);
   },
 
@@ -119,7 +118,7 @@ const ReferenceDataService = {
           description?: string;
         }[];
       }[];
-    }>("/api/v1/grades/scales");
+    }>("/grades/scales");
     return data.data.map((scale) => ({
       id: scale.id,
       name: scale.name,
