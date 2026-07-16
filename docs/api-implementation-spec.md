@@ -13,7 +13,7 @@ The API README contains 130 documented operations. The mobile app only needs the
 
 ## Contract conventions
 
-- Set `EXPO_PUBLIC_API_BASE_URL` to the backend origin, without duplicating `/api/v1` if feature services use paths beginning with `/api/v1`.
+- Set `EXPO_PUBLIC_API_BASE_URL` to the complete versioned API base, for example `https://endpoint.bmp.com.ng/api/v1`. Feature-service paths are relative to this value and must not repeat `/api/v1`.
 - Use `axiosInstance` for public login/version checks and `axiosPrivate` for every authenticated operation.
 - Send `Authorization: Bearer <token>` through the existing interceptor.
 - The backend login token shape must be normalized to the app's `Token` interface. The current app expects `{ access: string }`; confirm the actual Laravel response and adapt in `src/features/auth/api.ts` rather than leaking backend envelopes into screens.
