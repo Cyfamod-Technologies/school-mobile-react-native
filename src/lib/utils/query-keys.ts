@@ -20,7 +20,7 @@ const createQueryKeys = <T extends string>(entity: T) => ({
 
 export const QUERY_KEYS = {
   users: {
-    me: ["me"] as const,
+    me: (role: string) => ["me", role] as const,
     ...createQueryKeys("users"),
   },
   appVersion: {
@@ -33,6 +33,20 @@ export const QUERY_KEYS = {
     root: ["studentDashboard"] as const,
     byChild: (admissionNumber?: string) =>
       ["studentDashboard", admissionNumber ?? "self"] as const,
+  },
+  studentSessions: {
+    root: ["studentSessions"] as const,
+  },
+  studentParent: {
+    root: ["studentParent"] as const,
+  },
+  studentReference: {
+    countries: ["studentReference", "countries"] as const,
+    states: (countryId?: string) =>
+      ["studentReference", "states", countryId ?? "all"] as const,
+    lgas: (stateId: string) =>
+      ["studentReference", "lgas", stateId] as const,
+    bloodGroups: ["studentReference", "bloodGroups"] as const,
   },
   parentDashboard: {
     root: ["parentDashboard"] as const,
