@@ -29,7 +29,7 @@ export function Skeleton({ className }: SkeletonProps) {
   return (
     <Animated.View
       style={animatedStyle}
-      className={cn("rounded-lg bg-muted", className)}
+      className={cn("rounded-lg bg-skeleton", className)}
     />
   );
 }

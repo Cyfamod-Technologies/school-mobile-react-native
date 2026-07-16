@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
+import { BackButton } from "~/components/back-button";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { Button } from "~/components/ui/button";
@@ -59,31 +60,6 @@ function ProfileAvatar({ fullName }: { fullName: string }) {
         {getInitials(fullName)}
       </Text>
     </View>
-  );
-}
-
-function BackButton({ returnTo }: { returnTo?: string }) {
-  const colors = useThemeColors();
-
-  const handleBack = () => {
-    if (returnTo === "settings") {
-      router.replace("/settings" as Parameters<typeof router.replace>[0]);
-    } else if (returnTo === "dashboard") {
-      router.replace("/" as Parameters<typeof router.replace>[0]);
-    } else {
-      router.back();
-    }
-  };
-
-  return (
-    <Pressable
-      onPress={handleBack}
-      className="flex-row items-center gap-1 active:opacity-70"
-      accessibilityLabel="Go back"
-    >
-      <Ionicons name="chevron-back" size={24} color={colors.foreground} />
-      <Text className="text-base font-semibold text-foreground">Back</Text>
-    </Pressable>
   );
 }
 

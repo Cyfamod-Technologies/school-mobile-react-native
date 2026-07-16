@@ -10,6 +10,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
 import { useGetStaffDashboard } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
+import { useTeacherAssignments } from "~/features/assignments/hooks";
 
 type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -17,13 +18,21 @@ interface SummaryCardProps {
   label: string;
   value: string;
   icon: SummaryIcon;
+  onPress?: () => void;
 }
 
-function SummaryCard({ label, value, icon }: SummaryCardProps) {
+function SummaryCard({ label, value, icon, onPress }: SummaryCardProps) {
   const colors = useThemeColors();
 
   return (
-    <View className="w-[48%] overflow-hidden rounded-[28px]" style={cardShadow}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={onPress ? `${label}: ${value}` : undefined}
+      className="w-[48%] overflow-hidden rounded-[28px] active:opacity-80"
+      style={cardShadow}
+    >
       <LinearGradient
         colors={["#F8CF74", "#F2AA43"]}
         start={{ x: 0, y: 0 }}
@@ -55,7 +64,7 @@ function SummaryCard({ label, value, icon }: SummaryCardProps) {
           </Text>
         </View>
       </LinearGradient>
-    </View>
+    </Pressable>
   );
 }
 
@@ -74,6 +83,11 @@ function isAdminRole(role: string) {
 export default function DashboardScreen() {
   const colors = useThemeColors();
   const { data, isLoading } = useGetStaffDashboard();
+  const {
+    data: activeAssignments,
+    isLoading: isLoadingAssignments,
+    isError: isAssignmentsError,
+  } = useTeacherAssignments("active");
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
   const admin = isAdminRole(dashboard.profile.role);
@@ -107,8 +121,10 @@ export default function DashboardScreen() {
         </Pressable>
       </View>
 
-      {isLoading ? (
+      {isLoading || isLoadingAssignments ? (
         <View className="flex-row flex-wrap gap-3">
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
@@ -140,6 +156,16 @@ export default function DashboardScreen() {
             label="Role"
             value={dashboard.profile.role}
             icon="briefcase-outline"
+          />
+          <SummaryCard
+            label="Active assignments"
+            value={
+              isAssignmentsError ? "—" : String(activeAssignments?.length ?? 0)
+            }
+            icon="clipboard-outline"
+            onPress={() =>
+              router.push("/assignment" as Parameters<typeof router.push>[0])
+            }
           />
         </View>
       )}

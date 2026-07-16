@@ -1,5 +1,5 @@
-import axios from "axios";
-import axiosRetry from "axios-retry";
+import { create } from "axios";
+import axiosRetry, { exponentialDelay, isNetworkError } from "axios-retry";
 import { getToken, deleteToken } from "~/lib/secure-storage";
 import { router } from "expo-router";
 import { logger } from "~/lib/utils/logger";
@@ -13,7 +13,7 @@ import {
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
 function createAxiosInstance() {
-  return axios.create({
+  return create({
     baseURL: BASE_URL,
     timeout: 45000,
     headers: {
@@ -77,22 +77,22 @@ axiosPrivate.interceptors.response.use(
 
 axiosRetry(axiosPrivate, {
   retries: 2,
-  retryDelay: axiosRetry.exponentialDelay,
+  retryDelay: exponentialDelay,
   shouldResetTimeout: true,
   retryCondition: (error) => {
     const status = error.response?.status ?? 0;
     if (status === 401 || (status >= 400 && status < 500)) return false;
-    return axiosRetry.isNetworkError(error) || (status >= 500 && status <= 599);
+    return isNetworkError(error) || (status >= 500 && status <= 599);
   },
 });
 
 axiosRetry(axiosInstance, {
   retries: 2,
-  retryDelay: axiosRetry.exponentialDelay,
+  retryDelay: exponentialDelay,
   shouldResetTimeout: true,
   retryCondition: (error) => {
     const status = error.response?.status ?? 0;
-    return axiosRetry.isNetworkError(error) || (status >= 500 && status <= 599);
+    return isNetworkError(error) || (status >= 500 && status <= 599);
   },
 });
 

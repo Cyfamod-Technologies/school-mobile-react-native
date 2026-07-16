@@ -20,7 +20,7 @@ const createQueryKeys = <T extends string>(entity: T) => ({
 
 export const QUERY_KEYS = {
   users: {
-    me: ["me"] as const,
+    me: (role: string) => ["me", role] as const,
     ...createQueryKeys("users"),
   },
   appVersion: {
@@ -33,6 +33,19 @@ export const QUERY_KEYS = {
     root: ["studentDashboard"] as const,
     byChild: (admissionNumber?: string) =>
       ["studentDashboard", admissionNumber ?? "self"] as const,
+  },
+  studentSessions: {
+    root: ["studentSessions"] as const,
+  },
+  studentParent: {
+    root: ["studentParent"] as const,
+  },
+  studentReference: {
+    countries: ["studentReference", "countries"] as const,
+    states: (countryId?: string) =>
+      ["studentReference", "states", countryId ?? "all"] as const,
+    lgas: (stateId: string) => ["studentReference", "lgas", stateId] as const,
+    bloodGroups: ["studentReference", "bloodGroups"] as const,
   },
   parentDashboard: {
     root: ["parentDashboard"] as const,
@@ -49,6 +62,35 @@ export const QUERY_KEYS = {
       ["resultEntry", "components", subjectId ?? "all"] as const,
     roster: (searchParams?: SearchParams) =>
       ["resultEntry", "roster", searchParams] as const,
+  },
+  assignments: {
+    all: ["assignments"] as const,
+    teacherOptions: ["assignments", "teacherOptions"] as const,
+    teacherList: (filter: string) =>
+      ["assignments", "teacherList", filter] as const,
+    studentList: (admissionNumber: string | undefined, filter: string) =>
+      [
+        "assignments",
+        "studentList",
+        admissionNumber ?? "self",
+        filter,
+      ] as const,
+    studentDetail: (
+      admissionNumber: string | undefined,
+      assignmentId: string,
+    ) =>
+      [
+        "assignments",
+        "studentDetail",
+        admissionNumber ?? "self",
+        assignmentId,
+      ] as const,
+    detail: (assignmentId: string) =>
+      ["assignments", "detail", assignmentId] as const,
+    submissions: (assignmentId: string) =>
+      ["assignments", "submissions", assignmentId] as const,
+    submission: (assignmentId: string, submissionId: string) =>
+      ["assignments", "submissions", assignmentId, submissionId] as const,
   },
   reference: {
     sessions: ["reference", "sessions"] as const,

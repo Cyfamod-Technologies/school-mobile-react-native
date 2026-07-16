@@ -64,8 +64,7 @@ export default function TabLayout() {
         },
         tabBarStyle: {
           position: "absolute",
-          left: 20,
-          right: 20,
+          marginHorizontal: 22,
           bottom: Math.max(insets.bottom, 12),
           height: 70,
           paddingTop: 10,
