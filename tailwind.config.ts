@@ -37,6 +37,7 @@ const config: Config = {
           DEFAULT: "var(--destructive)",
           foreground: "var(--destructive-foreground)",
         },
+        skeleton: "var(--skeleton)",
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",
