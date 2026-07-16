@@ -47,7 +47,7 @@ const AssessmentService = {
         label?: string | null;
         weight: number | string;
       }[];
-    }>("/api/v1/settings/assessment-components", {
+    }>("/settings/assessment-components", {
       params: { subject_id: subjectId || undefined, per_page: 100 },
     });
     return data.data.map((component) => ({
@@ -83,7 +83,7 @@ const AssessmentService = {
     const [studentsResponse, resultsResponse] = await Promise.all([
       axiosPrivate.get<{
         data: Record<string, unknown>[];
-      }>("/api/v1/students", {
+      }>("/students", {
         params: {
           session_id: filters.sessionId,
           term_id: filters.termId,
@@ -98,7 +98,7 @@ const AssessmentService = {
           assessment_component_id?: string | null;
           total_score?: number | string | null;
         }[];
-      }>("/api/v1/results", {
+      }>("/results", {
         params: {
           session_id: filters.sessionId,
           term_id: filters.termId,
@@ -172,7 +172,7 @@ const AssessmentService = {
     const { data } = await axiosPrivate.post<{
       meta?: { processed?: number };
       data?: unknown[];
-    }>("/api/v1/results/batch", {
+    }>("/results/batch", {
       session_id: payload.sessionId,
       term_id: payload.termId,
       entries,
