@@ -235,11 +235,11 @@ function NotesCard({
 }
 
 export default function StudentDetailScreen() {
-  const { admissionNumber } = useLocalSearchParams<{
-    admissionNumber: string;
+  const { studentId } = useLocalSearchParams<{
+    studentId: string;
   }>();
   const { data: student, isLoading } = useGetStaffStudentDetail(
-    admissionNumber ?? "",
+    studentId ?? "",
   );
 
   if (isLoading || !student) {

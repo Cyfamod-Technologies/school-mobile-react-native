@@ -2,6 +2,7 @@ import type { StaffStudentDetail } from "./types";
 
 export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
   {
+    id: "demo-student-1",
     admissionNumber: "DIS006-2024/2025/34",
     fullName: "Chinedu Adewale",
     class: "Primary 3",
@@ -16,6 +17,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 111 2222",
   },
   {
+    id: "demo-student-2",
     admissionNumber: "DIS006-2024/2025/20",
     fullName: "Chioma Afolabi",
     class: "Primary 3",
@@ -30,6 +32,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 222 3333",
   },
   {
+    id: "demo-student-3",
     admissionNumber: "DIS006-2024/2025/188",
     fullName: "Tochukwu Aliyu",
     class: "Primary 3",
@@ -44,6 +47,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 333 4444",
   },
   {
+    id: "demo-student-4",
     admissionNumber: "DIS006-2024/2025/104",
     fullName: "Aminu Ladipo",
     class: "SS 1",
@@ -58,6 +62,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 444 5555",
   },
   {
+    id: "demo-student-5",
     admissionNumber: "DIS006-2024/2025/174",
     fullName: "Femi Musa",
     class: "SS 1",
@@ -72,6 +77,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 555 6666",
   },
   {
+    id: "demo-student-6",
     admissionNumber: "DIS006-2024/2025/90",
     fullName: "Oluwaseun Ogunleye",
     class: "SS 2",
@@ -86,6 +92,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 666 7777",
   },
   {
+    id: "demo-student-7",
     admissionNumber: "DIS006-2024/2025/76",
     fullName: "Tochukwu Ogunleye",
     class: "SS 2",
@@ -100,6 +107,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 777 8888",
   },
   {
+    id: "demo-student-8",
     admissionNumber: "DIS006-2024/2025/132",
     fullName: "Chisom Ojo",
     class: "SS 2",
@@ -114,6 +122,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 888 9999",
   },
   {
+    id: "demo-student-9",
     admissionNumber: "DIS006-2024/2025/83",
     fullName: "Aisha Abdullahi",
     class: "SS 3",
@@ -128,6 +137,7 @@ export const DEMO_STAFF_STUDENTS: StaffStudentDetail[] = [
     guardianPhone: "+234 802 345 6789",
   },
   {
+    id: "demo-student-10",
     admissionNumber: "DIS006-2024/2025/160",
     fullName: "Ifeoma Haruna",
     class: "SS 3",

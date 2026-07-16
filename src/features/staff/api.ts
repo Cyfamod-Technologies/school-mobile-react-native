@@ -1,11 +1,56 @@
+import { isAxiosError } from "axios";
+import { axiosPrivate } from "~/lib/config/axios";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { DEMO_STAFF_DASHBOARD } from "./demo-data";
 import type { StaffDashboard, StaffProfile } from "./types";
 
-// No real backend for this yet — demo mode only. Once an endpoint exists,
-// add the real axios call here (see src/features/auth/api.ts for the
-// demo-branch pattern to follow).
 let demoProfile: StaffProfile = DEMO_STAFF_DASHBOARD.profile;
+
+interface BackendStaff {
+  full_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  role?: string | null;
+  address?: string | null;
+  gender?: string | null;
+  qualifications?: string | null;
+  employment_start_date?: string | null;
+}
+
+interface BackendAssignment {
+  class?: { id: string; name?: string | null } | null;
+  class_arm?: { id: string; name?: string | null } | null;
+  session?: { id: string; name?: string | null } | null;
+  term?: { id: string; name?: string | null } | null;
+  subjects?: { id: string; name?: string | null }[];
+}
+
+interface DashboardResponse {
+  teacher: BackendStaff;
+  assignments: BackendAssignment[];
+  stats: { classes?: number; subjects?: number };
+}
+
+const mapProfile = (staff: BackendStaff): StaffProfile => ({
+  name: staff.full_name ?? "",
+  email: staff.email ?? "",
+  phone: staff.phone ?? "",
+  role: staff.role ?? "staff",
+  address: staff.address ?? "",
+  gender: staff.gender ?? undefined,
+  qualifications: staff.qualifications ?? undefined,
+  employmentStartDate: staff.employment_start_date ?? undefined,
+});
+
+const profilePayload = (profile: StaffProfile) => ({
+  full_name: profile.name,
+  email: profile.email,
+  phone: profile.phone,
+  address: profile.address,
+  gender: profile.gender?.toLowerCase(),
+  qualifications: profile.qualifications,
+  employment_start_date: profile.employmentStartDate,
+});
 
 const StaffService = {
   getDashboard: async (): Promise<StaffDashboard> => {
@@ -14,9 +59,66 @@ const StaffService = {
       return { ...DEMO_STAFF_DASHBOARD, profile: demoProfile };
     }
 
-    throw new Error(
-      "StaffService.getDashboard: no backend wired up yet. Enable EXPO_PUBLIC_DEMO_MODE to see demo data.",
-    );
+    let data: DashboardResponse;
+    try {
+      ({ data } = await axiosPrivate.get<DashboardResponse>(
+        "/api/v1/staff/dashboard",
+      ));
+    } catch (error) {
+      if (
+        !isAxiosError(error) ||
+        ![403, 404].includes(error.response?.status ?? 0)
+      ) {
+        throw error;
+      }
+      const { data: admin } = await axiosPrivate.get<{
+        user: {
+          name?: string;
+          email?: string;
+          role?: string;
+          school?: {
+            current_session?: { name?: string };
+            current_term?: { name?: string };
+          };
+        };
+      }>("/api/v1/user");
+      return {
+        currentSession: admin.user.school?.current_session?.name ?? "Not set",
+        currentTerm: admin.user.school?.current_term?.name ?? "Not set",
+        assignedClassesCount: 0,
+        subjectsCount: 0,
+        profile: {
+          name: admin.user.name ?? "",
+          email: admin.user.email ?? "",
+          phone: "",
+          role: admin.user.role ?? "admin",
+          address: "",
+        },
+        classes: [],
+      };
+    }
+    const firstAssignment = data.assignments[0];
+    return {
+      currentSession: firstAssignment?.session?.name ?? "Not set",
+      currentTerm: firstAssignment?.term?.name ?? "Not set",
+      assignedClassesCount: data.stats.classes ?? data.assignments.length,
+      subjectsCount:
+        data.stats.subjects ??
+        new Set(
+          data.assignments.flatMap((assignment) =>
+            (assignment.subjects ?? []).map((subject) => subject.id),
+          ),
+        ).size,
+      profile: mapProfile(data.teacher),
+      classes: data.assignments.map((assignment) => ({
+        className: assignment.class?.name ?? "Unassigned class",
+        arm: assignment.class_arm?.name ?? "",
+        session: assignment.session?.name ?? "",
+        subjects: (assignment.subjects ?? [])
+          .map((subject) => subject.name ?? "")
+          .filter(Boolean),
+      })),
+    };
   },
 
   // Staff accounts are trusted — profile edits apply immediately, unlike
@@ -28,9 +130,23 @@ const StaffService = {
       return demoProfile;
     }
 
-    throw new Error(
-      "StaffService.updateProfile: no backend wired up yet. Enable EXPO_PUBLIC_DEMO_MODE to see demo behavior.",
-    );
+    try {
+      const { data: response } = await axiosPrivate.put<{
+        data: BackendStaff;
+      }>("/api/v1/staff/me", profilePayload(data));
+      return mapProfile(response.data);
+    } catch (error) {
+      if (!isAxiosError(error) || error.response?.status !== 404) throw error;
+      const { data: response } = await axiosPrivate.put<{
+        user: { name?: string; email?: string };
+      }>("/api/v1/user", { name: data.name, email: data.email });
+      return {
+        ...data,
+        name: response.user.name ?? data.name,
+        email: response.user.email ?? data.email,
+        role: "admin",
+      };
+    }
   },
 };
 

@@ -94,11 +94,11 @@ export function useStudentLogin() {
 }
 
 export function useLogout() {
-  const { clearAuthToken, token } = useAuthStore();
+  const { clearAuthToken, token, role } = useAuthStore();
 
   return useMutation({
     mutationFn: () =>
-      token ? AuthService.logout({ token: token.access }) : Promise.resolve(),
+      token ? AuthService.logout(role ?? undefined) : Promise.resolve(),
     onSuccess: async () => {
       clearAuthToken();
       await deleteToken();
@@ -149,11 +149,11 @@ export function useResetPassword() {
       handleApiError(error, {
         400: () =>
           notifyError({
-            message: "OTP is invalid or has expired. Please try again.",
+            message: "Reset token is invalid or has expired. Please try again.",
           }),
         401: () =>
           notifyError({
-            message: "OTP is invalid or has expired. Please try again.",
+            message: "Reset token is invalid or has expired. Please try again.",
           }),
       });
     },

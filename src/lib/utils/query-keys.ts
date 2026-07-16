@@ -45,8 +45,17 @@ export const QUERY_KEYS = {
     ...createQueryKeys("staffStudents"),
   },
   resultEntry: {
-    components: ["resultEntry", "components"] as const,
+    components: (subjectId?: string) =>
+      ["resultEntry", "components", subjectId ?? "all"] as const,
     roster: (searchParams?: SearchParams) =>
       ["resultEntry", "roster", searchParams] as const,
+  },
+  reference: {
+    sessions: ["reference", "sessions"] as const,
+    terms: (sessionId: string) => ["reference", "terms", sessionId] as const,
+    classes: ["reference", "classes"] as const,
+    arms: (classId: string) => ["reference", "arms", classId] as const,
+    subjects: ["reference", "subjects"] as const,
+    gradingScales: ["reference", "gradingScales"] as const,
   },
 };

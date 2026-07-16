@@ -1,6 +1,7 @@
 export type StudentStatus = "Active" | "Inactive";
 
 export interface StaffStudentSummary {
+  id: string;
   admissionNumber: string;
   fullName: string;
   class: string;
@@ -40,7 +41,7 @@ export interface StaffStudentDetail extends StaffStudentSummary {
 
 export interface StaffStudentFilters {
   search?: string;
-  session?: string;
-  class?: string;
-  classArm?: string;
+  sessionId?: string;
+  classId?: string;
+  classArmId?: string;
 }

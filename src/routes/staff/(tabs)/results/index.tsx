@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { View, Text } from "react-native";
+import { Alert, View, Text } from "react-native";
 import { Screen } from "~/components/screen";
 import { Input } from "~/components/ui/input";
 import { Select, type SelectOption } from "~/components/ui/select";
@@ -12,60 +12,52 @@ import {
   useGetResultEntryRoster,
   useSubmitResults,
 } from "~/features/assessments/hooks";
-import { DEMO_SUBJECT_OPTIONS } from "~/features/assessments/demo-data";
 import type { ResultEntryFilters } from "~/features/assessments/types";
+import {
+  useClassArms,
+  useClasses,
+  useSessions,
+  useSubjects,
+  useTerms,
+} from "~/features/reference-data/hooks";
+import type { ReferenceOption } from "~/features/reference-data/types";
 
-const SESSION_OPTIONS: SelectOption[] = [
-  { label: "2023/2024", value: "2023/2024" },
-  { label: "2024/2025", value: "2024/2025" },
-];
-
-const TERM_OPTIONS: SelectOption[] = [
-  { label: "1st", value: "1st" },
-  { label: "2nd", value: "2nd" },
-  { label: "3rd", value: "3rd" },
-];
-
-const CLASS_OPTIONS: SelectOption[] = [
-  { label: "Primary 3", value: "Primary 3" },
-  { label: "SS 1", value: "SS 1" },
-  { label: "SS 2", value: "SS 2" },
-  { label: "SS 3", value: "SS 3" },
-];
-
-const CLASS_ARM_OPTIONS: SelectOption[] = [
-  { label: "Main", value: "Main" },
-  { label: "A", value: "A" },
-  { label: "B", value: "B" },
-];
+const toOptions = (items?: ReferenceOption[]): SelectOption[] =>
+  (items ?? []).map((item) => ({ label: item.name, value: item.id }));
 
 type ScoreEntries = Record<string, Record<string, string>>;
 
 export default function ResultEntryScreen() {
-  const [session, setSession] = useState("2024/2025");
-  const [term, setTerm] = useState("3rd");
-  const [classFilter, setClassFilter] = useState("");
-  const [classArm, setClassArm] = useState("");
-  const [subject, setSubject] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
+  const [classId, setClassId] = useState("");
+  const [classArmId, setClassArmId] = useState("");
+  const [subjectId, setSubjectId] = useState("");
   const [activeFilters, setActiveFilters] = useState<ResultEntryFilters | null>(
     null,
   );
   const [scores, setScores] = useState<ScoreEntries>({});
 
-  const { data: components } = useGetAssessmentComponents();
+  const { data: sessions } = useSessions();
+  const { data: terms } = useTerms(sessionId);
+  const { data: classes } = useClasses();
+  const { data: classArms } = useClassArms(classId);
+  const { data: subjects } = useSubjects();
+  const { data: components } = useGetAssessmentComponents(subjectId);
   const { data: roster, isLoading } = useGetResultEntryRoster(
     activeFilters ?? {
-      session: "",
-      term: "",
-      class: "",
-      classArm: "",
-      subject: "",
+      sessionId: "",
+      termId: "",
+      classId: "",
+      classArmId: "",
+      subjectId: "",
     },
     !!activeFilters,
   );
   const { mutate: submitResults, isPending: isSaving } = useSubmitResults();
 
-  const canLoad = !!classFilter && !!classArm && !!subject;
+  const canLoad =
+    !!sessionId && !!termId && !!classId && !!classArmId && !!subjectId;
 
   useEffect(() => {
     if (!roster) return;
@@ -83,11 +75,11 @@ export default function ResultEntryScreen() {
 
   const handleLoadStudents = () => {
     setActiveFilters({
-      session,
-      term,
-      class: classFilter,
-      classArm,
-      subject,
+      sessionId,
+      termId,
+      classId,
+      classArmId,
+      subjectId,
     });
   };
 
@@ -105,6 +97,21 @@ export default function ResultEntryScreen() {
   const handleSave = () => {
     if (!activeFilters || !roster) return;
 
+    for (const student of roster) {
+      for (const component of components ?? []) {
+        const value = scores[student.admissionNumber]?.[component.id];
+        if (value == null || value === "") continue;
+        const score = Number(value);
+        if (Number.isNaN(score) || score < 0 || score > component.maxScore) {
+          Alert.alert(
+            "Invalid score",
+            `${student.fullName}'s ${component.label} score must be between 0 and ${component.maxScore}.`,
+          );
+          return;
+        }
+      }
+    }
+
     const results = roster.map((student) => {
       const studentScores = scores[student.admissionNumber] ?? {};
       const parsed: Record<string, number> = {};
@@ -112,7 +119,7 @@ export default function ResultEntryScreen() {
         const num = Number(value);
         if (value !== "" && !Number.isNaN(num)) parsed[componentId] = num;
       }
-      return { admissionNumber: student.admissionNumber, scores: parsed };
+      return { studentId: student.id, scores: parsed };
     });
 
     submitResults({ ...activeFilters, results });
@@ -146,41 +153,51 @@ export default function ResultEntryScreen() {
           <Select
             className="flex-1"
             label="Session"
-            value={session}
-            onValueChange={setSession}
-            options={SESSION_OPTIONS}
+            value={sessionId}
+            onValueChange={(value) => {
+              setSessionId(value);
+              setTermId("");
+            }}
+            options={toOptions(sessions)}
+            placeholder="Select session"
           />
           <Select
             className="flex-1"
             label="Term"
-            value={term}
-            onValueChange={setTerm}
-            options={TERM_OPTIONS}
+            value={termId}
+            onValueChange={setTermId}
+            options={toOptions(terms)}
+            placeholder="Select term"
+            disabled={!sessionId}
           />
         </View>
         <View className="flex-row gap-3">
           <Select
             className="flex-1"
             label="Class"
-            value={classFilter}
-            onValueChange={setClassFilter}
-            options={CLASS_OPTIONS}
+            value={classId}
+            onValueChange={(value) => {
+              setClassId(value);
+              setClassArmId("");
+            }}
+            options={toOptions(classes)}
             placeholder="Select class"
           />
           <Select
             className="flex-1"
             label="Class Arm"
-            value={classArm}
-            onValueChange={setClassArm}
-            options={CLASS_ARM_OPTIONS}
+            value={classArmId}
+            onValueChange={setClassArmId}
+            options={toOptions(classArms)}
             placeholder="Select arm"
+            disabled={!classId}
           />
         </View>
         <Select
           label="Subject"
-          value={subject}
-          onValueChange={setSubject}
-          options={DEMO_SUBJECT_OPTIONS}
+          value={subjectId}
+          onValueChange={setSubjectId}
+          options={toOptions(subjects)}
           placeholder="Select subject"
         />
 
