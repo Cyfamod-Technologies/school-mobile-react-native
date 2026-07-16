@@ -50,6 +50,18 @@ export const QUERY_KEYS = {
     roster: (searchParams?: SearchParams) =>
       ["resultEntry", "roster", searchParams] as const,
   },
+  assignments: {
+    all: ["assignments"] as const,
+    teacherOptions: ["assignments", "teacherOptions"] as const,
+    teacherList: (filter: string) =>
+      ["assignments", "teacherList", filter] as const,
+    detail: (assignmentId: string) =>
+      ["assignments", "detail", assignmentId] as const,
+    submissions: (assignmentId: string) =>
+      ["assignments", "submissions", assignmentId] as const,
+    submission: (assignmentId: string, submissionId: string) =>
+      ["assignments", "submissions", assignmentId, submissionId] as const,
+  },
   reference: {
     sessions: ["reference", "sessions"] as const,
     terms: (sessionId: string) => ["reference", "terms", sessionId] as const,
