@@ -106,7 +106,11 @@ export default function TabLayout() {
           listeners={({ navigation }) => ({
             tabPress: (e) => {
               e.preventDefault();
-              navigation.navigate(name);
+              if (name === "assignment") {
+                navigation.navigate(name, { screen: "index" });
+              } else {
+                navigation.navigate(name);
+              }
             },
           })}
         />

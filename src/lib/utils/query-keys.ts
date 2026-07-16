@@ -55,6 +55,23 @@ export const QUERY_KEYS = {
     teacherOptions: ["assignments", "teacherOptions"] as const,
     teacherList: (filter: string) =>
       ["assignments", "teacherList", filter] as const,
+    studentList: (admissionNumber: string | undefined, filter: string) =>
+      [
+        "assignments",
+        "studentList",
+        admissionNumber ?? "self",
+        filter,
+      ] as const,
+    studentDetail: (
+      admissionNumber: string | undefined,
+      assignmentId: string,
+    ) =>
+      [
+        "assignments",
+        "studentDetail",
+        admissionNumber ?? "self",
+        assignmentId,
+      ] as const,
     detail: (assignmentId: string) =>
       ["assignments", "detail", assignmentId] as const,
     submissions: (assignmentId: string) =>
