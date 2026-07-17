@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
 import { LogoutCard } from "~/components/logout-card";
+import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
@@ -54,26 +55,6 @@ function diffProfile(
     }
   }
   return changes;
-}
-
-interface InfoRowProps {
-  label: string;
-  value: string;
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-}
-
-function InfoRow({ label, value, icon }: InfoRowProps) {
-  const colors = useThemeColors();
-
-  return (
-    <View className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3">
-      <Ionicons name={icon} size={20} color={colors.foreground} />
-      <View className="flex-1 gap-0.5">
-        <Text className="text-xs text-muted-foreground">{label}</Text>
-        <Text className="text-base font-semibold text-foreground">{value}</Text>
-      </View>
-    </View>
-  );
 }
 
 function ProfileAvatar({
@@ -233,14 +214,14 @@ export default function ProfileScreen() {
           </Text>
         </View>
         <Card className="gap-3 rounded-[28px] p-5">
-          <InfoRow
+          <ProfileInfoRow
             label="Parent name"
             value={parentAccount?.full_name || parentAccount?.name || "Parent"}
             icon="person-outline"
           />
-          <InfoRow
+          <ProfileInfoRow
             label="Email"
-            value={parentAccount?.email || "Not provided"}
+            value={parentAccount?.email}
             icon="mail-outline"
           />
         </Card>
@@ -412,33 +393,31 @@ export default function ProfileScreen() {
           </View>
         ) : (
           <View className="gap-3">
-            <InfoRow
+            <ProfileInfoRow
               label="Admission number"
               value={currentProfile.admissionNumber}
               icon="id-card-outline"
             />
-            <InfoRow
+            <ProfileInfoRow
               label="Full name"
               value={currentProfile.fullName}
               icon="person-outline"
             />
-            <InfoRow
+            <ProfileInfoRow
               label="Guardian email"
-              value={currentProfile.email || "Not provided"}
+              value={currentProfile.email}
               icon="mail-outline"
             />
-            <InfoRow
+            <ProfileInfoRow
               label="Address"
-              value={currentProfile.address || "Not provided"}
+              value={currentProfile.address}
               icon="home-outline"
             />
-            <InfoRow
+            <ProfileInfoRow
               label="Guardian"
-              value={
-                [currentProfile.guardianName, currentProfile.guardianPhone]
-                  .filter(Boolean)
-                  .join(" · ") || "Not provided"
-              }
+              value={[currentProfile.guardianName, currentProfile.guardianPhone]
+                .filter(Boolean)
+                .join(" · ")}
               icon="people-outline"
             />
           </View>
@@ -448,22 +427,22 @@ export default function ProfileScreen() {
       <Card className="gap-3 rounded-[28px] p-5">
         <Text className="text-xl font-bold text-foreground">Academic info</Text>
         <View className="gap-3">
-          <InfoRow
+          <ProfileInfoRow
             label="Session"
             value={currentProfile.session}
             icon="calendar-outline"
           />
-          <InfoRow
+          <ProfileInfoRow
             label="Term"
             value={currentProfile.term}
             icon="book-outline"
           />
-          <InfoRow
+          <ProfileInfoRow
             label="Class"
             value={currentProfile.class}
             icon="school-outline"
           />
-          <InfoRow
+          <ProfileInfoRow
             label="Class arm"
             value={currentProfile.classArm}
             icon="ribbon-outline"

@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
 import { LogoutCard } from "~/components/logout-card";
+import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
-import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import {
   useGetStaffDashboard,
@@ -32,26 +31,6 @@ const GENDER_OPTIONS = [
   { label: "Female", value: "Female" },
   { label: "Male", value: "Male" },
 ];
-
-interface InfoRowProps {
-  label: string;
-  value: string;
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-}
-
-function InfoRow({ label, value, icon }: InfoRowProps) {
-  const colors = useThemeColors();
-
-  return (
-    <View className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3">
-      <Ionicons name={icon} size={20} color={colors.foreground} />
-      <View className="flex-1 gap-0.5">
-        <Text className="text-xs text-muted-foreground">{label}</Text>
-        <Text className="text-base font-semibold text-foreground">{value}</Text>
-      </View>
-    </View>
-  );
-}
 
 function ProfileAvatar({ fullName }: { fullName: string }) {
   return (
@@ -193,34 +172,46 @@ function PersonalInfoCard() {
         </View>
       ) : (
         <View className="gap-3">
-          <InfoRow
+          <ProfileInfoRow
             label="Full name"
             value={profile.name}
             icon="person-outline"
           />
-          <InfoRow label="Email" value={profile.email} icon="mail-outline" />
-          <InfoRow label="Phone" value={profile.phone} icon="call-outline" />
-          <InfoRow
+          <ProfileInfoRow
+            label="Email"
+            value={profile.email}
+            icon="mail-outline"
+          />
+          <ProfileInfoRow
+            label="Phone"
+            value={profile.phone}
+            icon="call-outline"
+          />
+          <ProfileInfoRow
             label="Gender"
-            value={profile.gender ?? "Not specified"}
+            value={profile.gender}
             icon="person-circle-outline"
           />
-          <InfoRow
+          <ProfileInfoRow
             label="Address"
-            value={profile.address ?? "Not specified"}
+            value={profile.address}
             icon="home-outline"
           />
-          <InfoRow
+          <ProfileInfoRow
             label="Qualifications"
-            value={profile.qualifications ?? "Not specified"}
+            value={profile.qualifications}
             icon="school-outline"
           />
-          <InfoRow
+          <ProfileInfoRow
             label="Employment start"
-            value={profile.employmentStartDate ?? "Not specified"}
+            value={profile.employmentStartDate}
             icon="calendar-outline"
           />
-          <InfoRow label="Role" value={profile.role} icon="briefcase-outline" />
+          <ProfileInfoRow
+            label="Role"
+            value={profile.role}
+            icon="briefcase-outline"
+          />
         </View>
       )}
     </Card>
