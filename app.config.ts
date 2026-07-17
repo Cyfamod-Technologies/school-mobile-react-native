@@ -4,6 +4,18 @@ import { withGradleProperties } from "expo/config-plugins";
 const APP_VARIANT = process.env.APP_VARIANT ?? "production";
 const IS_DEV = APP_VARIANT === "development";
 const IS_PREVIEW = APP_VARIANT === "preview";
+const APP_VERSION = process.env.APP_VERSION ?? "1.0.0";
+const APP_BUILD_NUMBER = Number.parseInt(
+  process.env.APP_BUILD_NUMBER ?? "1",
+  10,
+);
+const APP_BUILD_DATE = process.env.APP_BUILD_DATE ?? null;
+
+if (!Number.isSafeInteger(APP_BUILD_NUMBER) || APP_BUILD_NUMBER < 1) {
+  throw new Error(
+    `Invalid APP_BUILD_NUMBER "${process.env.APP_BUILD_NUMBER}". Expected a positive integer.`,
+  );
+}
 
 // Preview APKs are for internal sideload testing only, so we skip bundling
 // every ABI's native libs and keep just the one testers' devices use.
@@ -92,7 +104,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     ...config,
     name: getAppName(),
     slug: SLUG,
-    version: "1.0.0",
+    version: APP_VERSION,
     orientation: "portrait",
     userInterfaceStyle: "light",
     newArchEnabled: true,
@@ -101,6 +113,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     ios: {
       supportsTablet: true,
       bundleIdentifier: getUniqueIdentifier(),
+      buildNumber: String(APP_BUILD_NUMBER),
       infoPlist: {
         CFBundleDisplayName: getAppName(),
         ITSAppUsesNonExemptEncryption: false,
@@ -108,6 +121,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     },
     android: {
       package: getUniqueIdentifier(),
+      versionCode: APP_BUILD_NUMBER,
       // TODO: Replace with each app's real brand icon once available.
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
@@ -170,6 +184,11 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       router: { root: `./src/routes/${ROUTE}` },
       appVariant: APP_VARIANT,
       route: ROUTE,
+      build: {
+        version: APP_VERSION,
+        number: APP_BUILD_NUMBER,
+        date: APP_BUILD_DATE,
+      },
       storeUrls: {
         // TODO: Replace with real store links once each app is published.
         ios: "https://apps.apple.com/app/id000000000",

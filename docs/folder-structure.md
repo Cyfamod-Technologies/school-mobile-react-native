@@ -10,6 +10,9 @@ cyfamod-technologies/
 ├── .github/
 │   └── workflows/              # GitHub Actions CI (lint, format, typecheck, build)
 ├── docs/                       # Developer documentation (this folder)
+├── local-builds/               # Ignored, versioned local APK/AAB artifacts
+├── scripts/
+│   └── build-android.mjs       # Local Android build and versioning runner
 ├── src/
 │   ├── routes/
 │   │   ├── staff/              # Expo Router routes for the staff app
@@ -134,7 +137,13 @@ Shared and ambient TypeScript types: `api.ts` (shared API types) and `env.d.ts`
 
 - **`app.config.ts`** — Expo app config; resolves app identity by `APP_VARIANT`
   (dev/preview/production) and `EXPO_PUBLIC_ROUTE` (staff/student),
-  registers plugins, and configures Updates.
+  registers plugins, configures Updates, and receives generated local build
+  version metadata.
+- **`scripts/build-android.mjs`** — creates local staff/student APKs and AABs,
+  increments shared preview/production version state, and stores both app
+  artifacts under each variant release in `local-builds/android/`. See
+  [local-builds.md](./local-builds.md).
+- **`local-builds/`** — Git-ignored local artifacts and local version state.
 - **`eas.json`** — EAS build profiles and submit settings, including
   route-suffixed profiles (`preview-staff`, `production-student`, etc.).
 - **`metro.config.js`** — Metro config wrapping the Sentry Expo config, the SVG

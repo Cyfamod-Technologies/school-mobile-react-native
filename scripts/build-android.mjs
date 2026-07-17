@@ -1,0 +1,273 @@
+#!/usr/bin/env node
+
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const VALID_ROUTES = new Set(["staff", "student"]);
+const VALID_ARTIFACTS = new Set(["apk", "aab"]);
+const [route, artifact] = process.argv.slice(2);
+
+if (!VALID_ROUTES.has(route) || !VALID_ARTIFACTS.has(artifact)) {
+  console.error(
+    "Usage: node scripts/build-android.mjs <staff|student> <apk|aab>",
+  );
+  process.exit(1);
+}
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const androidDirectory = join(projectRoot, "android");
+const expoCli = join(projectRoot, "node_modules", "expo", "bin", "cli");
+const outputDirectory = join(projectRoot, "local-builds", "android");
+const versionStatePath = join(outputDirectory, ".version-state.json");
+const androidHome =
+  process.env.ANDROID_HOME ?? join(homedir(), "Library", "Android", "sdk");
+const androidStudioJavaHome =
+  "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
+const javaHome = process.env.JAVA_HOME ?? androidStudioJavaHome;
+const appVariant = artifact === "apk" ? "preview" : "production";
+const gradleTask =
+  artifact === "apk" ? ":app:assembleRelease" : ":app:bundleRelease";
+
+function readJson(path, fallback) {
+  if (!existsSync(path)) return fallback;
+
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    console.error(`Unable to read JSON from ${path}: ${error.message}`);
+    process.exit(1);
+  }
+}
+
+function incrementPatchVersion(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+
+  if (!match) {
+    console.error(
+      `Unable to increment version "${version}". Expected major.minor.patch, for example 1.0.0.`,
+    );
+    process.exit(1);
+  }
+
+  const [, major, minor, patch] = match;
+  return `${major}.${minor}.${Number(patch) + 1}`;
+}
+
+function migrateVersionState(state) {
+  const migratedState = { ...state };
+
+  for (const variant of ["preview", "production"]) {
+    const candidates = [
+      state[variant],
+      state[`staff-${variant}`],
+      state[`student-${variant}`],
+    ].filter(Boolean);
+
+    if (candidates.length > 0) {
+      migratedState[variant] = candidates.reduce((latest, candidate) =>
+        Number(candidate.buildNumber) > Number(latest.buildNumber)
+          ? candidate
+          : latest,
+      );
+    }
+
+    delete migratedState[`staff-${variant}`];
+    delete migratedState[`student-${variant}`];
+  }
+
+  return migratedState;
+}
+
+function getLocalBuildDate() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const getPart = (type) => parts.find((part) => part.type === type)?.value;
+  const year = getPart("year");
+  const month = getPart("month");
+  const day = getPart("day");
+  return `${year}-${month}-${day}`;
+}
+
+function saveVersionState(state) {
+  mkdirSync(outputDirectory, { recursive: true });
+  const temporaryPath = `${versionStatePath}.tmp`;
+  writeFileSync(temporaryPath, `${JSON.stringify(state, null, 2)}\n`);
+  renameSync(temporaryPath, versionStatePath);
+}
+
+const packageJson = readJson(join(projectRoot, "package.json"), {});
+const versionState = migrateVersionState(readJson(versionStatePath, {}));
+const storedBuild = versionState[appVariant];
+const previousBuild = storedBuild ?? {
+  version: packageJson.version ?? "1.0.0",
+  buildNumber: 1,
+};
+const buildDate = getLocalBuildDate();
+
+function getReleaseName(build) {
+  const fileDate = build.buildDate.replaceAll("-", "");
+  return `v${build.version}-b${build.buildNumber}-${fileDate}`;
+}
+
+function getOutputArtifact(build) {
+  const releaseName = getReleaseName(build);
+  return join(
+    outputDirectory,
+    appVariant,
+    releaseName,
+    `cyfamod-${route}-${appVariant}-${releaseName}.${artifact}`,
+  );
+}
+
+const previousBuildNumber = Number(previousBuild.buildNumber);
+
+if (!Number.isSafeInteger(previousBuildNumber) || previousBuildNumber < 1) {
+  console.error(
+    `Invalid previous build number "${previousBuild.buildNumber}" in ${versionStatePath}.`,
+  );
+  process.exit(1);
+}
+
+const canReuseCurrentRelease =
+  storedBuild &&
+  storedBuild.buildDate === buildDate &&
+  !existsSync(getOutputArtifact(storedBuild));
+const buildVersion = canReuseCurrentRelease
+  ? storedBuild.version
+  : incrementPatchVersion(previousBuild.version);
+const buildNumber = canReuseCurrentRelease
+  ? previousBuildNumber
+  : previousBuildNumber + 1;
+
+const requiredPaths = [
+  [expoCli, "Project Expo CLI"],
+  [join(javaHome, "bin", "java"), "Java runtime"],
+  [androidHome, "Android SDK"],
+  [join(androidHome, "platforms", "android-35"), "Android SDK Platform 35"],
+  [join(androidHome, "build-tools", "35.0.0"), "Android Build Tools 35.0.0"],
+];
+
+for (const [path, label] of requiredPaths) {
+  if (!existsSync(path)) {
+    console.error(`${label} was not found at ${path}`);
+    process.exit(1);
+  }
+}
+
+const environment = {
+  ...process.env,
+  ANDROID_HOME: androidHome,
+  ANDROID_SDK_ROOT: androidHome,
+  APP_VARIANT: appVariant,
+  APP_BUILD_DATE: buildDate,
+  APP_BUILD_NUMBER: String(buildNumber),
+  APP_VERSION: buildVersion,
+  EXPO_PUBLIC_ROUTE: route,
+  JAVA_HOME: javaHome,
+  NODE_ENV: "production",
+};
+
+console.log(
+  `${canReuseCurrentRelease ? "Completing" : "Building"} ${appVariant} release v${buildVersion} (build ${buildNumber}) for ${buildDate} with the ${route} app`,
+);
+
+function run(command, args, cwd = projectRoot) {
+  console.log(`\n> ${command} ${args.join(" ")}`);
+  const result = spawnSync(command, args, {
+    cwd,
+    env: environment,
+    stdio: "inherit",
+  });
+
+  if (result.error) {
+    console.error(result.error.message);
+    process.exit(1);
+  }
+
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1);
+  }
+}
+
+run(process.execPath, [
+  expoCli,
+  "prebuild",
+  "--platform",
+  "android",
+  "--clean",
+  "--no-install",
+]);
+
+run(
+  join(androidDirectory, "gradlew"),
+  [
+    "--no-daemon",
+    "--max-workers=2",
+    "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m",
+    gradleTask,
+  ],
+  androidDirectory,
+);
+
+const sourceArtifact =
+  artifact === "apk"
+    ? join(
+        androidDirectory,
+        "app",
+        "build",
+        "outputs",
+        "apk",
+        "release",
+        "app-release.apk",
+      )
+    : join(
+        androidDirectory,
+        "app",
+        "build",
+        "outputs",
+        "bundle",
+        "release",
+        "app-release.aab",
+      );
+
+if (!existsSync(sourceArtifact)) {
+  console.error(`Expected build artifact was not found at ${sourceArtifact}`);
+  process.exit(1);
+}
+
+const completedBuild = {
+  version: buildVersion,
+  buildNumber,
+  buildDate,
+};
+const outputArtifact = getOutputArtifact(completedBuild);
+const artifactDirectory = dirname(outputArtifact);
+
+mkdirSync(artifactDirectory, { recursive: true });
+copyFileSync(sourceArtifact, outputArtifact);
+saveVersionState({
+  ...versionState,
+  [appVariant]: completedBuild,
+});
+
+console.log(`\nBuild complete: ${outputArtifact}`);
+
+if (artifact === "aab") {
+  console.log(
+    "Note: configure the Play Store upload key before submitting this local AAB.",
+  );
+}

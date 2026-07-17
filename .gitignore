@@ -5,6 +5,7 @@ node_modules/
 .expo/
 dist/
 web-build/
+local-builds/
 expo-env.d.ts
 
 # Native builds
