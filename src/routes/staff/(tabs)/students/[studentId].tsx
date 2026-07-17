@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "~/components/screen";
 import { ProfileInfoRow } from "~/components/profile-info-row";
+import { SectionCard } from "~/components/ui/section-card";
 import { Card } from "~/components/ui/card";
-import { Badge } from "~/components/ui/badge";
 import { Skeleton } from "~/components/ui/skeleton";
 import { getInitials } from "~/lib/utils/helpers";
+import { StudentInfoSheet } from "~/features/staff-students/components/student-detail/student-info-sheet";
 import { useGetStaffStudentDetail } from "~/features/staff-students/hooks";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
 
@@ -56,82 +58,6 @@ function LoadingState() {
       <Skeleton className="h-44 rounded-[28px]" />
       <Skeleton className="h-44 rounded-[28px]" />
     </Screen>
-  );
-}
-
-function AcademicSummaryCard({ student }: { student: StaffStudentDetail }) {
-  return (
-    <Card className="gap-3 rounded-[28px] p-5">
-      <Text className="text-xl font-bold text-foreground">
-        Academic summary
-      </Text>
-      <ProfileInfoRow
-        label="Class"
-        value={`${student.class} ${student.classArm}`}
-        icon="school-outline"
-      />
-      <ProfileInfoRow
-        label="Session"
-        value={student.session}
-        icon="calendar-outline"
-      />
-      {student.term ? (
-        <ProfileInfoRow label="Term" value={student.term} icon="book-outline" />
-      ) : null}
-      <ProfileInfoRow
-        label="Admission number"
-        value={student.admissionNumber}
-        icon="id-card-outline"
-      />
-      <ProfileInfoRow
-        label="Status"
-        value={student.status}
-        icon="checkmark-circle-outline"
-      />
-    </Card>
-  );
-}
-
-function ContactInfoCard({ student }: { student: StaffStudentDetail }) {
-  return (
-    <Card className="gap-3 rounded-[28px] p-5">
-      <Text className="text-xl font-bold text-foreground">
-        Contact information
-      </Text>
-      <ProfileInfoRow label="Email" value={student.email} icon="mail-outline" />
-      <ProfileInfoRow label="Phone" value={student.phone} icon="call-outline" />
-      <ProfileInfoRow
-        label="Address"
-        value={student.address}
-        icon="home-outline"
-      />
-    </Card>
-  );
-}
-
-function ParentGuardianCard({ student }: { student: StaffStudentDetail }) {
-  return (
-    <Card className="gap-3 rounded-[28px] p-5">
-      <Text className="text-xl font-bold text-foreground">
-        Parent / Guardian
-      </Text>
-      <ProfileInfoRow
-        label="Linked parent"
-        value={student.parentName}
-        icon="person-outline"
-        emptyLabel="Not linked"
-      />
-      <ProfileInfoRow
-        label="Guardian"
-        value={student.guardianName}
-        icon="people-outline"
-      />
-      <ProfileInfoRow
-        label="Guardian phone"
-        value={student.guardianPhone}
-        icon="call-outline"
-      />
-    </Card>
   );
 }
 
@@ -219,6 +145,8 @@ function NotesCard({
 }
 
 export default function StudentDetailScreen() {
+  const [studentInformationVisible, setStudentInformationVisible] =
+    useState(false);
   const { studentId } = useLocalSearchParams<{
     studentId: string;
   }>();
@@ -255,9 +183,12 @@ export default function StudentDetailScreen() {
         </View>
       </View>
 
-      <AcademicSummaryCard student={student} />
-      <ContactInfoCard student={student} />
-      <ParentGuardianCard student={student} />
+      <SectionCard
+        title="Student information"
+        description="Biodata, academic information, contact, and care details."
+        icon="person-circle-outline"
+        onPress={() => setStudentInformationVisible(true)}
+      />
 
       {student.subjects && student.subjects.length > 0 ? (
         <SubjectsCard subjects={student.subjects} />
@@ -270,6 +201,12 @@ export default function StudentDetailScreen() {
       {student.notes && student.notes.length > 0 ? (
         <NotesCard notes={student.notes} />
       ) : null}
+
+      <StudentInfoSheet
+        student={student}
+        visible={studentInformationVisible}
+        onClose={() => setStudentInformationVisible(false)}
+      />
     </Screen>
   );
 }

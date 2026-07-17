@@ -68,6 +68,7 @@ is active — see `app.config.ts` and [docs/setup.md](docs/setup.md).
 Full docs live in [`docs/`](docs/):
 
 - [Setup & Local Development](docs/setup.md) — env vars, scripts, EAS builds/profiles (the canonical setup reference)
+- [Local Android Builds](docs/local-builds.md) — local APK/AAB commands, automatic versioning, artifact structure, and troubleshooting
 - [Architecture](docs/architecture.md) — routing, data flow, theming, services
 - [Folder Structure](docs/folder-structure.md) — where everything lives
 - [Code Style](docs/code-style.md) — conventions

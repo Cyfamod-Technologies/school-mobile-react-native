@@ -14,6 +14,13 @@ interface BackendStudent {
   address?: string | null;
   gender?: string | null;
   date_of_birth?: string | null;
+  admission_date?: string | null;
+  nationality?: string | null;
+  state_of_origin?: string | null;
+  lga_of_origin?: string | null;
+  medical_information?: string | null;
+  house?: string | null;
+  club?: string | null;
   photo_url?: string | null;
   status?: string | null;
   school_class?: {
@@ -21,6 +28,8 @@ interface BackendStudent {
     subjects?: { name?: string }[];
   } | null;
   class_arm?: { name?: string | null } | null;
+  class_section?: { name?: string | null } | null;
+  blood_group?: { name?: string | null } | null;
   session?: { name?: string | null } | null;
   term?: { name?: string | null } | null;
   current_session?: { name?: string | null } | null;
@@ -66,8 +75,18 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
     address: student.address ?? "",
     guardianName: parentName ?? "",
     guardianPhone: student.parent?.phone ?? "",
+    parentPhone: student.parent?.phone ?? undefined,
     gender: student.gender ?? undefined,
     dateOfBirth: student.date_of_birth ?? undefined,
+    admissionDate: student.admission_date ?? undefined,
+    nationality: student.nationality ?? undefined,
+    stateOfOrigin: student.state_of_origin ?? undefined,
+    lgaOfOrigin: student.lga_of_origin ?? undefined,
+    bloodGroup: student.blood_group?.name ?? undefined,
+    medicalInformation: student.medical_information ?? undefined,
+    section: student.class_section?.name ?? undefined,
+    house: student.house ?? undefined,
+    club: student.club ?? undefined,
     profileImageUrl: student.photo_url ?? undefined,
     subjects: student.school_class?.subjects
       ?.map((subject) => subject.name ?? "")

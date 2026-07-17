@@ -1,7 +1,9 @@
 # Setup & Local Development
 
 This guide covers getting the app running locally and producing builds via EAS.
-For the branching and deployment process, see [dev.md](./dev.md).
+For shareable local APKs and local AABs, see
+[local-builds.md](./local-builds.md). For the branching and deployment process,
+see [dev.md](./dev.md).
 
 ## Prerequisites
 
@@ -117,6 +119,29 @@ project in that client.
 | `npm run build`     | Export the JS bundle (`expo export`).            |
 
 These four run in CI on every PR into `main` (`.github/workflows/ci.yml`).
+
+## Local Android builds
+
+The project can generate versioned staff and student/parent APKs and AABs on a
+configured macOS Android workstation without consuming EAS cloud builds.
+
+```bash
+npm run apk:staff
+npm run apk:student
+npm run apk:all
+
+npm run aab:staff
+npm run aab:student
+npm run aab:all
+```
+
+The build runner automatically increments the shared variant version and build
+number, applies the Lagos-local build date, and preserves both app artifacts
+under `local-builds/android/<variant>/<release>/`.
+
+See [Local Android Builds](./local-builds.md) for prerequisites, version-state
+rules, output structure, installation, verification, signing, and
+troubleshooting.
 
 ## EAS builds
 
