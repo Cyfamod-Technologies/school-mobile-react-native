@@ -11,3 +11,13 @@
  */
 export const isThemeSwitchEnabled =
   process.env.EXPO_PUBLIC_ENABLE_THEME_SWITCH === "true";
+
+/**
+ * Whether the complete assignment workflow is available.
+ *
+ * The Assignment tab remains visible when disabled and opens a Coming Soon
+ * page instead. Set `EXPO_PUBLIC_ENABLE_ASSIGNMENTS="true"` to expose the
+ * implemented assignment screens.
+ */
+export const isAssignmentsEnabled =
+  process.env.EXPO_PUBLIC_ENABLE_ASSIGNMENTS === "true";

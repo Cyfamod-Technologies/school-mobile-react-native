@@ -15,9 +15,7 @@ export function BackButton({ returnTo }: BackButtonProps) {
   const colors = useThemeColors();
 
   const handleBack = () => {
-    if (returnTo === "settings") {
-      router.replace("/settings" as Parameters<typeof router.replace>[0]);
-    } else if (returnTo === "dashboard") {
+    if (returnTo === "dashboard") {
       router.replace("/" as Parameters<typeof router.replace>[0]);
     } else {
       router.back();

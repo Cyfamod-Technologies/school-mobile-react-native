@@ -27,12 +27,63 @@ export interface StudentResultDownload {
   sessionId: string;
   termId: string;
   localUri?: string;
+  results?: StudentSubjectResult[];
+}
+
+export interface StudentResultComponent {
+  id: string;
+  label: string;
+  score: number | string | null;
+}
+
+export interface StudentSubjectResult {
+  subject: string;
+  components: StudentResultComponent[];
+  total: number | string | null;
 }
 
 export interface StudentSession {
   id: string;
   name: string;
   terms: { id: string; name: string }[];
+}
+
+export interface StudentParent {
+  id: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  phone: string;
+  email?: string;
+}
+
+export interface UpdateStudentProfileParams {
+  current: StudentProfile;
+  changes: Partial<StudentProfile>;
+}
+
+export interface StudentCountry {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export interface StudentState {
+  id: string;
+  countryId: string;
+  name: string;
+  code: string;
+}
+
+export interface StudentLga {
+  id: string;
+  stateId: string;
+  name: string;
+}
+
+export interface StudentBloodGroup {
+  id: string;
+  name: string;
 }
 
 /** Shape returned by GET /student/dashboard — adjust to match your backend. */

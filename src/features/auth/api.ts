@@ -11,7 +11,13 @@ import { DEMO_CREDENTIALS, DEMO_USERS, DEMO_TOKEN } from "./demo-data";
 
 interface LoginResponse {
   token: string;
-  user: User;
+  user: User & {
+    roles?: { name?: string | null }[];
+    parents?: {
+      first_name?: string | null;
+      last_name?: string | null;
+    }[];
+  };
 }
 
 interface StudentLoginResponse {
@@ -28,7 +34,16 @@ interface StaffProfileResponse {
 }
 
 interface AdminProfileResponse {
-  user: User;
+  user: LoginResponse["user"];
+  linked_students_count?: number;
+}
+
+function isParentAccount(user: LoginResponse["user"]): boolean {
+  const roles = [user.role, ...(user.roles ?? []).map((role) => role.name)]
+    .filter(Boolean)
+    .map((role) => String(role).trim().toLowerCase());
+
+  return roles.includes("parent");
 }
 
 const AuthService = {
@@ -49,16 +64,26 @@ const AuthService = {
       return DEMO_TOKEN;
     }
 
-    if (role === "parent") {
-      throw new Error(
-        "Parent authentication is not available on the server yet.",
-      );
-    }
-
     const { data: response } = await axiosInstance.post<LoginResponse>(
       "/login",
       data,
     );
+
+    if (role === "parent" && !isParentAccount(response.user)) {
+      // The shared login endpoint accepts staff/admin accounts too. Reject
+      // those accounts in the household app before persisting their token.
+      try {
+        await axiosInstance.post(
+          "/logout",
+          {},
+          { headers: { Authorization: `Bearer ${response.token}` } },
+        );
+      } catch {
+        // Best effort only; the rejected token is never stored on the device.
+      }
+      demoError(403, "This account is not registered as a parent.");
+    }
+
     return { access: response.token };
   },
 
@@ -91,7 +116,6 @@ const AuthService = {
       return;
     }
 
-    if (role === "parent") return;
     await axiosPrivate.post(role === "student" ? "/student/logout" : "/logout");
   },
 
@@ -154,12 +178,6 @@ const AuthService = {
       return DEMO_USERS[demoRoute()];
     }
 
-    if (role === "parent") {
-      throw new Error(
-        "Parent profile APIs are not available on the server yet.",
-      );
-    }
-
     if (role === "student") {
       const { data } = await axiosPrivate.get<{
         student: Record<string, unknown>;
@@ -173,6 +191,26 @@ const AuthService = {
           .filter(Boolean)
           .join(" "),
         role: "student",
+      };
+    }
+
+    if (role === "parent") {
+      const { data } = await axiosPrivate.get<AdminProfileResponse>("/user");
+      const parent = data.user.parents?.[0];
+      const parentName = [parent?.first_name, parent?.last_name]
+        .filter(Boolean)
+        .join(" ");
+
+      return {
+        id: data.user.id,
+        name: data.user.name,
+        email: data.user.email,
+        full_name: data.user.full_name ?? (parentName || data.user.name),
+        role: "parent",
+        linkedStudentsCount: data.linked_students_count ?? 0,
+        // GET /user currently returns only linked_students_count, not child
+        // records. Keep this empty until a parent-scoped children API exists.
+        children: [],
       };
     }
 

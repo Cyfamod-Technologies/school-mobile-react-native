@@ -14,6 +14,9 @@ import { useStudentAssignments } from "~/features/assignments/hooks";
 import { getStudentAssignmentStatus } from "~/features/assignments/utils";
 import { useGetStudentDashboard } from "~/features/student/hooks";
 import type { StudentAssignmentListFilter } from "~/features/assignments/types";
+import { isDemoModeEnabled } from "~/lib/config/demo";
+import { AssignmentComingSoon } from "~/components/assignments/assignment-coming-soon";
+import { isAssignmentsEnabled } from "~/lib/config/features";
 
 const FILTERS = [
   { label: "Pending", value: "pending" },
@@ -32,8 +35,17 @@ function Metric({ label, value }: { label: string; value: number }) {
 }
 
 export default function StudentAssignmentsScreen() {
+  if (!isAssignmentsEnabled) {
+    return <AssignmentComingSoon audience="student" />;
+  }
+
+  return <StudentAssignmentFeature />;
+}
+
+function StudentAssignmentFeature() {
   const colors = useThemeColors();
-  const role = useAuthStore((state) => state.role) ?? "student";
+  const storedRole = useAuthStore((state) => state.role);
+  const role = storedRole ?? "student";
   const [filter, setFilter] = useState<StudentAssignmentListFilter>("pending");
   const assignmentsQuery = useStudentAssignments(filter);
   const allAssignmentsQuery = useStudentAssignments("all");
@@ -62,6 +74,52 @@ export default function StudentAssignmentsScreen() {
       allAssignmentsQuery.refetch(),
     ]);
   };
+
+  if (!storedRole) {
+    return (
+      <Screen className="bg-muted">
+        <Card className="rounded-[28px] p-5">
+          <Text className="text-lg font-bold text-foreground">
+            Loading assignments…
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (role === "parent" && !isDemoModeEnabled) {
+    return (
+      <Screen
+        className="bg-muted"
+        contentContainerStyle={{ paddingBottom: 128, gap: 20 }}
+      >
+        <View className="gap-1">
+          <Text className="text-3xl font-bold text-foreground">
+            Assignments
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            Monitor a linked child&apos;s assignment progress.
+          </Text>
+        </View>
+        <Card className="items-center gap-4 rounded-[28px] p-6">
+          <Ionicons
+            name="lock-closed-outline"
+            size={34}
+            color={colors["muted-foreground"]}
+          />
+          <View className="items-center gap-1">
+            <Text className="text-center text-lg font-bold text-foreground">
+              Parent assignment access is not available yet
+            </Text>
+            <Text className="text-center text-sm text-muted-foreground">
+              The server does not yet expose parent-scoped child or assignment
+              APIs.
+            </Text>
+          </View>
+        </Card>
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -143,7 +201,7 @@ export default function StudentAssignmentsScreen() {
               Could not load assignments
             </Text>
             <Text className="text-center text-sm text-muted-foreground">
-              Check your connection and try again.
+              {assignmentsQuery.error.message}
             </Text>
           </View>
           <Button variant="outline" onPress={() => assignmentsQuery.refetch()}>

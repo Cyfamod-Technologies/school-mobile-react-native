@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { useGetProfile } from "~/features/auth/hooks";
+import { notifyError, notifySuccess } from "~/lib/utils/toast";
 import StudentService from "./api";
 import type { StudentDashboard } from "./types";
 
@@ -29,7 +30,9 @@ export function useGetStudentDashboard() {
   return useQuery<StudentDashboard, Error>({
     queryKey: QUERY_KEYS.studentDashboard.byChild(admissionNumber),
     queryFn: () => StudentService.getDashboard(admissionNumber),
-    enabled: role !== "parent" || (isDemoModeEnabled && !!admissionNumber),
+    enabled:
+      role === "student" ||
+      (role === "parent" && isDemoModeEnabled && !!admissionNumber),
   });
 }
 
@@ -65,20 +68,151 @@ export function useParentChildren() {
 }
 
 export function useValidateStudentResult() {
+  const role = useAuthStore((s) => s.role);
+
   return useMutation({
-    mutationFn: StudentService.validateResult,
+    mutationFn: (
+      params: Parameters<typeof StudentService.validateResult>[0],
+    ) => {
+      if (role === "parent" && !isDemoModeEnabled) {
+        throw new Error(
+          "Parent result access is not available on the server yet.",
+        );
+      }
+      return StudentService.validateResult(params);
+    },
   });
 }
 
 export function useStudentSessions() {
+  const role = useAuthStore((s) => s.role);
+  const admissionNumber = useActiveChildAdmissionNumber();
+
   return useQuery({
-    queryKey: ["student", "sessions"],
+    queryKey: QUERY_KEYS.studentSessions.root,
     queryFn: StudentService.getSessions,
+    enabled:
+      role === "student" ||
+      (role === "parent" && isDemoModeEnabled && Boolean(admissionNumber)),
   });
 }
 
 export function useDownloadStudentResult() {
+  const role = useAuthStore((s) => s.role);
+
   return useMutation({
-    mutationFn: StudentService.downloadResult,
+    mutationFn: (
+      result: Parameters<typeof StudentService.downloadResult>[0],
+    ) => {
+      if (role === "parent" && !isDemoModeEnabled) {
+        throw new Error(
+          "Parent result access is not available on the server yet.",
+        );
+      }
+      return StudentService.downloadResult(result);
+    },
+  });
+}
+
+export function useGetStudentParent() {
+  const role = useAuthStore((s) => s.role);
+
+  return useQuery({
+    queryKey: QUERY_KEYS.studentParent.root,
+    queryFn: StudentService.getParent,
+    enabled: role === "student",
+  });
+}
+
+export function useUpdateStudentParent() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: StudentService.updateParent,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.studentParent.root,
+      });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.users.me("student"),
+      });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.studentDashboard.root,
+      });
+      notifySuccess({ message: "Guardian details updated successfully." });
+    },
+    onError: (error) => {
+      notifyError({
+        message: error.message || "Could not update guardian details.",
+      });
+    },
+  });
+}
+
+export function useUpdateStudentProfile() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: StudentService.updateProfile,
+    onSuccess: (dashboard) => {
+      queryClient.setQueryData(
+        QUERY_KEYS.studentDashboard.byChild(undefined),
+        dashboard,
+      );
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.studentParent.root,
+      });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.users.me("student"),
+      });
+      notifySuccess({ message: "Profile updated successfully." });
+    },
+    onError: (error) => {
+      notifyError({ message: error.message || "Could not update profile." });
+    },
+  });
+}
+
+export function useStudentCountries() {
+  const role = useAuthStore((s) => s.role);
+
+  return useQuery({
+    queryKey: QUERY_KEYS.studentReference.countries,
+    queryFn: StudentService.getCountries,
+    enabled: role === "student",
+    staleTime: Infinity,
+  });
+}
+
+export function useStudentStates(countryId?: string) {
+  const role = useAuthStore((s) => s.role);
+
+  return useQuery({
+    queryKey: QUERY_KEYS.studentReference.states(countryId),
+    queryFn: () => StudentService.getStates(countryId),
+    enabled: role === "student",
+    staleTime: Infinity,
+  });
+}
+
+export function useStudentLgas(stateId?: string) {
+  const role = useAuthStore((s) => s.role);
+
+  return useQuery({
+    queryKey: QUERY_KEYS.studentReference.lgas(stateId ?? ""),
+    queryFn: () => StudentService.getLgas(stateId as string),
+    enabled: role === "student" && Boolean(stateId),
+    staleTime: Infinity,
+  });
+}
+
+export function useStudentBloodGroups() {
+  const role = useAuthStore((s) => s.role);
+
+  return useQuery({
+    queryKey: QUERY_KEYS.studentReference.bloodGroups,
+    queryFn: StudentService.getBloodGroups,
+    enabled: role === "student",
+    staleTime: Infinity,
   });
 }

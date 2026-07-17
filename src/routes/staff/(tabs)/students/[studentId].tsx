@@ -1,34 +1,13 @@
 import { Image, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
+import { ProfileInfoRow } from "~/components/profile-info-row";
 import { Card } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Skeleton } from "~/components/ui/skeleton";
-import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import { useGetStaffStudentDetail } from "~/features/staff-students/hooks";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
-
-interface InfoRowProps {
-  label: string;
-  value: string;
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-}
-
-function InfoRow({ label, value, icon }: InfoRowProps) {
-  const colors = useThemeColors();
-
-  return (
-    <View className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3">
-      <Ionicons name={icon} size={20} color={colors.foreground} />
-      <View className="flex-1 gap-0.5">
-        <Text className="text-xs text-muted-foreground">{label}</Text>
-        <Text className="text-base font-semibold text-foreground">{value}</Text>
-      </View>
-    </View>
-  );
-}
 
 function SubjectChip({ subject }: { subject: string }) {
   return (
@@ -86,25 +65,25 @@ function AcademicSummaryCard({ student }: { student: StaffStudentDetail }) {
       <Text className="text-xl font-bold text-foreground">
         Academic summary
       </Text>
-      <InfoRow
+      <ProfileInfoRow
         label="Class"
         value={`${student.class} ${student.classArm}`}
         icon="school-outline"
       />
-      <InfoRow
+      <ProfileInfoRow
         label="Session"
         value={student.session}
         icon="calendar-outline"
       />
       {student.term ? (
-        <InfoRow label="Term" value={student.term} icon="book-outline" />
+        <ProfileInfoRow label="Term" value={student.term} icon="book-outline" />
       ) : null}
-      <InfoRow
+      <ProfileInfoRow
         label="Admission number"
         value={student.admissionNumber}
         icon="id-card-outline"
       />
-      <InfoRow
+      <ProfileInfoRow
         label="Status"
         value={student.status}
         icon="checkmark-circle-outline"
@@ -119,9 +98,13 @@ function ContactInfoCard({ student }: { student: StaffStudentDetail }) {
       <Text className="text-xl font-bold text-foreground">
         Contact information
       </Text>
-      <InfoRow label="Email" value={student.email} icon="mail-outline" />
-      <InfoRow label="Phone" value={student.phone} icon="call-outline" />
-      <InfoRow label="Address" value={student.address} icon="home-outline" />
+      <ProfileInfoRow label="Email" value={student.email} icon="mail-outline" />
+      <ProfileInfoRow label="Phone" value={student.phone} icon="call-outline" />
+      <ProfileInfoRow
+        label="Address"
+        value={student.address}
+        icon="home-outline"
+      />
     </Card>
   );
 }
@@ -132,19 +115,20 @@ function ParentGuardianCard({ student }: { student: StaffStudentDetail }) {
       <Text className="text-xl font-bold text-foreground">
         Parent / Guardian
       </Text>
-      <InfoRow
+      <ProfileInfoRow
         label="Linked parent"
-        value={student.parentName ?? "Not linked"}
+        value={student.parentName}
         icon="person-outline"
+        emptyLabel="Not linked"
       />
-      <InfoRow
+      <ProfileInfoRow
         label="Guardian"
-        value={student.guardianName || "Not provided"}
+        value={student.guardianName}
         icon="people-outline"
       />
-      <InfoRow
+      <ProfileInfoRow
         label="Guardian phone"
-        value={student.guardianPhone || "Not provided"}
+        value={student.guardianPhone}
         icon="call-outline"
       />
     </Card>
@@ -186,23 +170,23 @@ function AttendanceCard({
   return (
     <Card className="gap-3 rounded-[28px] p-5">
       <Text className="text-xl font-bold text-foreground">Attendance</Text>
-      <InfoRow
+      <ProfileInfoRow
         label="Attendance rate"
         value={`${summary.percentage}%`}
         icon="pie-chart-outline"
       />
-      <InfoRow
+      <ProfileInfoRow
         label="Present"
         value={String(summary.presentCount)}
         icon="checkmark-done-outline"
       />
-      <InfoRow
+      <ProfileInfoRow
         label="Absent"
         value={String(summary.absentCount)}
         icon="close-circle-outline"
       />
       {summary.lastMarkedAt ? (
-        <InfoRow
+        <ProfileInfoRow
           label="Last marked"
           value={summary.lastMarkedAt}
           icon="time-outline"
@@ -223,7 +207,7 @@ function NotesCard({
     <Card className="gap-3 rounded-[28px] p-5">
       <Text className="text-xl font-bold text-foreground">Notes</Text>
       {notes.map((note, index) => (
-        <InfoRow
+        <ProfileInfoRow
           key={`${note.label}-${index}`}
           label={note.label}
           value={note.value}
@@ -249,7 +233,7 @@ export default function StudentDetailScreen() {
   return (
     <Screen
       variant="detail"
-      contentContainerStyle={{ paddingBottom: 32, gap: 22 }}
+      contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
       <View className="items-center gap-3">
@@ -264,10 +248,10 @@ export default function StudentDetailScreen() {
           <Text className="text-sm text-muted-foreground">
             {student.admissionNumber}
           </Text>
-          <Badge
+          {/* <Badge
             label={student.status}
             variant={student.status === "Active" ? "success" : "outline"}
-          />
+          /> */}
         </View>
       </View>
 

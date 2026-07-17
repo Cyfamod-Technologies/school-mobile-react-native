@@ -38,12 +38,6 @@ const TABS: TabConfig[] = [
     icon: "library-outline",
     iconFocused: "library",
   },
-  {
-    name: "settings",
-    title: "Settings",
-    icon: "settings-outline",
-    iconFocused: "settings",
-  },
 ];
 
 export default function TabLayout() {
@@ -110,7 +104,6 @@ export default function TabLayout() {
         />
       ))}
 
-      {/* Profile is opened from Settings, not shown in the tab bar. */}
       <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
   );

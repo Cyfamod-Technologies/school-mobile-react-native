@@ -1,4 +1,4 @@
-import { demoDelay } from "~/lib/config/demo";
+import { demoDelay, isDemoModeEnabled } from "~/lib/config/demo";
 import {
   DEMO_ASSIGNMENT_CONTEXTS,
   DEMO_ASSIGNMENT_SUBMISSIONS,
@@ -43,6 +43,14 @@ let studentAssignmentStore = Object.fromEntries(
 
 function resolveStudentKey(admissionNumber?: string): string {
   return admissionNumber ?? DEMO_STUDENT_ASSIGNMENT_ADMISSION_NUMBER;
+}
+
+function assertStudentAssignmentApiAvailable() {
+  if (!isDemoModeEnabled) {
+    throw new Error(
+      "Assignment APIs are not available on the server yet. Enable demo mode to preview this flow.",
+    );
+  }
 }
 
 function supportsAttachment(
@@ -205,6 +213,7 @@ const AssignmentService = {
     admissionNumber,
     filter,
   }: StudentAssignmentListParams): Promise<StudentAssignment[]> => {
+    assertStudentAssignmentApiAvailable();
     await demoDelay(350);
     const assignments =
       studentAssignmentStore[resolveStudentKey(admissionNumber)] ?? [];
@@ -224,6 +233,7 @@ const AssignmentService = {
     assignmentId: string,
     admissionNumber?: string,
   ): Promise<StudentAssignment> => {
+    assertStudentAssignmentApiAvailable();
     await demoDelay(250);
     const assignment = (
       studentAssignmentStore[resolveStudentKey(admissionNumber)] ?? []
@@ -237,6 +247,7 @@ const AssignmentService = {
     assignmentId,
     attachments,
   }: SubmitStudentAssignmentParams): Promise<StudentAssignment> => {
+    assertStudentAssignmentApiAvailable();
     await demoDelay(500);
     const key = resolveStudentKey(admissionNumber);
     const assignments = studentAssignmentStore[key] ?? [];

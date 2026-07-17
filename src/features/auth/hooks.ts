@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { router } from "expo-router";
 import { axiosPrivate } from "~/lib/config/axios";
@@ -14,7 +14,7 @@ export function useGetProfile(enabled = true) {
   const role = useAuthStore((s) => s.role);
 
   return useQuery({
-    queryKey: QUERY_KEYS.users.me,
+    queryKey: QUERY_KEYS.users.me(role ?? "unknown"),
     queryFn: () => AuthService.getProfile(role ?? undefined),
     retry: false,
     enabled,
@@ -41,8 +41,14 @@ export function useLogin(role?: UserRole) {
       router.replace("/(tabs)");
     },
     onError: (error) => {
-      const errorData = (error as AxiosError).response
-        ?.data as ApiErrorResponse;
+      const response = (error as AxiosError).response;
+      const errorData = response?.data as ApiErrorResponse;
+      if (response?.status === 403) {
+        notifyError({
+          message: errorData?.message || "This is not a parent account.",
+        });
+        return;
+      }
       handleApiError(error, {
         404: () =>
           notifyError({
@@ -95,12 +101,14 @@ export function useStudentLogin() {
 
 export function useLogout() {
   const { clearAuthToken, token, role } = useAuthStore();
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: () =>
       token ? AuthService.logout(role ?? undefined) : Promise.resolve(),
     onSuccess: async () => {
       clearAuthToken();
+      queryClient.clear();
       await deleteToken();
       notifySuccess({ message: "Logged out successfully" });
       router.replace("/(auth)/login");
@@ -108,6 +116,7 @@ export function useLogout() {
     onError: async () => {
       // Force logout even on error
       clearAuthToken();
+      queryClient.clear();
       await deleteToken();
       router.replace("/(auth)/login");
     },

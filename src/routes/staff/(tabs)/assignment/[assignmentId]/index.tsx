@@ -136,7 +136,7 @@ export default function AssignmentDetailScreen() {
     <Screen
       variant="detail"
       className="bg-muted"
-      contentContainerStyle={{ paddingBottom: 48, gap: 20 }}
+      contentContainerStyle={{ paddingBottom: 128, gap: 20 }}
     >
       <Card className="gap-4 rounded-[28px] p-5">
         <View className="flex-row items-center gap-2">

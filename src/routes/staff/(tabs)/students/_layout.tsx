@@ -17,7 +17,10 @@ export default function StudentsLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="[admissionNumber]" options={{ title: "Student" }} />
+      <Stack.Screen
+        name="[studentId]"
+        options={{ title: "", headerBackTitle: "Back" }}
+      />
     </Stack>
   );
 }

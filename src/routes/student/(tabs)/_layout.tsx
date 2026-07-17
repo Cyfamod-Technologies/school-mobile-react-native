@@ -29,22 +29,10 @@ const TABS: TabConfig[] = [
     iconFocused: "document-text",
   },
   {
-    name: "profile",
-    title: "Profile",
-    icon: "person-circle-outline",
-    iconFocused: "person-circle",
-  },
-  {
     name: "assignment",
     title: "Assignment",
     icon: "library-outline",
     iconFocused: "library",
-  },
-  {
-    name: "settings",
-    title: "Settings",
-    icon: "settings-outline",
-    iconFocused: "settings",
   },
 ];
 
@@ -115,6 +103,8 @@ export default function TabLayout() {
           })}
         />
       ))}
+
+      <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
   );
 }

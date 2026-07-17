@@ -1,9 +1,19 @@
-import { Stack } from "expo-router";
+import { Redirect, Stack, usePathname } from "expo-router";
 import { BackButton } from "~/components/back-button";
 import { useThemeColors } from "~/lib/colors";
+import { isAssignmentsEnabled } from "~/lib/config/features";
 
 export default function AssignmentLayout() {
   const colors = useThemeColors();
+  const pathname = usePathname();
+
+  if (!isAssignmentsEnabled && pathname.replace(/\/+$/, "") !== "/assignment") {
+    return (
+      <Redirect
+        href={"/assignment" as Parameters<typeof Redirect>[0]["href"]}
+      />
+    );
+  }
 
   return (
     <Stack

@@ -63,7 +63,7 @@ export default function EditAssignmentScreen() {
     <Screen
       variant="detail"
       className="bg-muted"
-      contentContainerStyle={{ paddingBottom: 48, gap: 20 }}
+      contentContainerStyle={{ paddingBottom: 128, gap: 20 }}
     >
       <View className="gap-1">
         <Text className="text-2xl font-bold text-foreground">
