@@ -233,7 +233,7 @@ export default function StudentDetailScreen() {
   return (
     <Screen
       variant="detail"
-      contentContainerStyle={{ paddingBottom: 32, gap: 22 }}
+      contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
       <View className="items-center gap-3">
@@ -248,10 +248,10 @@ export default function StudentDetailScreen() {
           <Text className="text-sm text-muted-foreground">
             {student.admissionNumber}
           </Text>
-          <Badge
+          {/* <Badge
             label={student.status}
             variant={student.status === "Active" ? "success" : "outline"}
-          />
+          /> */}
         </View>
       </View>
 

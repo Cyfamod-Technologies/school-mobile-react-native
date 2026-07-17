@@ -65,7 +65,7 @@ export default function StudentSubmissionDetailScreen() {
     <Screen
       variant="detail"
       className="bg-muted"
-      contentContainerStyle={{ paddingBottom: 48, gap: 20 }}
+      contentContainerStyle={{ paddingBottom: 128, gap: 20 }}
     >
       <Card className="items-center gap-4 rounded-[28px] p-6">
         <View className="bg-primary/20 h-20 w-20 items-center justify-center rounded-full">
