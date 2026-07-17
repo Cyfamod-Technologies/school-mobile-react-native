@@ -110,10 +110,7 @@ export default function DashboardScreen() {
         </View>
         <Pressable
           onPress={() =>
-            router.push({
-              pathname: "/profile",
-              params: { returnTo: "dashboard" },
-            } as unknown as Parameters<typeof router.push>[0])
+            router.push("/profile" as Parameters<typeof router.push>[0])
           }
           className="rounded-full"
         >

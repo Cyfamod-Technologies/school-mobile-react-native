@@ -96,13 +96,25 @@ export default function DashboardScreen() {
         contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
         className="bg-muted"
       >
-        <View className="gap-1">
-          <Text className="text-2xl font-bold text-foreground">
-            Hello, {parentName.split(" ")[0]}
-          </Text>
-          <Text className="text-sm text-muted-foreground">
-            Your parent account is connected.
-          </Text>
+        <View className="flex-row items-center justify-between gap-4">
+          <View className="flex-1 gap-1">
+            <Text className="text-2xl font-bold text-foreground">
+              Hello, {parentName.split(" ")[0]}
+            </Text>
+            <Text className="text-sm text-muted-foreground">
+              Your parent account is connected.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() =>
+              router.push("/profile" as Parameters<typeof router.push>[0])
+            }
+            className="rounded-full"
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+          >
+            <Avater value={parentName} />
+          </Pressable>
         </View>
         <Card className="gap-3 rounded-[28px] p-5">
           <View className="bg-primary/15 h-12 w-12 items-center justify-center rounded-2xl">

@@ -5,6 +5,8 @@ import * as ImagePicker from "expo-image-picker";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
+import { BackButton } from "~/components/back-button";
+import { LogoutCard } from "~/components/logout-card";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
@@ -206,6 +208,7 @@ export default function ProfileScreen() {
   if (!storedRole) {
     return (
       <Screen className="bg-muted">
+        <BackButton returnTo="dashboard" />
         <Card className="rounded-[28px] p-5">
           <Text className="text-lg font-bold text-foreground">
             Loading profile…
@@ -221,6 +224,8 @@ export default function ProfileScreen() {
         contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
         className="bg-muted"
       >
+        <BackButton returnTo="dashboard" />
+
         <View className="gap-1">
           <Text className="text-3xl font-bold text-foreground">Profile</Text>
           <Text className="text-sm text-muted-foreground">
@@ -248,6 +253,7 @@ export default function ProfileScreen() {
             provide a parent-scoped list of linked children or their profiles.
           </Text>
         </Card>
+        <LogoutCard />
       </Screen>
     );
   }
@@ -258,6 +264,8 @@ export default function ProfileScreen() {
         contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
         className="bg-muted"
       >
+        <BackButton returnTo="dashboard" />
+
         <Card className="gap-3 rounded-[28px] p-5">
           <Text className="text-lg font-bold text-foreground">
             {isLoading ? "Loading profile…" : "Could not load profile"}
@@ -271,6 +279,7 @@ export default function ProfileScreen() {
             </>
           )}
         </Card>
+        {!isLoading && <LogoutCard />}
       </Screen>
     );
   }
@@ -280,6 +289,8 @@ export default function ProfileScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
+      <BackButton returnTo="dashboard" />
+
       <View className="items-center gap-4">
         <View>
           <ProfileAvatar
@@ -459,6 +470,7 @@ export default function ProfileScreen() {
           />
         </View>
       </Card>
+      <LogoutCard />
     </Screen>
   );
 }

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
+import { LogoutCard } from "~/components/logout-card";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { Button } from "~/components/ui/button";
@@ -295,14 +295,13 @@ export default function StaffProfileScreen() {
   const { data } = useGetStaffDashboard();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const profile = dashboard.profile;
-  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
 
   return (
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
-      <BackButton returnTo={returnTo} />
+      <BackButton returnTo="dashboard" />
 
       <View className="items-center gap-4">
         <ProfileAvatar fullName={profile.name} />
@@ -316,6 +315,7 @@ export default function StaffProfileScreen() {
 
       <PersonalInfoCard />
       <ChangePasswordCard />
+      <LogoutCard />
     </Screen>
   );
 }
