@@ -89,17 +89,25 @@ export function StudentInfoSheet({
       title="Student information"
       description={`Profile and school information for ${student.fullName}`}
       onClose={onClose}
+      footer={
+        isEditing ? (
+          <View className="flex-row gap-3">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onPress={() => setIsEditing(false)}
+            >
+              Cancel
+            </Button>
+            <Button className="flex-1" onPress={() => setIsEditing(false)}>
+              Save changes
+            </Button>
+          </View>
+        ) : (
+          <Button onPress={() => setIsEditing(true)}>Edit</Button>
+        )
+      }
     >
-      <View className="mb-1 flex-row justify-end">
-        <Button
-          variant={isEditing ? "outline" : "default"}
-          size="sm"
-          onPress={() => setIsEditing((value) => !value)}
-        >
-          {isEditing ? "Cancel" : "Edit"}
-        </Button>
-      </View>
-
       <InformationSection
         title="Biodata"
         description="Personal information and background."
@@ -333,12 +341,6 @@ export function StudentInfoSheet({
           </>
         )}
       </InformationSection>
-
-      {isEditing ? (
-        <Button className="mt-2" onPress={() => setIsEditing(false)}>
-          Save changes
-        </Button>
-      ) : null}
     </BottomSheetModal>
   );
 }

@@ -108,24 +108,26 @@ function EditableSheet({
       title={title}
       description={description}
       onClose={handleClose}
+      footer={
+        isEditing ? (
+          <View className="flex-row gap-3">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onPress={() => setIsEditing(false)}
+            >
+              Cancel
+            </Button>
+            <Button className="flex-1" onPress={() => setIsEditing(false)}>
+              Save changes
+            </Button>
+          </View>
+        ) : (
+          <Button onPress={() => setIsEditing(true)}>Edit</Button>
+        )
+      }
     >
-      <View className="mb-1 flex-row justify-end">
-        <Button
-          variant={isEditing ? "outline" : "default"}
-          size="sm"
-          onPress={() => setIsEditing((value) => !value)}
-        >
-          {isEditing ? "Cancel" : "Edit"}
-        </Button>
-      </View>
-
       {isEditing ? editChildren : children}
-
-      {isEditing ? (
-        <Button className="mt-2" onPress={() => setIsEditing(false)}>
-          Save changes
-        </Button>
-      ) : null}
     </BottomSheetModal>
   );
 }
@@ -294,6 +296,34 @@ function SkillsBehaviorSheet({
       title="Skills & behaviour"
       description="Session and term skill ratings for this student."
       onClose={handleClose}
+      footer={
+        ratingsOpen ? (
+          <View className="flex-row gap-3">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onPress={() => setRatingsOpen(false)}
+            >
+              Back
+            </Button>
+            <Button
+              className="flex-1"
+              disabled={!canSubmitRatings}
+              loading={isSavingRatings}
+              onPress={handleSubmitRatings}
+            >
+              Submit ratings
+            </Button>
+          </View>
+        ) : (
+          <Button
+            disabled={!canOpenRatings}
+            onPress={() => setRatingsOpen(true)}
+          >
+            Open Skill Ratings
+          </Button>
+        )
+      }
     >
       {!ratingsOpen ? (
         <View className="gap-4">
@@ -317,12 +347,6 @@ function SkillsBehaviorSheet({
               disabled={!sessionId}
             />
           </View>
-          <Button
-            disabled={!canOpenRatings}
-            onPress={() => setRatingsOpen(true)}
-          >
-            Open Skill Ratings
-          </Button>
         </View>
       ) : isLoadingSkillTypes || isLoadingRatings ? (
         <View className="gap-3">
@@ -339,14 +363,6 @@ function SkillsBehaviorSheet({
         />
       ) : (
         <View className="gap-5">
-          <Button
-            variant="outline"
-            size="sm"
-            onPress={() => setRatingsOpen(false)}
-          >
-            Back to filters
-          </Button>
-
           {groupedSkillTypes.map(([category, skills]) => (
             <View key={category} className="gap-3">
               <Text className="text-lg font-bold text-foreground">
@@ -383,14 +399,6 @@ function SkillsBehaviorSheet({
               </View>
             </View>
           ))}
-
-          <Button
-            disabled={!canSubmitRatings}
-            loading={isSavingRatings}
-            onPress={handleSubmitRatings}
-          >
-            Submit ratings
-          </Button>
         </View>
       )}
     </BottomSheetModal>
