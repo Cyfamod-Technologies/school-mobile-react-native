@@ -3,9 +3,10 @@
 # Builds/updates with the `preview` profile. Does NOT submit to TestFlight or
 # Play internal testing — see deploy-to-production.yml for that.
 name: Deploy to preview
-on:
-  push:
-    branches: ["main"]
+# Temporarily disabled — Expo build quota exhausted. Re-enable when builds are available.
+# on:
+#   push:
+#     branches: ["main"]
 jobs:
   fingerprint:
     name: Fingerprint
