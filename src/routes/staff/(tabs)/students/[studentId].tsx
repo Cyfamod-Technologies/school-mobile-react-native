@@ -339,7 +339,11 @@ function SkillsBehaviorSheet({
         />
       ) : (
         <View className="gap-5">
-          <Button variant="outline" size="sm" onPress={() => setRatingsOpen(false)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={() => setRatingsOpen(false)}
+          >
             Back to filters
           </Button>
 

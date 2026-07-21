@@ -566,9 +566,7 @@ export default function StaffProfileScreen() {
             {profile.name}
           </Text>
           <Text className="text-sm text-muted-foreground">
-            {admin && profile.schoolName
-              ? profile.schoolName
-              : profile.email}
+            {admin && profile.schoolName ? profile.schoolName : profile.email}
           </Text>
         </View>
       </View>
