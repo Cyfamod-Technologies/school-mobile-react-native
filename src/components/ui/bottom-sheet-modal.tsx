@@ -16,6 +16,7 @@ interface BottomSheetModalProps {
   title: string;
   description?: string;
   children: ReactNode;
+  footer?: ReactNode;
   onClose: () => void;
 }
 
@@ -24,6 +25,7 @@ export function BottomSheetModal({
   title,
   description,
   children,
+  footer,
   onClose,
 }: BottomSheetModalProps) {
   const colors = useThemeColors();
@@ -78,12 +80,18 @@ export function BottomSheetModal({
 
           <ScrollView
             style={{ flex: 1 }}
-            contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
+            contentContainerStyle={{ gap: 12, paddingBottom: footer ? 20 : 8 }}
             showsVerticalScrollIndicator={false}
             nestedScrollEnabled
           >
             {children}
           </ScrollView>
+
+          {footer ? (
+            <View className="border-t border-border bg-card pt-3">
+              {footer}
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
