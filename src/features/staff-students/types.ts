@@ -24,6 +24,36 @@ export interface StudentNote {
   visibility: "staff" | "admin";
 }
 
+export interface StudentSkillType {
+  id: string;
+  name: string;
+  skillCategoryId: string;
+  category: string;
+}
+
+export interface StudentSkillRating {
+  id: string;
+  skillTypeId: string;
+  ratingValue: number;
+  sessionId: string;
+  termId: string;
+}
+
+export interface StudentSkillRatingFilters {
+  studentId: string;
+  sessionId: string;
+  termId: string;
+}
+
+export interface SubmitStudentSkillRatingsPayload
+  extends StudentSkillRatingFilters {
+  ratings: {
+    skillTypeId: string;
+    ratingValue: number;
+    ratingId?: string;
+  }[];
+}
+
 export interface StaffStudentDetail extends StaffStudentSummary {
   email: string;
   phone: string;

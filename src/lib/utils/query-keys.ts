@@ -56,6 +56,10 @@ export const QUERY_KEYS = {
   },
   staffStudents: {
     ...createQueryKeys("staffStudents"),
+    skillTypes: (studentId: string) =>
+      ["staffStudents", "skillTypes", studentId] as const,
+    skillRatings: (searchParams?: SearchParams) =>
+      ["staffStudents", "skillRatings", searchParams] as const,
   },
   resultEntry: {
     components: (subjectId?: string) =>
