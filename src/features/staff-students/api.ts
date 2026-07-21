@@ -185,12 +185,7 @@ const skillRatingKey = (
   filters: StudentSkillRatingFilters,
   skillTypeId: string,
 ) =>
-  [
-    filters.studentId,
-    filters.sessionId,
-    filters.termId,
-    skillTypeId,
-  ].join("|");
+  [filters.studentId, filters.sessionId, filters.termId, skillTypeId].join("|");
 
 const mapSkillType = (skillType: BackendSkillType): StudentSkillType => ({
   id: skillType.id,

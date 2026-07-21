@@ -45,8 +45,7 @@ export interface StudentSkillRatingFilters {
   termId: string;
 }
 
-export interface SubmitStudentSkillRatingsPayload
-  extends StudentSkillRatingFilters {
+export interface SubmitStudentSkillRatingsPayload extends StudentSkillRatingFilters {
   ratings: {
     skillTypeId: string;
     ratingValue: number;

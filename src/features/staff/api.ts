@@ -188,8 +188,7 @@ const StaffService = {
         address: data.address,
         student_portal_link: data.studentPortalLink,
         school_days_in_term: data.schoolDaysInTerm,
-        separate_skill_categories_by_class:
-          data.separateSkillCategoriesByClass,
+        separate_skill_categories_by_class: data.separateSkillCategoriesByClass,
         separate_skills_by_class: data.separateSkillsByClass,
       });
       return {
