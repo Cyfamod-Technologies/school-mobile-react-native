@@ -25,10 +25,19 @@ interface BackendAssignment {
   subjects?: { id: string; name?: string | null }[];
 }
 
+interface DashboardStats {
+  classes?: number;
+  subjects?: number;
+  students?: number;
+  total_students?: number;
+  staff?: number;
+  total_staff?: number;
+}
+
 interface DashboardResponse {
   teacher: BackendStaff;
   assignments: BackendAssignment[];
-  stats: { classes?: number; subjects?: number };
+  stats: DashboardStats;
 }
 
 const mapProfile = (staff: BackendStaff): StaffProfile => ({
@@ -76,9 +85,20 @@ const StaffService = {
           email?: string;
           role?: string;
           school?: {
+            name?: string;
+            email?: string;
+            phone?: string;
+            address?: string;
+            student_portal_link?: string;
+            logo_url?: string;
+            signature_url?: string;
+            school_days_in_term?: number | string;
+            separate_skill_categories_by_class?: boolean;
+            separate_skills_by_class?: boolean;
             current_session?: { name?: string };
             current_term?: { name?: string };
           };
+          stats?: DashboardStats;
         };
       }>("/user");
       return {
@@ -86,12 +106,29 @@ const StaffService = {
         currentTerm: admin.user.school?.current_term?.name ?? "Not set",
         assignedClassesCount: 0,
         subjectsCount: 0,
+        adminStats: {
+          totalStudents:
+            admin.user.stats?.total_students ?? admin.user.stats?.students,
+          totalStaff: admin.user.stats?.total_staff ?? admin.user.stats?.staff,
+          classes: admin.user.stats?.classes,
+        },
         profile: {
           name: admin.user.name ?? "",
           email: admin.user.email ?? "",
-          phone: "",
+          phone: admin.user.school?.phone ?? "",
           role: admin.user.role ?? "admin",
-          address: "",
+          address: admin.user.school?.address ?? "",
+          schoolName: admin.user.school?.name ?? "",
+          studentPortalLink: admin.user.school?.student_portal_link ?? "",
+          schoolLogoUrl: admin.user.school?.logo_url,
+          schoolSignatureUrl: admin.user.school?.signature_url,
+          schoolDaysInTerm:
+            admin.user.school?.school_days_in_term === undefined
+              ? ""
+              : String(admin.user.school.school_days_in_term),
+          separateSkillCategoriesByClass:
+            admin.user.school?.separate_skill_categories_by_class,
+          separateSkillsByClass: admin.user.school?.separate_skills_by_class,
         },
         classes: [],
       };
@@ -108,6 +145,11 @@ const StaffService = {
             (assignment.subjects ?? []).map((subject) => subject.id),
           ),
         ).size,
+      adminStats: {
+        totalStudents: data.stats.total_students ?? data.stats.students,
+        totalStaff: data.stats.total_staff ?? data.stats.staff,
+        classes: data.stats.classes,
+      },
       profile: mapProfile(data.teacher),
       classes: data.assignments.map((assignment) => ({
         className: assignment.class?.name ?? "Unassigned class",
@@ -138,7 +180,17 @@ const StaffService = {
       if (!isAxiosError(error) || error.response?.status !== 404) throw error;
       const { data: response } = await axiosPrivate.put<{
         user: { name?: string; email?: string };
-      }>("/user", { name: data.name, email: data.email });
+      }>("/user", {
+        name: data.name,
+        school_name: data.schoolName,
+        email: data.email,
+        phone: data.phone,
+        address: data.address,
+        student_portal_link: data.studentPortalLink,
+        school_days_in_term: data.schoolDaysInTerm,
+        separate_skill_categories_by_class: data.separateSkillCategoriesByClass,
+        separate_skills_by_class: data.separateSkillsByClass,
+      });
       return {
         ...data,
         name: response.user.name ?? data.name,

@@ -1,12 +1,24 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
+import { notifySuccess } from "~/lib/utils/toast";
 import StaffStudentService from "./api";
-import type { StaffStudentDetail, StaffStudentFilters } from "./types";
+import type {
+  StaffStudentDetail,
+  StaffStudentFilters,
+  StudentSkillRating,
+  StudentSkillRatingFilters,
+  StudentSkillType,
+  SubmitStudentSkillRatingsPayload,
+} from "./types";
 
-export function useGetStaffStudents(filters: StaffStudentFilters) {
+export function useGetStaffStudents(
+  filters: StaffStudentFilters,
+  enabled = true,
+) {
   return useQuery<StaffStudentDetail[], Error>({
     queryKey: QUERY_KEYS.staffStudents.table({ ...filters }),
     queryFn: () => StaffStudentService.getStudents(filters),
+    enabled,
   });
 }
 
@@ -15,5 +27,45 @@ export function useGetStaffStudentDetail(studentId: string) {
     queryKey: QUERY_KEYS.staffStudents.byId(studentId),
     queryFn: () => StaffStudentService.getStudentDetail(studentId),
     enabled: !!studentId,
+  });
+}
+
+export function useGetStudentSkillTypes(studentId: string, enabled: boolean) {
+  return useQuery<StudentSkillType[], Error>({
+    queryKey: QUERY_KEYS.staffStudents.skillTypes(studentId),
+    queryFn: () => StaffStudentService.getSkillTypes(studentId),
+    enabled: enabled && !!studentId,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useGetStudentSkillRatings(
+  filters: StudentSkillRatingFilters,
+  enabled: boolean,
+) {
+  return useQuery<StudentSkillRating[], Error>({
+    queryKey: QUERY_KEYS.staffStudents.skillRatings({ ...filters }),
+    queryFn: () => StaffStudentService.getSkillRatings(filters),
+    enabled:
+      enabled && !!filters.studentId && !!filters.sessionId && !!filters.termId,
+  });
+}
+
+export function useSubmitStudentSkillRatings() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: SubmitStudentSkillRatingsPayload) =>
+      StaffStudentService.submitSkillRatings(payload),
+    onSuccess: (_, variables) => {
+      notifySuccess({ message: "Skill ratings saved successfully." });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.staffStudents.skillRatings({
+          studentId: variables.studentId,
+          sessionId: variables.sessionId,
+          termId: variables.termId,
+        }),
+      });
+    },
   });
 }

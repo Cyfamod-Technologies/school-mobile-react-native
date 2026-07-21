@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
@@ -8,9 +9,12 @@ import { LogoutCard } from "~/components/logout-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
+import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Skeleton } from "~/components/ui/skeleton";
+import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import {
   useGetStaffDashboard,
@@ -18,6 +22,8 @@ import {
 } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import {
+  adminSchoolProfileSchema,
+  type AdminSchoolProfileFormValues,
   staffProfileSchema,
   type StaffProfileFormValues,
 } from "~/features/staff/schemas";
@@ -32,6 +38,10 @@ const GENDER_OPTIONS = [
   { label: "Male", value: "Male" },
 ];
 
+function isAdminRole(role: string) {
+  return role.toLowerCase().includes("admin");
+}
+
 function ProfileAvatar({ fullName }: { fullName: string }) {
   return (
     <View className="bg-primary/20 h-28 w-28 items-center justify-center rounded-full border-4 border-card">
@@ -39,6 +49,206 @@ function ProfileAvatar({ fullName }: { fullName: string }) {
         {getInitials(fullName)}
       </Text>
     </View>
+  );
+}
+
+function SkillScopeRow({
+  label,
+  checked,
+  onCheckedChange,
+}: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <Pressable
+      className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3 active:opacity-70"
+      onPress={() => onCheckedChange(!checked)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+    >
+      <Checkbox checked={checked} onCheckedChange={onCheckedChange} />
+      <Text className="flex-1 text-sm font-semibold text-foreground">
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function AdminSchoolProfileCard() {
+  const { data, isLoading } = useGetStaffDashboard();
+  const dashboard = data ?? DEMO_STAFF_DASHBOARD;
+  const profile = dashboard.profile;
+  const { mutate: updateProfile, isPending } = useUpdateStaffProfile();
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    watch,
+    setValue,
+    formState: { isValid },
+  } = useForm<AdminSchoolProfileFormValues>({
+    resolver: zodResolver(adminSchoolProfileSchema),
+    mode: "onChange",
+    defaultValues: {
+      name: "",
+      schoolName: "",
+      email: "",
+      phone: "",
+      address: "",
+      studentPortalLink: "",
+      schoolDaysInTerm: "",
+      separateSkillCategoriesByClass: false,
+      separateSkillsByClass: false,
+    },
+  });
+
+  useEffect(() => {
+    reset({
+      name: profile.name,
+      schoolName: profile.schoolName || profile.name,
+      email: profile.email,
+      phone: profile.phone,
+      address: profile.address,
+      studentPortalLink: profile.studentPortalLink ?? "",
+      schoolDaysInTerm: profile.schoolDaysInTerm ?? "",
+      separateSkillCategoriesByClass:
+        profile.separateSkillCategoriesByClass ?? false,
+      separateSkillsByClass: profile.separateSkillsByClass ?? false,
+    });
+  }, [profile, reset]);
+
+  const onSave = (values: AdminSchoolProfileFormValues) => {
+    updateProfile({
+      ...profile,
+      name: values.name,
+      schoolName: values.schoolName,
+      email: values.email,
+      phone: values.phone,
+      address: values.address,
+      studentPortalLink: values.studentPortalLink,
+      schoolDaysInTerm: values.schoolDaysInTerm,
+      separateSkillCategoriesByClass: values.separateSkillCategoriesByClass,
+      separateSkillsByClass: values.separateSkillsByClass,
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <Card className="gap-3 rounded-[28px] p-5">
+        <Skeleton className="h-6 rounded-lg" />
+        <Skeleton className="h-12 rounded-lg" />
+        <Skeleton className="h-12 rounded-lg" />
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="gap-5 rounded-[28px] p-5">
+      <Text className="text-xl font-bold text-foreground">
+        Edit School Profile
+      </Text>
+
+      <View className="gap-4">
+        <FormField
+          control={control}
+          name="name"
+          label="Admin name"
+          type="text"
+        />
+        <FormField
+          control={control}
+          name="schoolName"
+          label="School name"
+          type="text"
+        />
+        <FormField control={control} name="email" label="Email" type="email" />
+        <FormField control={control} name="phone" label="Phone" type="phone" />
+        <FormField
+          control={control}
+          name="address"
+          label="Address"
+          type="text"
+          multiline
+        />
+        <FormField
+          control={control}
+          name="studentPortalLink"
+          label="Student portal link"
+          type="url"
+          hint="This link is shown on result scratch cards."
+        />
+        <FormField
+          control={control}
+          name="schoolDaysInTerm"
+          label="No. of school days in term"
+          type="number"
+          hint="If left empty, this will not show on result pages."
+        />
+
+        <View className="gap-3">
+          <Text className="text-sm font-medium text-foreground">
+            School media
+          </Text>
+          <ProfileInfoRow
+            label="Current logo"
+            value={profile.schoolLogoUrl}
+            icon="image-outline"
+            emptyLabel="No logo uploaded"
+          />
+          <ProfileInfoRow
+            label="Current signature"
+            value={profile.schoolSignatureUrl}
+            icon="create-outline"
+            emptyLabel="No signature uploaded"
+          />
+        </View>
+
+        <View className="gap-3">
+          <View className="gap-1">
+            <Text className="text-sm font-medium text-foreground">
+              Skill scope
+            </Text>
+            <Text className="text-xs text-muted-foreground">
+              Leave these off to keep categories and skills shared across the
+              whole school.
+            </Text>
+          </View>
+          <SkillScopeRow
+            label="Separate skill categories by class"
+            checked={watch("separateSkillCategoriesByClass")}
+            onCheckedChange={(checked) =>
+              setValue("separateSkillCategoriesByClass", checked, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+          <SkillScopeRow
+            label="Separate skills by class"
+            checked={watch("separateSkillsByClass")}
+            onCheckedChange={(checked) =>
+              setValue("separateSkillsByClass", checked, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        </View>
+
+        <Button
+          onPress={handleSubmit(onSave)}
+          disabled={!isValid}
+          loading={isPending}
+          className="bg-foreground"
+          textClassName="text-background"
+        >
+          Save
+        </Button>
+      </View>
+    </Card>
   );
 }
 
@@ -218,7 +428,13 @@ function PersonalInfoCard() {
   );
 }
 
-function ChangePasswordCard() {
+function ChangePasswordSheet({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
   const { mutate: changePassword, isPending } = useChangePassword();
 
   const {
@@ -242,42 +458,89 @@ function ChangePasswordCard() {
         currentPassword: values.currentPassword,
         newPassword: values.newPassword,
       },
-      { onSuccess: () => reset() },
+      {
+        onSuccess: () => {
+          reset();
+          onClose();
+        },
+      },
     );
   };
 
   return (
-    <Card className="gap-4 rounded-[28px] p-5">
-      <Text className="text-xl font-bold text-foreground">Change password</Text>
+    <BottomSheetModal
+      visible={visible}
+      title="Change password"
+      description="Enter your current password and choose a new one."
+      onClose={onClose}
+    >
+      <View className="gap-4">
+        <FormField
+          control={control}
+          name="currentPassword"
+          label="Current password"
+          type="password"
+        />
+        <FormField
+          control={control}
+          name="newPassword"
+          label="New password"
+          type="password"
+        />
+        <FormField
+          control={control}
+          name="confirmNewPassword"
+          label="Confirm new password"
+          type="password"
+        />
 
-      <FormField
-        control={control}
-        name="currentPassword"
-        label="Current password"
-        type="password"
-      />
-      <FormField
-        control={control}
-        name="newPassword"
-        label="New password"
-        type="password"
-      />
-      <FormField
-        control={control}
-        name="confirmNewPassword"
-        label="Confirm new password"
-        type="password"
-      />
+        <Button
+          onPress={handleSubmit(onSubmit)}
+          disabled={!isValid}
+          loading={isPending}
+          className="bg-foreground"
+          textClassName="text-background"
+        >
+          Update Password
+        </Button>
+      </View>
+    </BottomSheetModal>
+  );
+}
 
-      <Button
-        onPress={handleSubmit(onSubmit)}
-        disabled={!isValid}
-        loading={isPending}
-        className="bg-foreground"
-        textClassName="text-background"
+function SecurityCard({ onChangePassword }: { onChangePassword: () => void }) {
+  const colors = useThemeColors();
+
+  return (
+    <Card className="gap-3 rounded-[28px] p-5">
+      <Text className="text-xl font-bold text-foreground">Security</Text>
+      <Pressable
+        onPress={onChangePassword}
+        className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3 active:opacity-70"
+        accessibilityRole="button"
+        accessibilityLabel="Change password"
       >
-        Update Password
-      </Button>
+        <View className="h-10 w-10 items-center justify-center rounded-2xl bg-card">
+          <Ionicons
+            name="lock-closed-outline"
+            size={19}
+            color={colors.foreground}
+          />
+        </View>
+        <View className="flex-1 gap-0.5">
+          <Text className="text-base font-semibold text-foreground">
+            Change password
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            Update the password used to sign in to this account.
+          </Text>
+        </View>
+        <Ionicons
+          name="chevron-forward"
+          size={18}
+          color={colors["muted-foreground"]}
+        />
+      </Pressable>
     </Card>
   );
 }
@@ -286,6 +549,8 @@ export default function StaffProfileScreen() {
   const { data } = useGetStaffDashboard();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const profile = dashboard.profile;
+  const admin = isAdminRole(profile.role);
+  const [changePasswordVisible, setChangePasswordVisible] = useState(false);
 
   return (
     <Screen
@@ -300,13 +565,19 @@ export default function StaffProfileScreen() {
           <Text className="text-xl font-bold text-foreground">
             {profile.name}
           </Text>
-          <Text className="text-sm text-muted-foreground">{profile.email}</Text>
+          <Text className="text-sm text-muted-foreground">
+            {admin && profile.schoolName ? profile.schoolName : profile.email}
+          </Text>
         </View>
       </View>
 
-      <PersonalInfoCard />
-      <ChangePasswordCard />
+      {admin ? <AdminSchoolProfileCard /> : <PersonalInfoCard />}
+      <SecurityCard onChangePassword={() => setChangePasswordVisible(true)} />
       <LogoutCard />
+      <ChangePasswordSheet
+        visible={changePasswordVisible}
+        onClose={() => setChangePasswordVisible(false)}
+      />
     </Screen>
   );
 }

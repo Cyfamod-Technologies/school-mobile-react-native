@@ -11,6 +11,8 @@ import { useThemeColors } from "~/lib/colors";
 import { useGetStaffDashboard } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
+import { useGetStaffStudents } from "~/features/staff-students/hooks";
+import { useClasses } from "~/features/reference-data/hooks";
 
 type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -83,14 +85,29 @@ function isAdminRole(role: string) {
 export default function DashboardScreen() {
   const colors = useThemeColors();
   const { data, isLoading } = useGetStaffDashboard();
+  const dashboard = data ?? DEMO_STAFF_DASHBOARD;
+  const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
+  const admin = isAdminRole(dashboard.profile.role);
   const {
     data: activeAssignments,
     isLoading: isLoadingAssignments,
     isError: isAssignmentsError,
-  } = useTeacherAssignments("active");
-  const dashboard = data ?? DEMO_STAFF_DASHBOARD;
-  const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
-  const admin = isAdminRole(dashboard.profile.role);
+  } = useTeacherAssignments("active", !isLoading && !admin);
+  const { data: adminStudents, isLoading: isLoadingAdminStudents } =
+    useGetStaffStudents({}, !isLoading && admin);
+  const { data: adminClasses, isLoading: isLoadingAdminClasses } = useClasses(
+    !isLoading && admin,
+  );
+  const isLoadingSummary =
+    isLoading ||
+    (admin
+      ? isLoadingAdminStudents || isLoadingAdminClasses
+      : isLoadingAssignments);
+  const adminTotalStudents =
+    dashboard.adminStats?.totalStudents ?? adminStudents?.length;
+  const adminTotalStaff = dashboard.adminStats?.totalStaff;
+  const adminClassesCount =
+    dashboard.adminStats?.classes ?? adminClasses?.length;
 
   return (
     <Screen
@@ -118,14 +135,50 @@ export default function DashboardScreen() {
         </Pressable>
       </View>
 
-      {isLoading || isLoadingAssignments ? (
+      {isLoadingSummary ? (
         <View className="flex-row flex-wrap gap-3">
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
           <Skeleton className="h-32 w-[48%] rounded-[28px]" />
-          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
+          {!admin && <Skeleton className="h-32 w-[48%] rounded-[28px]" />}
+        </View>
+      ) : admin ? (
+        <View className="flex-row flex-wrap gap-3">
+          <SummaryCard
+            label="Current session"
+            value={dashboard.currentSession}
+            icon="calendar-outline"
+          />
+          <SummaryCard
+            label="Current term"
+            value={dashboard.currentTerm}
+            icon="book-outline"
+          />
+          <SummaryCard
+            label="Total students"
+            value={
+              adminTotalStudents === undefined
+                ? "—"
+                : String(adminTotalStudents)
+            }
+            icon="people-outline"
+          />
+          <SummaryCard
+            label="Total staff"
+            value={
+              adminTotalStaff === undefined ? "—" : String(adminTotalStaff)
+            }
+            icon="briefcase-outline"
+          />
+          <SummaryCard
+            label="Classes"
+            value={
+              adminClassesCount === undefined ? "—" : String(adminClassesCount)
+            }
+            icon="school-outline"
+          />
         </View>
       ) : (
         <View className="flex-row flex-wrap gap-3">

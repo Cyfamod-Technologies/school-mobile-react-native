@@ -33,10 +33,14 @@ export function useTeacherAssignmentOptions() {
   });
 }
 
-export function useTeacherAssignments(filter: TeacherAssignmentListFilter) {
+export function useTeacherAssignments(
+  filter: TeacherAssignmentListFilter,
+  enabled = true,
+) {
   return useQuery({
     queryKey: QUERY_KEYS.assignments.teacherList(filter),
     queryFn: () => AssignmentService.getTeacherAssignments({ filter }),
+    enabled,
   });
 }
 

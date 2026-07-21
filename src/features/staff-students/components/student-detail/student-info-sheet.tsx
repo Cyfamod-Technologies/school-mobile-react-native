@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { format, isValid, parseISO } from "date-fns";
+import { Input } from "~/components/ui/input";
+import { Button } from "~/components/ui/button";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
@@ -47,9 +50,38 @@ export function StudentInfoSheet({
   visible,
   onClose,
 }: StudentInfoSheetProps) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState({
+    gender: student.gender ?? "",
+    dateOfBirth: student.dateOfBirth ?? "",
+    nationality: student.nationality ?? "",
+    stateOfOrigin: student.stateOfOrigin ?? "",
+    lgaOfOrigin: student.lgaOfOrigin ?? "",
+    bloodGroup: student.bloodGroup ?? "",
+    admissionDate: student.admissionDate ?? "",
+    session: student.session,
+    term: student.term ?? "",
+    section: student.section ?? "",
+    house: student.house ?? "",
+    club: student.club ?? "",
+    parentName: student.parentName ?? student.guardianName ?? "",
+    parentPhone: student.parentPhone ?? student.guardianPhone ?? "",
+    email: student.email,
+    phone: student.phone,
+    address: student.address,
+    medicalInformation: student.medicalInformation ?? "",
+  });
   const className = [student.class, student.classArm]
     .filter(Boolean)
     .join(" - ");
+
+  useEffect(() => {
+    if (!visible) setIsEditing(false);
+  }, [visible]);
+
+  const updateDraft = (key: keyof typeof draft, value: string) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+  };
 
   return (
     <BottomSheetModal
@@ -58,40 +90,88 @@ export function StudentInfoSheet({
       description={`Profile and school information for ${student.fullName}`}
       onClose={onClose}
     >
+      <View className="mb-1 flex-row justify-end">
+        <Button
+          variant={isEditing ? "outline" : "default"}
+          size="sm"
+          onPress={() => setIsEditing((value) => !value)}
+        >
+          {isEditing ? "Cancel" : "Edit"}
+        </Button>
+      </View>
+
       <InformationSection
         title="Biodata"
         description="Personal information and background."
       >
-        <ProfileInfoRow
-          label="Gender"
-          value={student.gender}
-          icon="male-female-outline"
-        />
-        <ProfileInfoRow
-          label="Date of birth"
-          value={formatDisplayDate(student.dateOfBirth)}
-          icon="calendar-outline"
-        />
-        <ProfileInfoRow
-          label="Nationality"
-          value={student.nationality}
-          icon="flag-outline"
-        />
-        <ProfileInfoRow
-          label="State of origin"
-          value={student.stateOfOrigin}
-          icon="map-outline"
-        />
-        <ProfileInfoRow
-          label="LGA of origin"
-          value={student.lgaOfOrigin}
-          icon="navigate-outline"
-        />
-        <ProfileInfoRow
-          label="Blood group"
-          value={student.bloodGroup}
-          icon="water-outline"
-        />
+        {isEditing ? (
+          <View className="gap-3">
+            <Input
+              label="Gender"
+              value={draft.gender}
+              onChangeText={(value) => updateDraft("gender", value)}
+            />
+            <Input
+              label="Date of birth"
+              value={draft.dateOfBirth}
+              onChangeText={(value) => updateDraft("dateOfBirth", value)}
+              placeholder="YYYY-MM-DD"
+            />
+            <Input
+              label="Nationality"
+              value={draft.nationality}
+              onChangeText={(value) => updateDraft("nationality", value)}
+            />
+            <Input
+              label="State of origin"
+              value={draft.stateOfOrigin}
+              onChangeText={(value) => updateDraft("stateOfOrigin", value)}
+            />
+            <Input
+              label="LGA of origin"
+              value={draft.lgaOfOrigin}
+              onChangeText={(value) => updateDraft("lgaOfOrigin", value)}
+            />
+            <Input
+              label="Blood group"
+              value={draft.bloodGroup}
+              onChangeText={(value) => updateDraft("bloodGroup", value)}
+            />
+          </View>
+        ) : (
+          <>
+            <ProfileInfoRow
+              label="Gender"
+              value={draft.gender}
+              icon="male-female-outline"
+            />
+            <ProfileInfoRow
+              label="Date of birth"
+              value={formatDisplayDate(draft.dateOfBirth)}
+              icon="calendar-outline"
+            />
+            <ProfileInfoRow
+              label="Nationality"
+              value={draft.nationality}
+              icon="flag-outline"
+            />
+            <ProfileInfoRow
+              label="State of origin"
+              value={draft.stateOfOrigin}
+              icon="map-outline"
+            />
+            <ProfileInfoRow
+              label="LGA of origin"
+              value={draft.lgaOfOrigin}
+              icon="navigate-outline"
+            />
+            <ProfileInfoRow
+              label="Blood group"
+              value={draft.bloodGroup}
+              icon="water-outline"
+            />
+          </>
+        )}
       </InformationSection>
 
       <View className="my-2 h-px bg-border" />
@@ -100,37 +180,80 @@ export function StudentInfoSheet({
         title="Academic information"
         description="Current placement and admission details."
       >
-        <ProfileInfoRow
-          label="Admission date"
-          value={formatDisplayDate(student.admissionDate)}
-          icon="calendar-outline"
-        />
-        <ProfileInfoRow label="Class" value={className} icon="school-outline" />
-        <ProfileInfoRow
-          label="Current session"
-          value={student.session}
-          icon="calendar-outline"
-        />
-        <ProfileInfoRow
-          label="Current term"
-          value={student.term}
-          icon="book-outline"
-        />
-        <ProfileInfoRow
-          label="Section"
-          value={student.section}
-          icon="grid-outline"
-        />
-        <ProfileInfoRow
-          label="House"
-          value={student.house}
-          icon="home-outline"
-        />
-        <ProfileInfoRow
-          label="Club"
-          value={student.club}
-          icon="ribbon-outline"
-        />
+        {isEditing ? (
+          <View className="gap-3">
+            <Input
+              label="Admission date"
+              value={draft.admissionDate}
+              onChangeText={(value) => updateDraft("admissionDate", value)}
+              placeholder="YYYY-MM-DD"
+            />
+            <Input label="Class" value={className} editable={false} />
+            <Input
+              label="Current session"
+              value={draft.session}
+              onChangeText={(value) => updateDraft("session", value)}
+            />
+            <Input
+              label="Current term"
+              value={draft.term}
+              onChangeText={(value) => updateDraft("term", value)}
+            />
+            <Input
+              label="Section"
+              value={draft.section}
+              onChangeText={(value) => updateDraft("section", value)}
+            />
+            <Input
+              label="House"
+              value={draft.house}
+              onChangeText={(value) => updateDraft("house", value)}
+            />
+            <Input
+              label="Club"
+              value={draft.club}
+              onChangeText={(value) => updateDraft("club", value)}
+            />
+          </View>
+        ) : (
+          <>
+            <ProfileInfoRow
+              label="Admission date"
+              value={formatDisplayDate(draft.admissionDate)}
+              icon="calendar-outline"
+            />
+            <ProfileInfoRow
+              label="Class"
+              value={className}
+              icon="school-outline"
+            />
+            <ProfileInfoRow
+              label="Current session"
+              value={draft.session}
+              icon="calendar-outline"
+            />
+            <ProfileInfoRow
+              label="Current term"
+              value={draft.term}
+              icon="book-outline"
+            />
+            <ProfileInfoRow
+              label="Section"
+              value={draft.section}
+              icon="grid-outline"
+            />
+            <ProfileInfoRow
+              label="House"
+              value={draft.house}
+              icon="home-outline"
+            />
+            <ProfileInfoRow
+              label="Club"
+              value={draft.club}
+              icon="ribbon-outline"
+            />
+          </>
+        )}
       </InformationSection>
 
       <View className="my-2 h-px bg-border" />
@@ -139,38 +262,83 @@ export function StudentInfoSheet({
         title="Contact & care"
         description="Family contact, address, and medical information."
       >
-        <ProfileInfoRow
-          label="Parent / guardian"
-          value={student.parentName ?? student.guardianName}
-          icon="people-outline"
-          emptyLabel="Not linked"
-        />
-        <ProfileInfoRow
-          label="Parent phone"
-          value={student.parentPhone ?? student.guardianPhone}
-          icon="call-outline"
-        />
-        <ProfileInfoRow
-          label="Student email"
-          value={student.email}
-          icon="mail-outline"
-        />
-        <ProfileInfoRow
-          label="Student phone"
-          value={student.phone}
-          icon="call-outline"
-        />
-        <ProfileInfoRow
-          label="Address"
-          value={student.address}
-          icon="location-outline"
-        />
-        <ProfileInfoRow
-          label="Medical information"
-          value={student.medicalInformation}
-          icon="medkit-outline"
-        />
+        {isEditing ? (
+          <View className="gap-3">
+            <Input
+              label="Parent / guardian"
+              value={draft.parentName}
+              onChangeText={(value) => updateDraft("parentName", value)}
+            />
+            <Input
+              label="Parent phone"
+              value={draft.parentPhone}
+              onChangeText={(value) => updateDraft("parentPhone", value)}
+            />
+            <Input
+              label="Student email"
+              value={draft.email}
+              onChangeText={(value) => updateDraft("email", value)}
+            />
+            <Input
+              label="Student phone"
+              value={draft.phone}
+              onChangeText={(value) => updateDraft("phone", value)}
+            />
+            <Input
+              label="Address"
+              value={draft.address}
+              onChangeText={(value) => updateDraft("address", value)}
+              multiline
+            />
+            <Input
+              label="Medical information"
+              value={draft.medicalInformation}
+              onChangeText={(value) => updateDraft("medicalInformation", value)}
+              multiline
+            />
+          </View>
+        ) : (
+          <>
+            <ProfileInfoRow
+              label="Parent / guardian"
+              value={draft.parentName}
+              icon="people-outline"
+              emptyLabel="Not linked"
+            />
+            <ProfileInfoRow
+              label="Parent phone"
+              value={draft.parentPhone}
+              icon="call-outline"
+            />
+            <ProfileInfoRow
+              label="Student email"
+              value={draft.email}
+              icon="mail-outline"
+            />
+            <ProfileInfoRow
+              label="Student phone"
+              value={draft.phone}
+              icon="call-outline"
+            />
+            <ProfileInfoRow
+              label="Address"
+              value={draft.address}
+              icon="location-outline"
+            />
+            <ProfileInfoRow
+              label="Medical information"
+              value={draft.medicalInformation}
+              icon="medkit-outline"
+            />
+          </>
+        )}
       </InformationSection>
+
+      {isEditing ? (
+        <Button className="mt-2" onPress={() => setIsEditing(false)}>
+          Save changes
+        </Button>
+      ) : null}
     </BottomSheetModal>
   );
 }

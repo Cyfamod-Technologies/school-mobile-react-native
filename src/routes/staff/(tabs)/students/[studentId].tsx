@@ -1,15 +1,32 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Image, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "~/components/screen";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { SectionCard } from "~/components/ui/section-card";
-import { Card } from "~/components/ui/card";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Select, type SelectOption } from "~/components/ui/select";
+import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
 import { Skeleton } from "~/components/ui/skeleton";
 import { getInitials } from "~/lib/utils/helpers";
 import { StudentInfoSheet } from "~/features/staff-students/components/student-detail/student-info-sheet";
-import { useGetStaffStudentDetail } from "~/features/staff-students/hooks";
+import {
+  useGetStaffStudentDetail,
+  useGetStudentSkillRatings,
+  useGetStudentSkillTypes,
+  useSubmitStudentSkillRatings,
+} from "~/features/staff-students/hooks";
+import { useSessions, useTerms } from "~/features/reference-data/hooks";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
+
+const RATING_OPTIONS: SelectOption[] = [1, 2, 3, 4, 5].map((rating) => ({
+  label: String(rating),
+  value: String(rating),
+}));
+
+const toOptions = (items?: { id: string; name: string }[]): SelectOption[] =>
+  (items ?? []).map((item) => ({ label: item.name, value: item.id }));
 
 function SubjectChip({ subject }: { subject: string }) {
   return (
@@ -61,92 +78,522 @@ function LoadingState() {
   );
 }
 
-function SubjectsCard({ subjects }: { subjects: string[] }) {
-  if (subjects.length === 0) return null;
+interface EditableSheetProps {
+  visible: boolean;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+  editChildren: React.ReactNode;
+  onClose: () => void;
+}
+
+function EditableSheet({
+  visible,
+  title,
+  description,
+  children,
+  editChildren,
+  onClose,
+}: EditableSheetProps) {
+  const [isEditing, setIsEditing] = useState(false);
+
+  const handleClose = () => {
+    setIsEditing(false);
+    onClose();
+  };
 
   return (
-    <Card className="gap-4 rounded-[28px] p-5">
-      <View className="flex-row items-start justify-between gap-4">
-        <View className="flex-1 gap-1">
-          <Text className="text-xl font-bold text-foreground">Subjects</Text>
-          <Text className="text-sm text-muted-foreground">
-            Subjects for the student&apos;s current class and arm.
-          </Text>
-        </View>
-        <View className="bg-primary/15 rounded-full px-3 py-1.5">
-          <Text className="text-xs font-bold text-foreground">
-            {subjects.length} total
-          </Text>
-        </View>
+    <BottomSheetModal
+      visible={visible}
+      title={title}
+      description={description}
+      onClose={handleClose}
+    >
+      <View className="mb-1 flex-row justify-end">
+        <Button
+          variant={isEditing ? "outline" : "default"}
+          size="sm"
+          onPress={() => setIsEditing((value) => !value)}
+        >
+          {isEditing ? "Cancel" : "Edit"}
+        </Button>
       </View>
-      <View className="flex-row flex-wrap gap-2">
-        {subjects.map((subject) => (
-          <SubjectChip key={subject} subject={subject} />
-        ))}
-      </View>
-    </Card>
+
+      {isEditing ? editChildren : children}
+
+      {isEditing ? (
+        <Button className="mt-2" onPress={() => setIsEditing(false)}>
+          Save changes
+        </Button>
+      ) : null}
+    </BottomSheetModal>
   );
 }
 
-function AttendanceCard({
-  summary,
+function SubjectsSheet({
+  visible,
+  subjects,
+  onClose,
 }: {
-  summary: NonNullable<StaffStudentDetail["attendanceSummary"]>;
+  visible: boolean;
+  subjects?: string[];
+  onClose: () => void;
 }) {
+  const [subjectsText, setSubjectsText] = useState((subjects ?? []).join(", "));
+  const draftSubjects = subjectsText
+    .split(",")
+    .map((subject) => subject.trim())
+    .filter(Boolean);
+
   return (
-    <Card className="gap-3 rounded-[28px] p-5">
-      <Text className="text-xl font-bold text-foreground">Attendance</Text>
+    <EditableSheet
+      visible={visible}
+      title="Subjects"
+      description="Subjects for the student's current class and arm."
+      onClose={onClose}
+      editChildren={
+        <Input
+          label="Subjects"
+          value={subjectsText}
+          onChangeText={setSubjectsText}
+          placeholder="Separate subjects with commas"
+          multiline
+        />
+      }
+    >
+      {draftSubjects.length > 0 ? (
+        <View className="flex-row flex-wrap gap-2">
+          {draftSubjects.map((subject) => (
+            <SubjectChip key={subject} subject={subject} />
+          ))}
+        </View>
+      ) : (
+        <ProfileInfoRow
+          label="Subjects"
+          value=""
+          icon="library-outline"
+          emptyLabel="No subjects added"
+        />
+      )}
+    </EditableSheet>
+  );
+}
+
+function SkillsBehaviorSheet({
+  visible,
+  studentId,
+  onClose,
+}: {
+  visible: boolean;
+  studentId: string;
+  onClose: () => void;
+}) {
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
+  const [ratingsOpen, setRatingsOpen] = useState(false);
+  const [draftRatings, setDraftRatings] = useState<Record<string, string>>({});
+  const [baselineRatings, setBaselineRatings] = useState<
+    Record<string, string>
+  >({});
+
+  const { data: sessions } = useSessions();
+  const { data: terms } = useTerms(sessionId);
+  const { data: skillTypes, isLoading: isLoadingSkillTypes } =
+    useGetStudentSkillTypes(studentId, visible && ratingsOpen);
+  const { data: existingRatings, isLoading: isLoadingRatings } =
+    useGetStudentSkillRatings(
+      { studentId, sessionId, termId },
+      visible && ratingsOpen && !!sessionId && !!termId,
+    );
+  const { mutate: submitRatings, isPending: isSavingRatings } =
+    useSubmitStudentSkillRatings();
+
+  const ratingsBySkill = useMemo(() => {
+    const map = new Map(
+      (existingRatings ?? []).map((rating) => [rating.skillTypeId, rating]),
+    );
+    return map;
+  }, [existingRatings]);
+
+  const groupedSkillTypes = useMemo(() => {
+    const groups = new Map<string, NonNullable<typeof skillTypes>>();
+    for (const skillType of skillTypes ?? []) {
+      const group = groups.get(skillType.category) ?? [];
+      group.push(skillType);
+      groups.set(skillType.category, group);
+    }
+    return Array.from(groups.entries());
+  }, [skillTypes]);
+
+  const changedRatings = useMemo(
+    () =>
+      (skillTypes ?? [])
+        .filter((skillType) => {
+          const next = draftRatings[skillType.id] ?? "";
+          const previous = baselineRatings[skillType.id] ?? "";
+          return next !== "" && next !== previous;
+        })
+        .map((skillType) => ({
+          skillTypeId: skillType.id,
+          ratingValue: Number(draftRatings[skillType.id]),
+          ratingId: ratingsBySkill.get(skillType.id)?.id,
+        })),
+    [baselineRatings, draftRatings, ratingsBySkill, skillTypes],
+  );
+
+  useEffect(() => {
+    if (!visible) {
+      setRatingsOpen(false);
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (!ratingsOpen || !skillTypes || !existingRatings) return;
+
+    const next: Record<string, string> = {};
+    for (const skillType of skillTypes) {
+      const rating = ratingsBySkill.get(skillType.id);
+      next[skillType.id] = rating ? String(rating.ratingValue) : "";
+    }
+    setDraftRatings(next);
+    setBaselineRatings(next);
+  }, [existingRatings, ratingsBySkill, ratingsOpen, skillTypes]);
+
+  const canOpenRatings = !!sessionId && !!termId;
+  const canSubmitRatings = changedRatings.length > 0;
+
+  const handleClose = () => {
+    setRatingsOpen(false);
+    onClose();
+  };
+
+  const handleSubmitRatings = () => {
+    if (!canSubmitRatings) return;
+    submitRatings(
+      {
+        studentId,
+        sessionId,
+        termId,
+        ratings: changedRatings,
+      },
+      {
+        onSuccess: () => {
+          const next = { ...baselineRatings };
+          for (const rating of changedRatings) {
+            next[rating.skillTypeId] = String(rating.ratingValue);
+          }
+          setBaselineRatings(next);
+        },
+      },
+    );
+  };
+
+  return (
+    <BottomSheetModal
+      visible={visible}
+      title="Skills & behaviour"
+      description="Session and term skill ratings for this student."
+      onClose={handleClose}
+    >
+      {!ratingsOpen ? (
+        <View className="gap-4">
+          <View className="gap-3">
+            <Select
+              label="Session"
+              value={sessionId}
+              onValueChange={(value) => {
+                setSessionId(value);
+                setTermId("");
+              }}
+              options={toOptions(sessions)}
+              placeholder="Select session"
+            />
+            <Select
+              label="Term"
+              value={termId}
+              onValueChange={setTermId}
+              options={toOptions(terms)}
+              placeholder="Select term"
+              disabled={!sessionId}
+            />
+          </View>
+          <Button
+            disabled={!canOpenRatings}
+            onPress={() => setRatingsOpen(true)}
+          >
+            Open Skill Ratings
+          </Button>
+        </View>
+      ) : isLoadingSkillTypes || isLoadingRatings ? (
+        <View className="gap-3">
+          <Skeleton className="h-14 rounded-3xl" />
+          <Skeleton className="h-14 rounded-3xl" />
+          <Skeleton className="h-14 rounded-3xl" />
+        </View>
+      ) : groupedSkillTypes.length === 0 ? (
+        <ProfileInfoRow
+          label="Skill ratings"
+          value=""
+          icon="sparkles-outline"
+          emptyLabel="No skills configured"
+        />
+      ) : (
+        <View className="gap-5">
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={() => setRatingsOpen(false)}
+          >
+            Back to filters
+          </Button>
+
+          {groupedSkillTypes.map(([category, skills]) => (
+            <View key={category} className="gap-3">
+              <Text className="text-lg font-bold text-foreground">
+                {category}
+              </Text>
+              <View className="gap-2">
+                {skills.map((skill) => (
+                  <View
+                    key={skill.id}
+                    className="gap-3 rounded-3xl bg-muted px-4 py-3"
+                  >
+                    <View className="gap-0.5">
+                      <Text className="text-xs text-muted-foreground">
+                        Skill
+                      </Text>
+                      <Text className="text-base font-semibold text-foreground">
+                        {skill.name}
+                      </Text>
+                    </View>
+                    <Select
+                      label="Rating"
+                      value={draftRatings[skill.id] ?? ""}
+                      onValueChange={(value) =>
+                        setDraftRatings((current) => ({
+                          ...current,
+                          [skill.id]: value,
+                        }))
+                      }
+                      options={RATING_OPTIONS}
+                      placeholder="---"
+                    />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))}
+
+          <Button
+            disabled={!canSubmitRatings}
+            loading={isSavingRatings}
+            onPress={handleSubmitRatings}
+          >
+            Submit ratings
+          </Button>
+        </View>
+      )}
+    </BottomSheetModal>
+  );
+}
+
+function AttendanceSheet({
+  visible,
+  summary,
+  onClose,
+}: {
+  visible: boolean;
+  summary?: StaffStudentDetail["attendanceSummary"];
+  onClose: () => void;
+}) {
+  const [percentage, setPercentage] = useState(
+    summary ? String(summary.percentage) : "",
+  );
+  const [presentCount, setPresentCount] = useState(
+    summary ? String(summary.presentCount) : "",
+  );
+  const [absentCount, setAbsentCount] = useState(
+    summary ? String(summary.absentCount) : "",
+  );
+  const [lastMarkedAt, setLastMarkedAt] = useState(summary?.lastMarkedAt ?? "");
+
+  return (
+    <EditableSheet
+      visible={visible}
+      title="Attendance"
+      description="Recorded and manual attendance for this student."
+      onClose={onClose}
+      editChildren={
+        <View className="gap-3">
+          <Input
+            label="Attendance rate"
+            value={percentage}
+            onChangeText={setPercentage}
+            keyboardType="numeric"
+            placeholder="0"
+          />
+          <Input
+            label="Present"
+            value={presentCount}
+            onChangeText={setPresentCount}
+            keyboardType="numeric"
+            placeholder="0"
+          />
+          <Input
+            label="Absent"
+            value={absentCount}
+            onChangeText={setAbsentCount}
+            keyboardType="numeric"
+            placeholder="0"
+          />
+          <Input
+            label="Last marked"
+            value={lastMarkedAt}
+            onChangeText={setLastMarkedAt}
+            placeholder="YYYY-MM-DD"
+          />
+        </View>
+      }
+    >
       <ProfileInfoRow
         label="Attendance rate"
-        value={`${summary.percentage}%`}
+        value={percentage ? `${percentage}%` : ""}
         icon="pie-chart-outline"
       />
       <ProfileInfoRow
         label="Present"
-        value={String(summary.presentCount)}
+        value={presentCount}
         icon="checkmark-done-outline"
       />
       <ProfileInfoRow
         label="Absent"
-        value={String(summary.absentCount)}
+        value={absentCount}
         icon="close-circle-outline"
       />
-      {summary.lastMarkedAt ? (
+      {lastMarkedAt ? (
         <ProfileInfoRow
           label="Last marked"
-          value={summary.lastMarkedAt}
+          value={lastMarkedAt}
           icon="time-outline"
         />
       ) : null}
-    </Card>
+    </EditableSheet>
   );
 }
 
-function NotesCard({
-  notes,
+function TermCommentsSheet({
+  visible,
+  onClose,
 }: {
-  notes: NonNullable<StaffStudentDetail["notes"]>;
+  visible: boolean;
+  onClose: () => void;
 }) {
-  if (notes.length === 0) return null;
+  const [classTeacherComment, setClassTeacherComment] = useState("");
+  const [principalComment, setPrincipalComment] = useState("");
 
   return (
-    <Card className="gap-3 rounded-[28px] p-5">
-      <Text className="text-xl font-bold text-foreground">Notes</Text>
-      {notes.map((note, index) => (
-        <ProfileInfoRow
-          key={`${note.label}-${index}`}
-          label={note.label}
-          value={note.value}
-          icon="information-circle-outline"
+    <EditableSheet
+      visible={visible}
+      title="Term comments"
+      description="Class teacher and principal comments for the selected term."
+      onClose={onClose}
+      editChildren={
+        <View className="gap-3">
+          <Input
+            label="Class teacher's comment"
+            value={classTeacherComment}
+            onChangeText={setClassTeacherComment}
+            placeholder="Add class teacher comment"
+            multiline
+          />
+          <Input
+            label="Principal's comment"
+            value={principalComment}
+            onChangeText={setPrincipalComment}
+            placeholder="Add principal comment"
+            multiline
+          />
+        </View>
+      }
+    >
+      <ProfileInfoRow
+        label="Class teacher's comment"
+        value={classTeacherComment}
+        icon="chatbubble-ellipses-outline"
+      />
+      <ProfileInfoRow
+        label="Principal's comment"
+        value={principalComment}
+        icon="chatbox-outline"
+      />
+    </EditableSheet>
+  );
+}
+
+function NotesSheet({
+  visible,
+  notes,
+  onClose,
+}: {
+  visible: boolean;
+  notes?: StaffStudentDetail["notes"];
+  onClose: () => void;
+}) {
+  const [notesText, setNotesText] = useState(
+    (notes ?? []).map((note) => `${note.label}: ${note.value}`).join("\n"),
+  );
+  const draftNotes = notesText
+    .split("\n")
+    .map((note) => note.trim())
+    .filter(Boolean);
+
+  return (
+    <EditableSheet
+      visible={visible}
+      title="Notes"
+      description="Important staff-visible notes for this student."
+      onClose={onClose}
+      editChildren={
+        <Input
+          label="Notes"
+          value={notesText}
+          onChangeText={setNotesText}
+          placeholder="Add one note per line"
+          multiline
         />
-      ))}
-    </Card>
+      }
+    >
+      {draftNotes.length > 0 ? (
+        draftNotes.map((note, index) => (
+          <ProfileInfoRow
+            key={`${note}-${index}`}
+            label={`Note ${index + 1}`}
+            value={note}
+            icon="information-circle-outline"
+          />
+        ))
+      ) : (
+        <ProfileInfoRow
+          label="Notes"
+          value=""
+          icon="information-circle-outline"
+          emptyLabel="No notes added"
+        />
+      )}
+    </EditableSheet>
   );
 }
 
 export default function StudentDetailScreen() {
-  const [studentInformationVisible, setStudentInformationVisible] =
-    useState(false);
+  const [openSection, setOpenSection] = useState<
+    | "student-information"
+    | "subjects"
+    | "skills-behaviour"
+    | "attendance"
+    | "term-comments"
+    | "notes"
+    | null
+  >(null);
   const { studentId } = useLocalSearchParams<{
     studentId: string;
   }>();
@@ -187,25 +634,72 @@ export default function StudentDetailScreen() {
         title="Student information"
         description="Biodata, academic information, contact, and care details."
         icon="person-circle-outline"
-        onPress={() => setStudentInformationVisible(true)}
+        onPress={() => setOpenSection("student-information")}
       />
 
-      {student.subjects && student.subjects.length > 0 ? (
-        <SubjectsCard subjects={student.subjects} />
-      ) : null}
+      <SectionCard
+        title="Subjects"
+        description="Subjects for the student's current class and arm."
+        icon="library-outline"
+        onPress={() => setOpenSection("subjects")}
+      />
 
-      {student.attendanceSummary ? (
-        <AttendanceCard summary={student.attendanceSummary} />
-      ) : null}
+      <SectionCard
+        title="Skills & behaviour"
+        description="Session and term skill ratings for this student."
+        icon="sparkles-outline"
+        onPress={() => setOpenSection("skills-behaviour")}
+      />
 
-      {student.notes && student.notes.length > 0 ? (
-        <NotesCard notes={student.notes} />
-      ) : null}
+      <SectionCard
+        title="Attendance"
+        description="Recorded and manual attendance for this student."
+        icon="calendar-number-outline"
+        onPress={() => setOpenSection("attendance")}
+      />
+
+      <SectionCard
+        title="Term comments"
+        description="Class teacher and principal comments for the selected term."
+        icon="chatbubbles-outline"
+        onPress={() => setOpenSection("term-comments")}
+      />
+
+      <SectionCard
+        title="Notes"
+        description="Important staff-visible notes and care details."
+        icon="information-circle-outline"
+        onPress={() => setOpenSection("notes")}
+      />
 
       <StudentInfoSheet
         student={student}
-        visible={studentInformationVisible}
-        onClose={() => setStudentInformationVisible(false)}
+        visible={openSection === "student-information"}
+        onClose={() => setOpenSection(null)}
+      />
+      <SubjectsSheet
+        subjects={student.subjects}
+        visible={openSection === "subjects"}
+        onClose={() => setOpenSection(null)}
+      />
+      <SkillsBehaviorSheet
+        studentId={student.id}
+        visible={openSection === "skills-behaviour"}
+        onClose={() => setOpenSection(null)}
+      />
+      <AttendanceSheet
+        summary={student.attendanceSummary}
+        visible={openSection === "attendance"}
+        onClose={() => setOpenSection(null)}
+      />
+      <TermCommentsSheet
+        visible={openSection === "term-comments"}
+        onClose={() => setOpenSection(null)}
+      />
+      <NotesSheet
+        notes={student.notes}
+        visible={openSection === "notes"}
+        onClose={() => setOpenSection(null)}
       />
     </Screen>
   );

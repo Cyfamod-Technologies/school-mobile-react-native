@@ -17,10 +17,11 @@ export const useTerms = (sessionId: string) =>
     staleTime: 5 * 60 * 1000,
   });
 
-export const useClasses = () =>
+export const useClasses = (enabled = true) =>
   useQuery({
     queryKey: QUERY_KEYS.reference.classes,
     queryFn: ReferenceDataService.getClasses,
+    enabled,
     staleTime: 5 * 60 * 1000,
   });
 
