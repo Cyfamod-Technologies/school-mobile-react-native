@@ -1,10 +1,9 @@
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { Screen } from "~/components/screen";
-import { Avater } from "~/components/ui/avater";
-import { Button } from "~/components/ui/button";
+import { Avatar } from "~/components/ui/avatar";
+import { Badge } from "~/components/ui/badge";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
@@ -14,72 +13,58 @@ import { useTeacherAssignments } from "~/features/assignments/hooks";
 import { useGetStaffStudents } from "~/features/staff-students/hooks";
 import { useClasses } from "~/features/reference-data/hooks";
 
-type SummaryIcon = React.ComponentProps<typeof Ionicons>["name"];
+type Icon = React.ComponentProps<typeof Ionicons>["name"];
+type Href = Parameters<typeof router.push>[0];
 
-interface SummaryCardProps {
-  label: string;
-  value: string;
-  icon: SummaryIcon;
-  onPress?: () => void;
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
 }
 
-function SummaryCard({ label, value, icon, onPress }: SummaryCardProps) {
+function isAdminRole(role: string) {
+  return role.toLowerCase().includes("admin");
+}
+
+// One inline figure inside the navy hero card.
+function HeroStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View className="flex-1 gap-1">
+      <Text className="text-xl font-bold text-secondary-foreground">
+        {value}
+      </Text>
+      <Text className="text-xs font-medium text-white/70">{label}</Text>
+    </View>
+  );
+}
+
+// Rounded icon tile linking to a real destination (quick-actions grid).
+function QuickAction({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: Icon;
+  onPress: () => void;
+}) {
   const colors = useThemeColors();
 
   return (
     <Pressable
       onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? "button" : undefined}
-      accessibilityLabel={onPress ? `${label}: ${value}` : undefined}
-      className="w-[48%] overflow-hidden rounded-[28px] active:opacity-80"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="flex-1 items-center gap-2 rounded-2xl bg-card p-4 active:opacity-80"
       style={cardShadow}
     >
-      <LinearGradient
-        colors={["#F8CF74", "#F2AA43"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{
-          minHeight: 128,
-          padding: 16,
-          gap: 20,
-          justifyContent: "flex-start",
-        }}
-      >
-        <View className="h-11 w-11 items-center justify-center rounded-2xl bg-white/35">
-          <Ionicons name={icon} size={21} color={colors.foreground} />
-        </View>
-        <View className="gap-0.5">
-          <Text
-            className="text-foreground/75 text-xs font-semibold uppercase tracking-wide"
-            numberOfLines={1}
-          >
-            {label}
-          </Text>
-          <Text
-            className="text-xl font-bold text-foreground"
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
-          >
-            {value}
-          </Text>
-        </View>
-      </LinearGradient>
+      <View className="bg-primary/15 h-12 w-12 items-center justify-center rounded-2xl">
+        <Ionicons name={icon} size={22} color={colors.primary} />
+      </View>
+      <Text className="text-xs font-semibold text-foreground">{label}</Text>
     </Pressable>
   );
-}
-
-function SubjectChip({ subject }: { subject: string }) {
-  return (
-    <View>
-      <Text className="text-xs font-semibold text-foreground">{subject}</Text>
-    </View>
-  );
-}
-
-function isAdminRole(role: string) {
-  return role.toLowerCase().includes("admin");
 }
 
 export default function DashboardScreen() {
@@ -108,123 +93,122 @@ export default function DashboardScreen() {
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
   const adminClassesCount =
     dashboard.adminStats?.classes ?? adminClasses?.length;
+  const activeAssignmentsLabel = isAssignmentsError
+    ? "—"
+    : String(activeAssignments?.length ?? 0);
+  const dash = (n: number | undefined) => (n === undefined ? "—" : String(n));
+
+  const quickActions: { label: string; icon: Icon; onPress: () => void }[] = [
+    {
+      label: "Results",
+      icon: "document-text-outline",
+      onPress: () => router.push("./results" as Href),
+    },
+    {
+      label: "Students",
+      icon: "people-outline",
+      onPress: () => router.push("./students" as Href),
+    },
+    {
+      label: "Assignments",
+      icon: "library-outline",
+      onPress: () => router.push("./assignment" as Href),
+    },
+  ];
 
   return (
     <Screen
-      contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
-      className="bg-muted"
+      contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
+      className="bg-background"
     >
+      {/* Greeting header */}
       <View className="flex-row items-center justify-between">
-        <View className="gap-1">
+        <View className="flex-1 gap-1.5">
           <Text className="text-2xl font-bold text-foreground">
-            Hello, {firstName}
+            {greeting()}, {firstName}
           </Text>
-          <Text className="text-sm text-muted-foreground">
-            {admin
-              ? "Here is your school operations snapshot."
-              : "Here is your teaching snapshot."}
-          </Text>
+          <View className="flex-row">
+            <Badge label={dashboard.profile.role} variant="outline" />
+          </View>
         </View>
         <Pressable
-          onPress={() =>
-            router.push("/profile" as Parameters<typeof router.push>[0])
-          }
+          onPress={() => router.push("/profile" as Href)}
           className="rounded-full"
+          accessibilityRole="button"
+          accessibilityLabel="Open profile"
         >
-          <Avater value={dashboard.profile.name} />
+          <Avatar value={dashboard.profile.name} size="lg" />
         </Pressable>
       </View>
 
+      {/* Hero snapshot */}
       {isLoadingSummary ? (
-        <View className="flex-row flex-wrap gap-3">
-          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
-          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
-          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
-          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
-          <Skeleton className="h-32 w-[48%] rounded-[28px]" />
-          {!admin && <Skeleton className="h-32 w-[48%] rounded-[28px]" />}
-        </View>
-      ) : admin ? (
-        <View className="flex-row flex-wrap gap-3">
-          <SummaryCard
-            label="Current session"
-            value={dashboard.currentSession}
-            icon="calendar-outline"
-          />
-          <SummaryCard
-            label="Current term"
-            value={dashboard.currentTerm}
-            icon="book-outline"
-          />
-          <SummaryCard
-            label="Total students"
-            value={
-              adminTotalStudents === undefined
-                ? "—"
-                : String(adminTotalStudents)
-            }
-            icon="people-outline"
-          />
-          <SummaryCard
-            label="Total staff"
-            value={
-              adminTotalStaff === undefined ? "—" : String(adminTotalStaff)
-            }
-            icon="briefcase-outline"
-          />
-          <SummaryCard
-            label="Classes"
-            value={
-              adminClassesCount === undefined ? "—" : String(adminClassesCount)
-            }
-            icon="school-outline"
-          />
-        </View>
+        <Skeleton className="h-40 rounded-[28px]" />
       ) : (
-        <View className="flex-row flex-wrap gap-3">
-          <SummaryCard
-            label="Current session"
-            value={dashboard.currentSession}
-            icon="calendar-outline"
-          />
-          <SummaryCard
-            label="Current term"
-            value={dashboard.currentTerm}
-            icon="book-outline"
-          />
-          <SummaryCard
-            label="Assigned classes"
-            value={String(dashboard.assignedClassesCount)}
-            icon="people-outline"
-          />
-          <SummaryCard
-            label="Subjects"
-            value={String(dashboard.subjectsCount)}
-            icon="library-outline"
-          />
-          <SummaryCard
-            label="Role"
-            value={dashboard.profile.role}
-            icon="briefcase-outline"
-          />
-          <SummaryCard
-            label="Active assignments"
-            value={
-              isAssignmentsError ? "—" : String(activeAssignments?.length ?? 0)
-            }
-            icon="clipboard-outline"
-            onPress={() =>
-              router.push("/assignment" as Parameters<typeof router.push>[0])
-            }
-          />
+        <View
+          className="gap-5 rounded-[28px] bg-secondary p-5"
+          style={cardShadow}
+        >
+          <View className="flex-row items-start justify-between">
+            <View className="gap-1">
+              <Text className="text-xs font-semibold uppercase tracking-wide text-white/70">
+                Current session
+              </Text>
+              <Text className="text-3xl font-bold text-secondary-foreground">
+                {dashboard.currentSession}
+              </Text>
+            </View>
+            <View className="rounded-full bg-primary px-3 py-1.5">
+              <Text className="text-xs font-bold text-primary-foreground">
+                {dashboard.currentTerm} term
+              </Text>
+            </View>
+          </View>
+
+          <View className="bg-secondary-foreground/10 h-px" />
+
+          <View className="flex-row">
+            {admin ? (
+              <>
+                <HeroStat label="Students" value={dash(adminTotalStudents)} />
+                <HeroStat label="Staff" value={dash(adminTotalStaff)} />
+                <HeroStat label="Classes" value={dash(adminClassesCount)} />
+              </>
+            ) : (
+              <>
+                <HeroStat
+                  label="Classes"
+                  value={String(dashboard.assignedClassesCount)}
+                />
+                <HeroStat
+                  label="Subjects"
+                  value={String(dashboard.subjectsCount)}
+                />
+                <HeroStat label="Active" value={activeAssignmentsLabel} />
+              </>
+            )}
+          </View>
         </View>
       )}
 
+      {/* Quick actions */}
+      <View className="gap-3">
+        <Text className="text-sm font-semibold text-muted-foreground">
+          Quick actions
+        </Text>
+        <View className="flex-row gap-3">
+          {quickActions.map((action) => (
+            <QuickAction key={action.label} {...action} />
+          ))}
+        </View>
+      </View>
+
+      {/* Assigned classes */}
       <Card className="gap-4 rounded-[28px] p-5">
         <View className="flex-row items-start justify-between gap-4">
           <View className="flex-1 gap-1">
             <Text className="text-xl font-bold text-foreground">
-              Assigned classes
+              {admin ? "Classes" : "Assigned classes"}
             </Text>
             <Text className="text-sm text-muted-foreground">
               {admin
@@ -232,65 +216,56 @@ export default function DashboardScreen() {
                 : "Classes and subjects currently assigned to you."}
             </Text>
           </View>
-          <View className="bg-primary/15 rounded-full px-3 py-1.5">
-            <Text className="text-xs font-bold text-foreground">
-              {dashboard.assignedClassesCount} total
+          <Badge label={`${dashboard.assignedClassesCount} total`} />
+        </View>
+
+        {isLoadingSummary ? (
+          <View className="gap-3">
+            <Skeleton className="h-20 rounded-[24px]" />
+            <Skeleton className="h-20 rounded-[24px]" />
+          </View>
+        ) : dashboard.classes.length === 0 ? (
+          <View className="items-center gap-2 py-6">
+            <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
+              <Ionicons
+                name="school-outline"
+                size={22}
+                color={colors["muted-foreground"]}
+              />
+            </View>
+            <Text className="text-center text-sm text-muted-foreground">
+              {admin
+                ? "No classes available yet."
+                : "No classes assigned to you yet."}
             </Text>
           </View>
-        </View>
-
-        <View className="gap-3">
-          {dashboard.classes.map((c) => (
-            <View
-              key={`${c.className}-${c.arm}`}
-              className="gap-3 rounded-[24px] bg-muted p-4"
-            >
-              <View className="flex-row items-center justify-between">
-                <Text className="text-base font-bold text-foreground">
-                  {c.className} {c.arm}
-                </Text>
-                <Text
-                  className="text-xs text-muted-foreground"
-                  numberOfLines={1}
-                >
-                  {c.session}
-                </Text>
+        ) : (
+          <View className="gap-3">
+            {dashboard.classes.map((c) => (
+              <View
+                key={`${c.className}-${c.arm}`}
+                className="gap-2 rounded-[24px] bg-muted p-4"
+              >
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-base font-bold text-foreground">
+                    {c.className} {c.arm}
+                  </Text>
+                  <Text
+                    className="text-xs text-muted-foreground"
+                    numberOfLines={1}
+                  >
+                    {c.session}
+                  </Text>
+                </View>
+                <View className="flex-row flex-wrap gap-2">
+                  {c.subjects.map((subject) => (
+                    <Badge key={subject} label={subject} variant="outline" />
+                  ))}
+                </View>
               </View>
-              <View className="flex-row flex-wrap gap-2">
-                {c.subjects.map((subject) => (
-                  <SubjectChip key={subject} subject={subject} />
-                ))}
-              </View>
-            </View>
-          ))}
-        </View>
-      </Card>
-
-      <Card className="gap-4 rounded-[28px] bg-foreground p-5">
-        <View className="gap-1">
-          <Text className="text-xl font-bold text-background">
-            Quick action
-          </Text>
-          <Text className="text-sm text-white/75">
-            {admin
-              ? "Open result tools for student records."
-              : "Enter or update student results for your assigned classes."}
-          </Text>
-        </View>
-        <Button
-          onPress={() => router.push("./results")}
-          className="bg-card"
-          textClassName="text-foreground"
-          icon={
-            <Ionicons
-              name="document-text-outline"
-              size={18}
-              color={colors.foreground}
-            />
-          }
-        >
-          Open Results
-        </Button>
+            ))}
+          </View>
+        )}
       </Card>
     </Screen>
   );

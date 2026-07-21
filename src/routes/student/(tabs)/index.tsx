@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Screen } from "~/components/screen";
-import { Avater } from "~/components/ui/avater";
+import { Avatar } from "~/components/ui/avatar";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -113,7 +113,7 @@ export default function DashboardScreen() {
             accessibilityRole="button"
             accessibilityLabel="Open profile"
           >
-            <Avater value={parentName} />
+            <Avatar value={parentName} />
           </Pressable>
         </View>
         <Card className="gap-3 rounded-[28px] p-5">
@@ -185,7 +185,7 @@ export default function DashboardScreen() {
           onPress={() => router.push("./profile")}
           className="rounded-full"
         >
-          <Avater
+          <Avatar
             value={dashboard.profile.fullName}
             src={dashboard.profile.profileImageUrl}
           />

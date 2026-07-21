@@ -92,6 +92,8 @@ workflows/branch model, update [docs/dev.md](docs/dev.md) in the same change.
 
 ## More detail
 
+- [docs/DESIGN.md](docs/DESIGN.md) — visual language: tokens, type, spacing, components, screen patterns
+- [docs/SKILL.md](docs/SKILL.md) — redesign workflow and guardrails (read alongside DESIGN.md)
 - [docs/architecture.md](docs/architecture.md) — routing, data flow, theming, services
 - [docs/code-style.md](docs/code-style.md) — conventions
 - [docs/folder-structure.md](docs/folder-structure.md) — where everything lives
