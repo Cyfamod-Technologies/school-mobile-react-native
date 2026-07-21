@@ -50,7 +50,7 @@ export function BottomSheetModal({
         <View
           className="rounded-t-[32px] bg-card px-5 pt-3"
           style={{
-            height: "88%",
+            maxHeight: "88%",
             paddingBottom: Math.max(insets.bottom, 16),
           }}
           accessibilityViewIsModal
@@ -79,8 +79,9 @@ export function BottomSheetModal({
           </View>
 
           <ScrollView
-            style={{ flex: 1 }}
+            style={{ flexGrow: 0, flexShrink: 1 }}
             contentContainerStyle={{ gap: 12, paddingBottom: footer ? 20 : 8 }}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             nestedScrollEnabled
           >

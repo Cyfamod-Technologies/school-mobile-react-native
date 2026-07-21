@@ -341,7 +341,6 @@ export function StudentInfoSheet({
           </>
         )}
       </InformationSection>
-
     </BottomSheetModal>
   );
 }
