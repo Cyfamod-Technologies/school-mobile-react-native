@@ -242,8 +242,6 @@ function AdminSchoolProfileCard() {
           onPress={handleSubmit(onSave)}
           disabled={!isValid}
           loading={isPending}
-          className="bg-foreground"
-          textClassName="text-background"
         >
           Save
         </Button>
@@ -374,8 +372,6 @@ function PersonalInfoCard() {
             onPress={handleSubmit(onSave)}
             disabled={!isValid}
             loading={isPending}
-            className="bg-foreground"
-            textClassName="text-background"
           >
             Save Changes
           </Button>
@@ -498,8 +494,6 @@ function ChangePasswordSheet({
           onPress={handleSubmit(onSubmit)}
           disabled={!isValid}
           loading={isPending}
-          className="bg-foreground"
-          textClassName="text-background"
         >
           Update Password
         </Button>

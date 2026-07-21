@@ -2,6 +2,10 @@ import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
+import {
+  HeroStat,
+  QuickAction,
+} from "~/components/dashboard/dashboard-widgets";
 import { Avatar } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Card, cardShadow } from "~/components/ui/card";
@@ -25,46 +29,6 @@ function greeting() {
 
 function isAdminRole(role: string) {
   return role.toLowerCase().includes("admin");
-}
-
-// One inline figure inside the navy hero card.
-function HeroStat({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="flex-1 gap-1">
-      <Text className="text-xl font-bold text-secondary-foreground">
-        {value}
-      </Text>
-      <Text className="text-xs font-medium text-white/70">{label}</Text>
-    </View>
-  );
-}
-
-// Rounded icon tile linking to a real destination (quick-actions grid).
-function QuickAction({
-  label,
-  icon,
-  onPress,
-}: {
-  label: string;
-  icon: Icon;
-  onPress: () => void;
-}) {
-  const colors = useThemeColors();
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="flex-1 items-center gap-2 rounded-2xl bg-card p-4 active:opacity-80"
-      style={cardShadow}
-    >
-      <View className="bg-primary/15 h-12 w-12 items-center justify-center rounded-2xl">
-        <Ionicons name={icon} size={22} color={colors.primary} />
-      </View>
-      <Text className="text-xs font-semibold text-foreground">{label}</Text>
-    </Pressable>
-  );
 }
 
 export default function DashboardScreen() {
@@ -119,7 +83,7 @@ export default function DashboardScreen() {
   return (
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
-      className="bg-background"
+      className="bg-muted"
     >
       {/* Greeting header */}
       <View className="flex-row items-center justify-between">

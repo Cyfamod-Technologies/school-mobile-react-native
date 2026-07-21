@@ -157,11 +157,11 @@ export default function AssignmentDetailScreen() {
             </Text>
           )}
         </View>
-        <View className="rounded-[22px] bg-foreground p-4">
+        <View className="rounded-[22px] bg-secondary p-4">
           <Text className="text-xs font-semibold uppercase tracking-wide text-white/70">
             {formatAssignmentDueDistance(assignment.dueAt)}
           </Text>
-          <Text className="mt-1 text-lg font-bold text-background">
+          <Text className="mt-1 text-lg font-bold text-secondary-foreground">
             {formatAssignmentDueDate(assignment.dueAt)}
           </Text>
         </View>

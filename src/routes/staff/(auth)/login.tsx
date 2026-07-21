@@ -37,9 +37,14 @@ export default function LoginScreen() {
     <AuthShell>
       <View className="flex-col items-center gap-2">
         <Logo size="lg" />
-        <Text className="text-sm text-muted-foreground">
-          Sign in with your staff account
-        </Text>
+        <View className="items-center gap-1">
+          <Text className="text-2xl font-bold text-foreground">
+            Welcome back
+          </Text>
+          <Text className="text-center text-sm text-muted-foreground">
+            Sign in with your staff account
+          </Text>
+        </View>
       </View>
 
       <View className="gap-4">

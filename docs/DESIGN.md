@@ -67,11 +67,11 @@ does not break.
 
 ### Semantic / status
 
-| Role        | Token         | Light     | Dark      | Use                                    |
-| ----------- | ------------- | --------- | --------- | -------------------------------------- |
-| Success     | `success`     | `#16A34A` | `#22C55E` | Pass, present, positive delta, done    |
-| Warning     | `warning`     | `#D97706` | `#F59E0B` | Pending, caution, medium priority      |
-| Destructive | `destructive` | `#DC2626` | `#EF4444` | Fail, absent, negative delta, danger   |
+| Role        | Token         | Light     | Dark      | Use                                  |
+| ----------- | ------------- | --------- | --------- | ------------------------------------ |
+| Success     | `success`     | `#16A34A` | `#22C55E` | Pass, present, positive delta, done  |
+| Warning     | `warning`     | `#D97706` | `#F59E0B` | Pending, caution, medium priority    |
+| Destructive | `destructive` | `#DC2626` | `#EF4444` | Fail, absent, negative delta, danger |
 
 ### Auth gradient
 
@@ -108,27 +108,27 @@ as an auth background.
 Font family is **DM Sans**, loaded at root. Use the Tailwind family classes;
 never load a new font without adding it to the root `useFonts` call.
 
-| Weight    | Class                | Font file        |
-| --------- | -------------------- | ---------------- |
-| Regular   | `font-sans`          | DMSans-Regular   |
-| Medium    | `font-sans-medium`   | DMSans-Medium    |
-| Semibold  | `font-sans-semibold` | DMSans-SemiBold  |
-| Bold      | `font-sans-bold`     | DMSans-Bold      |
+| Weight   | Class                | Font file       |
+| -------- | -------------------- | --------------- |
+| Regular  | `font-sans`          | DMSans-Regular  |
+| Medium   | `font-sans-medium`   | DMSans-Medium   |
+| Semibold | `font-sans-semibold` | DMSans-SemiBold |
+| Bold     | `font-sans-bold`     | DMSans-Bold     |
 
 > Note: the `font-semibold`/`font-bold` Tailwind weight utilities also render,
 > but prefer the family classes above so the correct DM Sans file is used.
 
 ### Scale
 
-| Role         | Size / class        | Weight   | Use                                    |
-| ------------ | ------------------- | -------- | -------------------------------------- |
-| Display      | 30–32 / `text-3xl`  | Bold     | Balance/score hero numbers only        |
-| Heading (H1) | 24 / `text-2xl`     | Bold     | Screen titles                          |
-| Section (H2) | 18–20 / `text-xl`   | Semibold | Card titles, section headers           |
-| Subtitle     | 16 / `text-base`    | Semibold | List row titles, emphasized labels     |
-| Body         | 16 / `text-base`    | Regular  | Default paragraph / values             |
-| Label        | 14 / `text-sm`      | Medium   | Form labels, secondary row text        |
-| Caption      | 12–13 / `text-xs`   | Medium   | Metadata, deltas, chip text, timestamps|
+| Role         | Size / class      | Weight   | Use                                                 |
+| ------------ | ----------------- | -------- | --------------------------------------------------- |
+| Screen title | 30 / `text-3xl`   | Bold     | The page H1 (Students, Results, …) and hero numbers |
+| Heading      | 24 / `text-2xl`   | Bold     | Greeting header, prominent sub-headings             |
+| Section (H2) | 18–20 / `text-xl` | Semibold | Card titles, section headers                        |
+| Subtitle     | 16 / `text-base`  | Semibold | List row titles, emphasized labels                  |
+| Body         | 16 / `text-base`  | Regular  | Default paragraph / values                          |
+| Label        | 14 / `text-sm`    | Medium   | Form labels, secondary row text                     |
+| Caption      | 12–13 / `text-xs` | Medium   | Metadata, deltas, chip text, timestamps             |
 
 ### Type rules
 
@@ -148,19 +148,22 @@ never load a new font without adding it to the root `useFonts` call.
 A **4-point scale** (Tailwind's default `1 = 4px`). Prefer these steps:
 `1 (4) · 2 (8) · 3 (12) · 4 (16) · 5 (20) · 6 (24) · 8 (32)`.
 
-| Context                        | Value              |
-| ------------------------------ | ------------------ |
-| Screen horizontal padding      | `px-4`–`px-5` (16–20) |
-| Card inner padding             | `p-4`–`p-5` (16–20)   |
+| Context                        | Value                   |
+| ------------------------------ | ----------------------- |
+| Screen horizontal padding      | `px-4`–`px-5` (16–20)   |
+| Card inner padding             | `p-4`–`p-5` (16–20)     |
 | Gap between stacked cards      | `gap-3`–`gap-4` (12–16) |
-| Gap between major sections     | `gap-6` (24)          |
-| Gap inside a row (icon ↔ text) | `gap-3`–`gap-4`       |
-| Grid gutter (stat tiles)       | `gap-3` (12)          |
+| Gap between major sections     | `gap-6` (24)            |
+| Gap inside a row (icon ↔ text) | `gap-3`–`gap-4`         |
+| Grid gutter (stat tiles)       | `gap-3` (12)            |
 
 ### Layout rules
 
 - **Always wrap scrollable screens in `<Screen>`** (`src/components/screen.tsx`)
   — it owns safe-area insets and horizontal padding. Never re-implement insets.
+- **Screen background is `bg-muted`**, not `bg-background` — the slightly
+  grayer surface lets white cards float. Use `<Screen className="bg-muted">`
+  consistently; white (`bg-card`) is reserved for cards, not the page.
 - **Single-column, mobile-first.** Content is a vertical stack of full-width
   cards and sections. The only grids are compact 2-up stat tiles.
 - **No desktop tables.** Tabular data (results, attendance, roster) becomes
@@ -174,14 +177,14 @@ A **4-point scale** (Tailwind's default `1 = 4px`). Prefer these steps:
 
 ### Radius
 
-| Element                          | Radius                     |
-| -------------------------------- | -------------------------- |
-| Buttons, chips, pills, avatars   | `rounded-full`             |
-| Standard card / surface          | `rounded-2xl` (16)         |
-| Feature / hero card              | `rounded-[28px]`           |
-| Inputs, segmented control track  | `rounded-xl` (12)          |
-| Active segment, small tiles      | `rounded-lg` (8)           |
-| Icon chips (in rows)             | `rounded-2xl` (16)         |
+| Element                         | Radius             |
+| ------------------------------- | ------------------ |
+| Buttons, chips, pills, avatars  | `rounded-full`     |
+| Standard card / surface         | `rounded-2xl` (16) |
+| Feature / hero card             | `rounded-[28px]`   |
+| Inputs, segmented control track | `rounded-xl` (12)  |
+| Active segment, small tiles     | `rounded-lg` (8)   |
+| Icon chips (in rows)            | `rounded-2xl` (16) |
 
 ### Elevation
 
