@@ -64,6 +64,10 @@ opened":
 So the operational rule is: **merging into `main` runs preview; merging into
 `prod` runs production.**
 
+> **Temporarily disabled:** the `on.push` triggers in both EAS Workflow files are
+> commented out (Expo build quota exhausted). Merges to `main`/`prod` will not
+> start builds until those triggers are restored.
+
 ## Distribution notes
 
 - **Preview (`main`)** — internal distribution on the `preview` channel; no store

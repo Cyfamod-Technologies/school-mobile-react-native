@@ -3,6 +3,7 @@ import { Image, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "~/components/screen";
 import { ProfileInfoRow } from "~/components/profile-info-row";
+import DateTimeField from "~/components/forms/date-time-field";
 import { SectionCard } from "~/components/ui/section-card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -454,11 +455,11 @@ function AttendanceSheet({
             keyboardType="numeric"
             placeholder="0"
           />
-          <Input
+          <DateTimeField
             label="Last marked"
             value={lastMarkedAt}
-            onChangeText={setLastMarkedAt}
-            placeholder="YYYY-MM-DD"
+            onChange={setLastMarkedAt}
+            dateOnly
           />
         </View>
       }

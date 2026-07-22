@@ -3,9 +3,10 @@
 # Builds/updates with the `production` profile and submits new native builds to
 # the stores (TestFlight / Play internal testing per eas.json submit config).
 name: Deploy to production
-on:
-  push:
-    branches: ["prod"]
+# Temporarily disabled — Expo build quota exhausted. Re-enable when builds are available.
+# on:
+#   push:
+#     branches: ["prod"]
 jobs:
   fingerprint:
     name: Fingerprint

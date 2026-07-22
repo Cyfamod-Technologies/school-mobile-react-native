@@ -177,8 +177,6 @@ export default function ResultsScreen() {
           onPress={handleSubmit(handleViewResult)}
           disabled={!isValid}
           loading={validateResult.isPending}
-          className="bg-foreground"
-          textClassName="text-background"
         >
           View Result
         </Button>
@@ -247,11 +245,9 @@ export default function ResultsScreen() {
               <Ionicons
                 name="download-outline"
                 size={18}
-                color={colors.background}
+                color={colors["primary-foreground"]}
               />
             }
-            className="bg-foreground"
-            textClassName="text-background"
           >
             Download Result
           </Button>

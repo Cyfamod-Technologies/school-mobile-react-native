@@ -11,6 +11,42 @@ export interface StaffStudentSummary {
   status: StudentStatus;
 }
 
+/**
+ * Full payload for the `PUT /students/{id}` update. The endpoint is a full
+ * replace, so required fields the sheet doesn't edit (name, session/term/class,
+ * status) are preserved from the loaded record. `bloodGroup` is sent as a name
+ * (the backend resolves it to `blood_group_id`).
+ */
+export interface UpdateStaffStudentPayload {
+  firstName: string;
+  lastName: string;
+  gender: string;
+  dateOfBirth: string;
+  admissionDate: string;
+  currentSessionId: string;
+  currentTermId: string;
+  schoolClassId: string;
+  classArmId?: string;
+  status: string;
+  nationality: string;
+  stateOfOrigin: string;
+  lgaOfOrigin: string;
+  bloodGroup: string;
+  house: string;
+  club: string;
+  address: string;
+  medicalInformation: string;
+  parentId?: string;
+}
+
+/** Payload for `PUT /parents/{parent}` — updates the linked guardian record. */
+export interface UpdateParentPayload {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+}
+
 export interface StudentAttendanceSummary {
   percentage: number;
   presentCount: number;
@@ -60,6 +96,9 @@ export interface StaffStudentDetail extends StaffStudentSummary {
   guardianName: string;
   guardianPhone: string;
   parentPhone?: string;
+  parentFirstName?: string;
+  parentLastName?: string;
+  parentEmail?: string;
   term?: string;
   gender?: string;
   dateOfBirth?: string;
@@ -76,6 +115,17 @@ export interface StaffStudentDetail extends StaffStudentSummary {
   subjects?: string[];
   attendanceSummary?: StudentAttendanceSummary;
   notes?: StudentNote[];
+  // Fields the update endpoint requires but the sheet doesn't edit — kept so an
+  // update can preserve them (a full PUT). See updateStudent in api.ts.
+  firstName?: string;
+  lastName?: string;
+  currentSessionId?: string;
+  currentTermId?: string;
+  schoolClassId?: string;
+  classArmId?: string;
+  parentId?: string;
+  /** Raw backend status enum (active/inactive/graduated/withdrawn). */
+  statusRaw?: string;
 }
 
 export interface StaffStudentFilters {

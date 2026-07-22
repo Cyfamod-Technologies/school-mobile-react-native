@@ -9,6 +9,8 @@ import type {
   StudentSkillRatingFilters,
   StudentSkillType,
   SubmitStudentSkillRatingsPayload,
+  UpdateParentPayload,
+  UpdateStaffStudentPayload,
 } from "./types";
 
 export function useGetStaffStudents(
@@ -65,6 +67,48 @@ export function useSubmitStudentSkillRatings() {
           sessionId: variables.sessionId,
           termId: variables.termId,
         }),
+      });
+    },
+  });
+}
+
+export function useUpdateStaffStudent(studentId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: UpdateStaffStudentPayload) =>
+      StaffStudentService.updateStudent(studentId, payload),
+    onSuccess: () => {
+      notifySuccess({ message: "Student information saved." });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.staffStudents.byId(studentId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.staffStudents.all,
+      });
+    },
+  });
+}
+
+export function useUpdateParent(studentId: string, parentId?: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: UpdateParentPayload) => {
+      if (!parentId) {
+        return Promise.reject(
+          new Error("No guardian is linked to this student."),
+        );
+      }
+      return StaffStudentService.updateParent(parentId, payload);
+    },
+    onSuccess: () => {
+      notifySuccess({ message: "Guardian information saved." });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.staffStudents.byId(studentId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.staffStudents.all,
       });
     },
   });

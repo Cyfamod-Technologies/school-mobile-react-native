@@ -8,6 +8,8 @@ import type {
   StudentSkillRatingFilters,
   StudentSkillType,
   SubmitStudentSkillRatingsPayload,
+  UpdateParentPayload,
+  UpdateStaffStudentPayload,
 } from "./types";
 
 interface BackendStudent {
@@ -30,6 +32,11 @@ interface BackendStudent {
   club?: string | null;
   photo_url?: string | null;
   status?: string | null;
+  current_session_id?: string | null;
+  current_term_id?: string | null;
+  school_class_id?: string | null;
+  class_arm_id?: string | null;
+  parent_id?: string | null;
   school_class?: {
     name?: string | null;
     subjects?: { name?: string }[];
@@ -47,6 +54,7 @@ interface BackendStudent {
     last_name?: string | null;
     phone?: string | null;
     email?: string | null;
+    user?: { email?: string | null } | null;
   } | null;
 }
 
@@ -92,12 +100,17 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
     term: student.current_term?.name ?? student.term?.name ?? undefined,
     status:
       student.status?.toLowerCase() === "inactive" ? "Inactive" : "Active",
-    email: student.email ?? student.parent?.email ?? "",
+    email:
+      student.email ?? student.parent?.user?.email ?? student.parent?.email ?? "",
     phone: student.phone ?? "",
     address: student.address ?? "",
     guardianName: parentName ?? "",
     guardianPhone: student.parent?.phone ?? "",
     parentPhone: student.parent?.phone ?? undefined,
+    parentFirstName: student.parent?.first_name ?? undefined,
+    parentLastName: student.parent?.last_name ?? undefined,
+    parentEmail:
+      student.parent?.user?.email ?? student.parent?.email ?? undefined,
     gender: student.gender ?? undefined,
     dateOfBirth: student.date_of_birth ?? undefined,
     admissionDate: student.admission_date ?? undefined,
@@ -113,6 +126,14 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
     subjects: student.school_class?.subjects
       ?.map((subject) => subject.name ?? "")
       .filter(Boolean),
+    firstName: student.first_name ?? undefined,
+    lastName: student.last_name ?? undefined,
+    currentSessionId: student.current_session_id ?? undefined,
+    currentTermId: student.current_term_id ?? undefined,
+    schoolClassId: student.school_class_id ?? undefined,
+    classArmId: student.class_arm_id ?? undefined,
+    parentId: student.parent_id ?? undefined,
+    statusRaw: student.status ?? undefined,
   };
 };
 
@@ -327,6 +348,92 @@ const StaffStudentService = {
     );
 
     return { saved: payload.ratings.length };
+  },
+
+  updateStudent: async (
+    studentId: string,
+    payload: UpdateStaffStudentPayload,
+  ): Promise<StaffStudentDetail | null> => {
+    if (isDemoModeEnabled) {
+      await demoDelay();
+      const student = DEMO_STAFF_STUDENTS.find((item) => item.id === studentId);
+      if (!student) return null;
+      Object.assign(student, {
+        gender: payload.gender || undefined,
+        dateOfBirth: payload.dateOfBirth || undefined,
+        admissionDate: payload.admissionDate || undefined,
+        nationality: payload.nationality || undefined,
+        stateOfOrigin: payload.stateOfOrigin || undefined,
+        lgaOfOrigin: payload.lgaOfOrigin || undefined,
+        bloodGroup: payload.bloodGroup || undefined,
+        house: payload.house || undefined,
+        club: payload.club || undefined,
+        address: payload.address,
+        medicalInformation: payload.medicalInformation || undefined,
+      } satisfies Partial<StaffStudentDetail>);
+      return student;
+    }
+
+    // `PUT /students/{id}` is a full replace: send the edited biodata plus the
+    // required fields preserved from the record (name, session/term/class,
+    // status). `blood_group` is sent as a name (backend resolves the id).
+    const { data } = await axiosPrivate.put<{ data: BackendStudent }>(
+      `/students/${studentId}`,
+      {
+        first_name: payload.firstName,
+        last_name: payload.lastName,
+        gender: payload.gender,
+        date_of_birth: payload.dateOfBirth,
+        admission_date: payload.admissionDate,
+        current_session_id: payload.currentSessionId,
+        current_term_id: payload.currentTermId,
+        school_class_id: payload.schoolClassId,
+        class_arm_id: payload.classArmId ?? null,
+        status: payload.status,
+        nationality: payload.nationality,
+        state_of_origin: payload.stateOfOrigin,
+        lga_of_origin: payload.lgaOfOrigin,
+        blood_group: payload.bloodGroup,
+        house: payload.house,
+        club: payload.club,
+        address: payload.address,
+        medical_information: payload.medicalInformation,
+        parent_id: payload.parentId ?? null,
+      },
+    );
+    return mapStudent(data.data);
+  },
+
+  updateParent: async (
+    parentId: string,
+    payload: UpdateParentPayload,
+  ): Promise<void> => {
+    if (isDemoModeEnabled) {
+      await demoDelay();
+      const fullGuardianName = `${payload.firstName} ${payload.lastName}`.trim();
+      for (const student of DEMO_STAFF_STUDENTS) {
+        if (student.parentId !== parentId) continue;
+        Object.assign(student, {
+          parentFirstName: payload.firstName,
+          parentLastName: payload.lastName,
+          parentName: fullGuardianName,
+          guardianName: fullGuardianName,
+          parentPhone: payload.phone,
+          guardianPhone: payload.phone,
+          parentEmail: payload.email || undefined,
+        } satisfies Partial<StaffStudentDetail>);
+      }
+      return;
+    }
+
+    // PUT /parents/{parent} — updates the SchoolParent record and its linked
+    // user (name/email/phone). See ParentController@update on the backend.
+    await axiosPrivate.put(`/parents/${parentId}`, {
+      first_name: payload.firstName,
+      last_name: payload.lastName,
+      phone: payload.phone,
+      email: payload.email || null,
+    });
   },
 };
 

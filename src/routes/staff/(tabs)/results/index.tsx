@@ -142,7 +142,7 @@ export default function ResultEntryScreen() {
       className="bg-muted"
     >
       <View className="gap-1">
-        <Text className="text-2xl font-bold text-foreground">Result Entry</Text>
+        <Text className="text-3xl font-bold text-foreground">Result Entry</Text>
         <Text className="text-sm text-muted-foreground">
           Load students for the selected context, enter scores, and save.
         </Text>

@@ -385,8 +385,6 @@ export default function ProfileScreen() {
               onPress={handleSubmit(handleSave)}
               disabled={!isValid}
               loading={isSubmittingEdit || isUpdatingProfile}
-              className="bg-foreground"
-              textClassName="text-background"
             >
               {isDemoModeEnabled ? "Submit for Approval" : "Save Changes"}
             </Button>
