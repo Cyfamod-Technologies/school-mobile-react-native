@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -49,6 +49,40 @@ function ProfileAvatar({ fullName }: { fullName: string }) {
       <Text className="text-3xl font-bold text-foreground">
         {getInitials(fullName)}
       </Text>
+    </View>
+  );
+}
+
+function SchoolMediaPreview({
+  label,
+  imageUrl,
+  emptyLabel,
+}: {
+  label: string;
+  imageUrl?: string | null;
+  emptyLabel: string;
+}) {
+  const uri = imageUrl?.trim();
+
+  return (
+    <View className="gap-2 rounded-3xl bg-muted px-4 py-3">
+      <Text className="text-xs text-muted-foreground">{label}</Text>
+      {uri ? (
+        <View className="h-28 items-center justify-center overflow-hidden rounded-2xl bg-card">
+          <Image
+            source={{ uri }}
+            className="h-full w-full"
+            resizeMode="contain"
+            accessibilityLabel={label}
+          />
+        </View>
+      ) : (
+        <View className="self-start rounded-full bg-card px-2.5 py-1">
+          <Text className="text-xs font-semibold text-muted-foreground">
+            {emptyLabel}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -193,16 +227,14 @@ function AdminSchoolProfileCard() {
           <Text className="text-sm font-medium text-foreground">
             School media
           </Text>
-          <ProfileInfoRow
+          <SchoolMediaPreview
             label="Current logo"
-            value={profile.schoolLogoUrl}
-            icon="image-outline"
+            imageUrl={profile.schoolLogoUrl}
             emptyLabel="No logo uploaded"
           />
-          <ProfileInfoRow
+          <SchoolMediaPreview
             label="Current signature"
-            value={profile.schoolSignatureUrl}
-            icon="create-outline"
+            imageUrl={profile.schoolSignatureUrl}
             emptyLabel="No signature uploaded"
           />
         </View>
