@@ -14,8 +14,6 @@ import { useThemeColors } from "~/lib/colors";
 import { useGetStaffDashboard } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
-import { useGetStaffStudents } from "~/features/staff-students/hooks";
-import { useClasses } from "~/features/reference-data/hooks";
 
 type Icon = React.ComponentProps<typeof Ionicons>["name"];
 type Href = Parameters<typeof router.push>[0];
@@ -42,21 +40,10 @@ export default function DashboardScreen() {
     isLoading: isLoadingAssignments,
     isError: isAssignmentsError,
   } = useTeacherAssignments("active", !isLoading && !admin);
-  const { data: adminStudents, isLoading: isLoadingAdminStudents } =
-    useGetStaffStudents({}, !isLoading && admin);
-  const { data: adminClasses, isLoading: isLoadingAdminClasses } = useClasses(
-    !isLoading && admin,
-  );
-  const isLoadingSummary =
-    isLoading ||
-    (admin
-      ? isLoadingAdminStudents || isLoadingAdminClasses
-      : isLoadingAssignments);
-  const adminTotalStudents =
-    dashboard.adminStats?.totalStudents ?? adminStudents?.length;
+  const isLoadingSummary = isLoading || (!admin && isLoadingAssignments);
+  const adminTotalStudents = dashboard.adminStats?.totalStudents;
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
-  const adminClassesCount =
-    dashboard.adminStats?.classes ?? adminClasses?.length;
+  const adminTotalParents = dashboard.adminStats?.totalParents;
   const activeAssignmentsLabel = isAssignmentsError
     ? "—"
     : String(activeAssignments?.length ?? 0);
@@ -136,7 +123,7 @@ export default function DashboardScreen() {
               <>
                 <HeroStat label="Students" value={dash(adminTotalStudents)} />
                 <HeroStat label="Staff" value={dash(adminTotalStaff)} />
-                <HeroStat label="Classes" value={dash(adminClassesCount)} />
+                <HeroStat label="Parents" value={dash(adminTotalParents)} />
               </>
             ) : (
               <>
@@ -167,70 +154,67 @@ export default function DashboardScreen() {
         </View>
       </View>
 
-      {/* Assigned classes */}
-      <Card className="gap-4 rounded-[28px] p-5">
-        <View className="flex-row items-start justify-between gap-4">
-          <View className="flex-1 gap-1">
-            <Text className="text-xl font-bold text-foreground">
-              {admin ? "Classes" : "Assigned classes"}
-            </Text>
-            <Text className="text-sm text-muted-foreground">
-              {admin
-                ? "Classes and subjects currently available."
-                : "Classes and subjects currently assigned to you."}
-            </Text>
-          </View>
-          <Badge label={`${dashboard.assignedClassesCount} total`} />
-        </View>
-
-        {isLoadingSummary ? (
-          <View className="gap-3">
-            <Skeleton className="h-20 rounded-[24px]" />
-            <Skeleton className="h-20 rounded-[24px]" />
-          </View>
-        ) : dashboard.classes.length === 0 ? (
-          <View className="items-center gap-2 py-6">
-            <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
-              <Ionicons
-                name="school-outline"
-                size={22}
-                color={colors["muted-foreground"]}
-              />
+      {!admin && (
+        <Card className="gap-4 rounded-[28px] p-5">
+          <View className="flex-row items-start justify-between gap-4">
+            <View className="flex-1 gap-1">
+              <Text className="text-xl font-bold text-foreground">
+                Assigned classes
+              </Text>
+              <Text className="text-sm text-muted-foreground">
+                Classes and subjects currently assigned to you.
+              </Text>
             </View>
-            <Text className="text-center text-sm text-muted-foreground">
-              {admin
-                ? "No classes available yet."
-                : "No classes assigned to you yet."}
-            </Text>
+            <Badge label={`${dashboard.assignedClassesCount} total`} />
           </View>
-        ) : (
-          <View className="gap-3">
-            {dashboard.classes.map((c) => (
-              <View
-                key={`${c.className}-${c.arm}`}
-                className="gap-2 rounded-[24px] bg-muted p-4"
-              >
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-base font-bold text-foreground">
-                    {c.className} {c.arm}
-                  </Text>
-                  <Text
-                    className="text-xs text-muted-foreground"
-                    numberOfLines={1}
-                  >
-                    {c.session}
-                  </Text>
-                </View>
-                <View className="flex-row flex-wrap gap-2">
-                  {c.subjects.map((subject) => (
-                    <Badge key={subject} label={subject} variant="outline" />
-                  ))}
-                </View>
+
+          {isLoadingSummary ? (
+            <View className="gap-3">
+              <Skeleton className="h-20 rounded-[24px]" />
+              <Skeleton className="h-20 rounded-[24px]" />
+            </View>
+          ) : dashboard.classes.length === 0 ? (
+            <View className="items-center gap-2 py-6">
+              <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
+                <Ionicons
+                  name="school-outline"
+                  size={22}
+                  color={colors["muted-foreground"]}
+                />
               </View>
-            ))}
-          </View>
-        )}
-      </Card>
+              <Text className="text-center text-sm text-muted-foreground">
+                No classes assigned to you yet.
+              </Text>
+            </View>
+          ) : (
+            <View className="gap-3">
+              {dashboard.classes.map((c) => (
+                <View
+                  key={`${c.className}-${c.arm}`}
+                  className="gap-2 rounded-[24px] bg-muted p-4"
+                >
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-base font-bold text-foreground">
+                      {c.className} {c.arm}
+                    </Text>
+                    <Text
+                      className="text-xs text-muted-foreground"
+                      numberOfLines={1}
+                    >
+                      {c.session}
+                    </Text>
+                  </View>
+                  <View className="flex-row flex-wrap gap-2">
+                    {c.subjects.map((subject) => (
+                      <Badge key={subject} label={subject} variant="outline" />
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+        </Card>
+      )}
     </Screen>
   );
 }

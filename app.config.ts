@@ -138,7 +138,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         "expo-image-picker",
         {
           photosPermission:
-            "Allow this app to let students choose a profile image from their photo library.",
+            "Allow this app to choose images from your photo library.",
         },
       ],
       [

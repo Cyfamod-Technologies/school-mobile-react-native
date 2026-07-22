@@ -16,6 +16,13 @@ export interface StaffProfile {
   separateSkillsByClass?: boolean;
 }
 
+export type SchoolMediaKind = "logo" | "signature";
+
+export interface UpdateSchoolMediaParams {
+  kind: SchoolMediaKind;
+  uri: string;
+}
+
 export interface StaffClass {
   className: string;
   arm: string;
@@ -26,7 +33,7 @@ export interface StaffClass {
 export interface StaffDashboardAdminStats {
   totalStudents?: number;
   totalStaff?: number;
-  classes?: number;
+  totalParents?: number;
 }
 
 /** Shape returned by GET /staff/dashboard — adjust to match your backend. */

@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
@@ -19,6 +27,7 @@ import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import {
   useGetStaffDashboard,
+  useUpdateSchoolMedia,
   useUpdateStaffProfile,
 } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
@@ -28,6 +37,7 @@ import {
   staffProfileSchema,
   type StaffProfileFormValues,
 } from "~/features/staff/schemas";
+import type { SchoolMediaKind } from "~/features/staff/types";
 import { useChangePassword } from "~/features/auth/hooks";
 import {
   changePasswordSchema,
@@ -49,6 +59,64 @@ function ProfileAvatar({ fullName }: { fullName: string }) {
       <Text className="text-3xl font-bold text-foreground">
         {getInitials(fullName)}
       </Text>
+    </View>
+  );
+}
+
+function SchoolMediaPreview({
+  label,
+  imageUrl,
+  emptyLabel,
+  onUpload,
+  isUploading,
+}: {
+  label: string;
+  imageUrl?: string | null;
+  emptyLabel: string;
+  onUpload: () => void;
+  isUploading?: boolean;
+}) {
+  const colors = useThemeColors();
+  const uri = imageUrl?.trim();
+
+  return (
+    <View className="gap-2 rounded-3xl bg-muted px-4 py-3">
+      <View className="flex-row items-center gap-2">
+        <Pressable
+          onPress={onUpload}
+          disabled={isUploading}
+          className="h-8 w-8 items-center justify-center rounded-xl bg-card active:opacity-70 disabled:opacity-50"
+          accessibilityRole="button"
+          accessibilityLabel={`Upload ${label.toLowerCase()}`}
+        >
+          {isUploading ? (
+            <ActivityIndicator size="small" color={colors.foreground} />
+          ) : (
+            <Ionicons
+              name="cloud-upload-outline"
+              size={16}
+              color={colors.foreground}
+            />
+          )}
+        </Pressable>
+        <Text className="text-xs text-muted-foreground">{label}</Text>
+      </View>
+      {uri ? (
+        <View className="h-28 items-center justify-center overflow-hidden rounded-2xl bg-card">
+          <Image
+            source={{ uri }}
+            className="h-full w-full"
+            resizeMode="contain"
+            accessibilityLabel={label}
+          />
+        </View>
+      ) : (
+        <View className="self-start rounded-full bg-card px-2.5 py-1">
+          <Text className="text-xs font-semibold text-muted-foreground">
+            {emptyLabel}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -82,6 +150,14 @@ function AdminSchoolProfileCard() {
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const profile = dashboard.profile;
   const { mutate: updateProfile, isPending } = useUpdateStaffProfile();
+  const {
+    mutate: updateSchoolMedia,
+    isPending: isUploadingMedia,
+    variables: uploadingMedia,
+  } = useUpdateSchoolMedia();
+  const [pendingMedia, setPendingMedia] = useState<
+    Partial<Record<SchoolMediaKind, string>>
+  >({});
 
   const {
     control,
@@ -134,6 +210,48 @@ function AdminSchoolProfileCard() {
       separateSkillCategoriesByClass: values.separateSkillCategoriesByClass,
       separateSkillsByClass: values.separateSkillsByClass,
     });
+  };
+
+  const pickSchoolMedia = async (kind: SchoolMediaKind) => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!permission.granted) {
+      Alert.alert(
+        "Permission needed",
+        "Allow photo access to update school media.",
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      quality: 0.85,
+      mediaTypes: ["images"],
+    });
+
+    if (result.canceled || !result.assets[0]?.uri) return;
+
+    const uri = result.assets[0].uri;
+    setPendingMedia((current) => ({ ...current, [kind]: uri }));
+    updateSchoolMedia(
+      { kind, uri },
+      {
+        onSuccess: () => {
+          setPendingMedia((current) => {
+            const next = { ...current };
+            delete next[kind];
+            return next;
+          });
+        },
+        onError: () => {
+          setPendingMedia((current) => {
+            const next = { ...current };
+            delete next[kind];
+            return next;
+          });
+        },
+      },
+    );
   };
 
   if (isLoading) {
@@ -193,17 +311,21 @@ function AdminSchoolProfileCard() {
           <Text className="text-sm font-medium text-foreground">
             School media
           </Text>
-          <ProfileInfoRow
+          <SchoolMediaPreview
             label="Current logo"
-            value={profile.schoolLogoUrl}
-            icon="image-outline"
+            imageUrl={pendingMedia.logo ?? profile.schoolLogoUrl}
             emptyLabel="No logo uploaded"
+            onUpload={() => pickSchoolMedia("logo")}
+            isUploading={isUploadingMedia && uploadingMedia?.kind === "logo"}
           />
-          <ProfileInfoRow
+          <SchoolMediaPreview
             label="Current signature"
-            value={profile.schoolSignatureUrl}
-            icon="create-outline"
+            imageUrl={pendingMedia.signature ?? profile.schoolSignatureUrl}
             emptyLabel="No signature uploaded"
+            onUpload={() => pickSchoolMedia("signature")}
+            isUploading={
+              isUploadingMedia && uploadingMedia?.kind === "signature"
+            }
           />
         </View>
 
