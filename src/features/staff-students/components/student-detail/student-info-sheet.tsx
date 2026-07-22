@@ -10,14 +10,9 @@ import { SelectField } from "~/components/forms/select-field";
 import { DateField } from "~/components/forms/date-field";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
+import { useUpdateStaffStudent } from "~/features/staff-students/hooks";
 import {
-  useUpdateParent,
-  useUpdateStaffStudent,
-} from "~/features/staff-students/hooks";
-import {
-  guardianInfoSchema,
   studentInfoSchema,
-  type GuardianInfoFormValues,
   type StudentInfoFormValues,
 } from "~/features/staff-students/schemas";
 import { COUNTRIES, NIGERIA_STATES, lgasForState } from "~/lib/data/locations";
@@ -74,15 +69,6 @@ function studentToForm(student: StaffStudentDetail): StudentInfoFormValues {
   };
 }
 
-function guardianToForm(student: StaffStudentDetail): GuardianInfoFormValues {
-  return {
-    firstName: student.parentFirstName ?? "",
-    lastName: student.parentLastName ?? "",
-    phone: student.parentPhone ?? student.guardianPhone ?? "",
-    email: student.parentEmail ?? "",
-  };
-}
-
 /**
  * Build name-valued select options from a list of names. The current stored
  * value is always kept as an option (even if it isn't in the list), so a value
@@ -112,123 +98,6 @@ function InformationSection({
         <Text className="text-sm text-muted-foreground">{description}</Text>
       </View>
       {children}
-    </View>
-  );
-}
-
-/**
- * Guardian contact info — a separate entity (the `parents` table) with its own
- * endpoint (`PUT /parents/{parent}`), so it gets its own edit/save independent
- * of the student form above.
- */
-function GuardianSection({ student }: { student: StaffStudentDetail }) {
-  const [isEditing, setIsEditing] = useState(false);
-  const { control, handleSubmit, reset } = useForm<GuardianInfoFormValues>({
-    resolver: zodResolver(guardianInfoSchema),
-    defaultValues: guardianToForm(student),
-  });
-  const updateParent = useUpdateParent(student.id, student.parentId);
-  const hasGuardian = Boolean(student.parentId);
-
-  useEffect(() => {
-    reset(guardianToForm(student));
-  }, [student, reset]);
-
-  useEffect(() => {
-    setIsEditing(false);
-  }, [student.id]);
-
-  const handleCancel = () => {
-    reset(guardianToForm(student));
-    setIsEditing(false);
-  };
-
-  const onSave = handleSubmit((data) => {
-    updateParent.mutate(data, { onSuccess: () => setIsEditing(false) });
-  });
-
-  return (
-    <View className="gap-3">
-      <View className="flex-row items-start justify-between gap-3">
-        <View className="flex-1 gap-1">
-          <Text className="text-lg font-bold text-foreground">Guardian</Text>
-          <Text className="text-sm text-muted-foreground">
-            Parent or guardian contact information.
-          </Text>
-        </View>
-        {hasGuardian && !isEditing && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => setIsEditing(true)}
-          >
-            Edit
-          </Button>
-        )}
-      </View>
-
-      {!hasGuardian ? (
-        <Text className="text-sm text-muted-foreground">
-          No guardian is linked to this student.
-        </Text>
-      ) : isEditing ? (
-        <View className="gap-3">
-          <FormField control={control} name="firstName" label="First name" />
-          <FormField control={control} name="lastName" label="Last name" />
-          <FormField
-            control={control}
-            name="phone"
-            label="Phone"
-            type="phone"
-          />
-          <FormField
-            control={control}
-            name="email"
-            label="Email"
-            type="email"
-          />
-          <View className="flex-row gap-3">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onPress={handleCancel}
-              disabled={updateParent.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              className="flex-1"
-              onPress={onSave}
-              loading={updateParent.isPending}
-            >
-              Save
-            </Button>
-          </View>
-        </View>
-      ) : (
-        <>
-          <ProfileInfoRow
-            label="Name"
-            value={
-              [student.parentFirstName, student.parentLastName]
-                .filter(Boolean)
-                .join(" ") || student.guardianName
-            }
-            icon="person-outline"
-            emptyLabel="Not linked"
-          />
-          <ProfileInfoRow
-            label="Phone"
-            value={student.parentPhone ?? student.guardianPhone}
-            icon="call-outline"
-          />
-          <ProfileInfoRow
-            label="Email"
-            value={student.parentEmail}
-            icon="mail-outline"
-          />
-        </>
-      )}
     </View>
   );
 }
@@ -505,10 +374,6 @@ export function StudentInfoSheet({
           </>
         )}
       </InformationSection>
-
-      <View className="my-2 h-px bg-border" />
-
-      <GuardianSection student={student} />
 
       <View className="my-2 h-px bg-border" />
 

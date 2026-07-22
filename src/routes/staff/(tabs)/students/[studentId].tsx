@@ -12,6 +12,7 @@ import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
 import { Skeleton } from "~/components/ui/skeleton";
 import { getInitials } from "~/lib/utils/helpers";
 import { StudentInfoSheet } from "~/features/staff-students/components/student-detail/student-info-sheet";
+import { GuardianSheet } from "~/features/staff-students/components/student-detail/guardian-sheet";
 import {
   useGetStaffStudentDetail,
   useGetStudentSkillRatings,
@@ -596,6 +597,7 @@ function NotesSheet({
 export default function StudentDetailScreen() {
   const [openSection, setOpenSection] = useState<
     | "student-information"
+    | "guardian"
     | "subjects"
     | "skills-behaviour"
     | "attendance"
@@ -641,9 +643,16 @@ export default function StudentDetailScreen() {
 
       <SectionCard
         title="Student information"
-        description="Biodata, academic information, contact, and care details."
+        description="Biodata, academic placement, address, and care details."
         icon="person-circle-outline"
         onPress={() => setOpenSection("student-information")}
+      />
+
+      <SectionCard
+        title="Guardian"
+        description="Parent or guardian contact information."
+        icon="people-outline"
+        onPress={() => setOpenSection("guardian")}
       />
 
       <SectionCard
@@ -676,7 +685,7 @@ export default function StudentDetailScreen() {
 
       <SectionCard
         title="Notes"
-        description="Important staff-visible notes and care details."
+        description="Important staff-visible notes for this student."
         icon="information-circle-outline"
         onPress={() => setOpenSection("notes")}
       />
@@ -684,6 +693,11 @@ export default function StudentDetailScreen() {
       <StudentInfoSheet
         student={student}
         visible={openSection === "student-information"}
+        onClose={() => setOpenSection(null)}
+      />
+      <GuardianSheet
+        student={student}
+        visible={openSection === "guardian"}
         onClose={() => setOpenSection(null)}
       />
       <SubjectsSheet

@@ -2,9 +2,29 @@ import { isAxiosError } from "axios";
 import { axiosPrivate } from "~/lib/config/axios";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { DEMO_STAFF_DASHBOARD } from "./demo-data";
-import type { StaffDashboard, StaffProfile } from "./types";
+import type {
+  StaffDashboard,
+  StaffProfile,
+  UpdateSchoolMediaParams,
+} from "./types";
 
 let demoProfile: StaffProfile = DEMO_STAFF_DASHBOARD.profile;
+
+function appendImageFile(
+  formData: FormData,
+  field: string,
+  uri: string,
+  filenamePrefix: string,
+) {
+  const path = uri.split("?")[0];
+  const extension = path.split(".").pop()?.toLowerCase() || "jpg";
+  const mimeType = extension === "png" ? "image/png" : "image/jpeg";
+  formData.append(field, {
+    uri,
+    name: `${filenamePrefix}.${extension}`,
+    type: mimeType,
+  } as unknown as Blob);
+}
 
 interface BackendStaff {
   full_name?: string | null;
@@ -32,6 +52,8 @@ interface DashboardStats {
   total_students?: number;
   staff?: number;
   total_staff?: number;
+  parents?: number;
+  total_parents?: number;
 }
 
 interface DashboardResponse {
@@ -80,6 +102,9 @@ const StaffService = {
         throw error;
       }
       const { data: admin } = await axiosPrivate.get<{
+        student_count?: number;
+        parent_count?: number;
+        teacher_count?: number;
         user: {
           name?: string;
           email?: string;
@@ -108,9 +133,17 @@ const StaffService = {
         subjectsCount: 0,
         adminStats: {
           totalStudents:
-            admin.user.stats?.total_students ?? admin.user.stats?.students,
-          totalStaff: admin.user.stats?.total_staff ?? admin.user.stats?.staff,
-          classes: admin.user.stats?.classes,
+            admin.student_count ??
+            admin.user.stats?.total_students ??
+            admin.user.stats?.students,
+          totalStaff:
+            admin.teacher_count ??
+            admin.user.stats?.total_staff ??
+            admin.user.stats?.staff,
+          totalParents:
+            admin.parent_count ??
+            admin.user.stats?.total_parents ??
+            admin.user.stats?.parents,
         },
         profile: {
           name: admin.user.name ?? "",
@@ -148,7 +181,7 @@ const StaffService = {
       adminStats: {
         totalStudents: data.stats.total_students ?? data.stats.students,
         totalStaff: data.stats.total_staff ?? data.stats.staff,
-        classes: data.stats.classes,
+        totalParents: data.stats.total_parents ?? data.stats.parents,
       },
       profile: mapProfile(data.teacher),
       classes: data.assignments.map((assignment) => ({
@@ -198,6 +231,38 @@ const StaffService = {
         role: "admin",
       };
     }
+  },
+
+  updateSchoolMedia: async ({
+    kind,
+    uri,
+  }: UpdateSchoolMediaParams): Promise<StaffProfile> => {
+    if (isDemoModeEnabled) {
+      await demoDelay();
+      demoProfile = {
+        ...demoProfile,
+        ...(kind === "logo"
+          ? { schoolLogoUrl: uri }
+          : { schoolSignatureUrl: uri }),
+      };
+      return demoProfile;
+    }
+
+    const formData = new FormData();
+    // Laravel often ignores multipart bodies on PUT; method-spoof via POST.
+    formData.append("_method", "PUT");
+    appendImageFile(
+      formData,
+      kind === "logo" ? "logo_url" : "signature_url",
+      uri,
+      `school-${kind}`,
+    );
+
+    await axiosPrivate.post("/user", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+
+    return (await StaffService.getDashboard()).profile;
   },
 };
 
