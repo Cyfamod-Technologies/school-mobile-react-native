@@ -15,14 +15,18 @@ export default function DateTimeField({
   error,
   hint,
   minimumDate,
+  dateOnly = false,
 }: {
   label: string;
-  value: string; // "YYYY-MM-DD HH:mm" or ""
+  value: string; // "YYYY-MM-DD HH:mm" (or "YYYY-MM-DD" when dateOnly) or ""
   onChange: (v: string) => void;
   error?: string;
   hint?: string;
   minimumDate?: Date;
+  /** Capture a date only (no time) — outputs "yyyy-MM-dd". */
+  dateOnly?: boolean;
 }) {
+  const outputFormat = dateOnly ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm";
   const colors = useThemeColors();
   const { theme } = useThemeStore();
   const [show, setShow] = useState(false);
@@ -51,7 +55,7 @@ export default function DateTimeField({
       setShow(false);
       return;
     }
-    if (Platform.OS === "android") {
+    if (Platform.OS === "android" && !dateOnly) {
       if (mode === "date") {
         // On Android: first step is date, then open time picker
         setTempDate(selected);
@@ -71,12 +75,12 @@ export default function DateTimeField({
           selected.getHours(),
           selected.getMinutes(),
         );
-        onChange(format(merged, "yyyy-MM-dd HH:mm"));
+        onChange(format(merged, outputFormat));
       }
     } else {
-      // iOS: single picker handles both date and time with mode="datetime"
+      // iOS (datetime/date) or Android date-only: single-step picker.
       setShow(false);
-      onChange(format(selected, "yyyy-MM-dd HH:mm"));
+      onChange(format(selected, outputFormat));
     }
   };
 
@@ -112,7 +116,7 @@ export default function DateTimeField({
       {show && (
         <DateTimePicker
           value={mode === "time" && tempDate ? tempDate : currentDate}
-          mode={Platform.OS === "ios" ? "datetime" : mode}
+          mode={dateOnly ? "date" : Platform.OS === "ios" ? "datetime" : mode}
           display={Platform.OS === "ios" ? "spinner" : "default"}
           onChange={handleChange}
           minimumDate={minimumDate}

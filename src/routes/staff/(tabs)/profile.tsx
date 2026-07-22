@@ -9,6 +9,7 @@ import { LogoutCard } from "~/components/logout-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
+import { DateField } from "~/components/forms/date-field";
 import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -361,12 +362,11 @@ function PersonalInfoCard() {
             label="Qualifications"
             type="text"
           />
-          <FormField
+          <DateField
             control={control}
             name="employmentStartDate"
             label="Employment Start Date"
-            type="text"
-            placeholder="YYYY-MM-DD"
+            dateOnly
           />
           <Button
             onPress={handleSubmit(onSave)}
