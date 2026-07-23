@@ -161,7 +161,7 @@ function LoginOptionsRow() {
 }
 
 export default function StudentLoginScreen() {
-  const [loginType, setLoginType] = useState<LoginType>("student");
+  // const [loginType, setLoginType] = useState<LoginType>("student");
 
   return (
     <AuthShell>
@@ -172,20 +172,21 @@ export default function StudentLoginScreen() {
             Welcome back
           </Text>
           <Text className="text-center text-sm text-muted-foreground">
-            {loginType === "student"
-              ? "Sign in with your admission number"
-              : "Sign in with your email to view your child's details"}
+            {/* {loginType === "student" */}
+            "Sign in with your admission number"
+            {/* : "Sign in with your email to view your child's details"} */}
           </Text>
         </View>
       </View>
 
-      <SegmentedControl
+      {/* <SegmentedControl
         options={LOGIN_TYPE_OPTIONS}
         value={loginType}
         onChange={(value) => setLoginType(value as LoginType)}
-      />
+      /> */}
 
-      {loginType === "student" ? <StudentLoginForm /> : <ParentLoginForm />}
+      {/* {loginType === "student" ? <StudentLoginForm /> : <ParentLoginForm />} */}
+      <StudentLoginForm />
     </AuthShell>
   );
 }
