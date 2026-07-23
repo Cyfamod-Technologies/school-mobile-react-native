@@ -9,6 +9,8 @@ import { BackButton } from "~/components/back-button";
 import { LogoutCard } from "~/components/logout-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
+import { SelectField } from "~/components/forms/select-field";
+import { DateField } from "~/components/forms/date-field";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
 import { useThemeColors } from "~/lib/colors";
@@ -16,6 +18,9 @@ import { getInitials } from "~/lib/utils/helpers";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import {
   useGetStudentDashboard,
+  useStudentBloodGroups,
+  useStudentCountries,
+  useStudentStates,
   useUpdateStudentProfile,
 } from "~/features/student/hooks";
 import { useGetProfile } from "~/features/auth/hooks";
@@ -30,6 +35,11 @@ import {
   useSubmitEditRequest,
 } from "~/features/edit-requests/hooks";
 
+const GENDER_OPTIONS = [
+  { label: "Male", value: "male" },
+  { label: "Female", value: "female" },
+];
+
 const EMPTY_PROFILE: StudentProfile = {
   admissionNumber: "",
   fullName: "",
@@ -42,6 +52,13 @@ const EMPTY_PROFILE: StudentProfile = {
   term: "",
   class: "",
   classArm: "",
+  dateOfBirth: "",
+  gender: "",
+  nationality: "",
+  stateOfOrigin: "",
+  lgaOfOrigin: "",
+  bloodGroupId: "",
+  schoolName: "",
 };
 
 function diffProfile(
@@ -100,6 +117,9 @@ export default function ProfileScreen() {
     useSubmitEditRequest();
   const { mutate: updateProfile, isPending: isUpdatingProfile } =
     useUpdateStudentProfile();
+  const { data: countries } = useStudentCountries();
+  const { data: states } = useStudentStates();
+  const { data: bloodGroups } = useStudentBloodGroups();
 
   const {
     control,
@@ -116,6 +136,21 @@ export default function ProfileScreen() {
 
   const formProfile = watch();
   const visibleProfile = isEditing ? formProfile : currentProfile;
+  const nationalityOptions = (countries ?? []).map((country) => ({
+    label: country.name,
+    value: country.name,
+  }));
+  const stateOptions = (states ?? []).map((state) => ({
+    label: state.name,
+    value: state.name,
+  }));
+  const bloodGroupOptions = (bloodGroups ?? []).map((group) => ({
+    label: group.name,
+    value: group.id,
+  }));
+  const bloodGroupLabel =
+    bloodGroupOptions.find((option) => option.value === currentProfile.bloodGroupId)
+      ?.label ?? currentProfile.bloodGroupId;
 
   useEffect(() => {
     if (!profile) return;
@@ -417,6 +452,90 @@ export default function ProfileScreen() {
                 .filter(Boolean)
                 .join(" · ")}
               icon="people-outline"
+            />
+          </View>
+        )}
+      </Card>
+
+      <Card className="gap-4 rounded-[28px] p-5">
+        <View className="gap-1">
+          <Text className="text-xl font-bold text-foreground">Bio data</Text>
+          <Text className="text-sm text-muted-foreground">
+            Required before you can view your results.
+          </Text>
+        </View>
+
+        {isEditing ? (
+          <View className="gap-4">
+            <DateField
+              control={control}
+              name="dateOfBirth"
+              label="Date of birth"
+              dateOnly
+            />
+            <SelectField
+              control={control}
+              name="gender"
+              label="Gender"
+              options={GENDER_OPTIONS}
+              placeholder="Select gender"
+            />
+            <SelectField
+              control={control}
+              name="nationality"
+              label="Nationality"
+              options={nationalityOptions}
+              placeholder="Select nationality"
+            />
+            <SelectField
+              control={control}
+              name="stateOfOrigin"
+              label="State of origin"
+              options={stateOptions}
+              placeholder="Select state of origin"
+            />
+            <FormField
+              control={control}
+              name="lgaOfOrigin"
+              label="LGA of origin"
+              type="text"
+            />
+            <SelectField
+              control={control}
+              name="bloodGroupId"
+              label="Blood group"
+              options={bloodGroupOptions}
+              placeholder="Select blood group"
+            />
+          </View>
+        ) : (
+          <View className="gap-3">
+            <ProfileInfoRow
+              label="Date of birth"
+              value={currentProfile.dateOfBirth}
+              icon="calendar-outline"
+            />
+            <ProfileInfoRow
+              label="Gender"
+              value={currentProfile.gender}
+              icon="male-female-outline"
+            />
+            <ProfileInfoRow
+              label="Nationality"
+              value={currentProfile.nationality}
+              icon="flag-outline"
+            />
+            <ProfileInfoRow
+              label="State / LGA of origin"
+              value={[currentProfile.stateOfOrigin, currentProfile.lgaOfOrigin]
+                .filter(Boolean)
+                .join(" · ")}
+              icon="location-outline"
+            />
+            <ProfileInfoRow
+              label="Blood group"
+              value={bloodGroupLabel}
+              icon="water-outline"
             />
           </View>
         )}

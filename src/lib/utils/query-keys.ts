@@ -54,6 +54,12 @@ export const QUERY_KEYS = {
     byChild: (admissionNumber?: string) =>
       ["editRequests", admissionNumber ?? "self"] as const,
   },
+  school: {
+    branding: ["school", "branding"] as const,
+  },
+  resultPins: {
+    byStudent: (studentId: string) => ["resultPins", studentId] as const,
+  },
   staffStudents: {
     ...createQueryKeys("staffStudents"),
     skillTypes: (studentId: string) =>

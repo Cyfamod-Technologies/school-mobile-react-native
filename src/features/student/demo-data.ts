@@ -13,6 +13,13 @@ export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
     term: "3rd",
     class: "SS 2",
     classArm: "Commercial",
+    dateOfBirth: "2008-04-12",
+    gender: "female",
+    nationality: "Nigerian",
+    stateOfOrigin: "Lagos",
+    lgaOfOrigin: "Ikeja",
+    bloodGroupId: "demo-blood-group-o-positive",
+    schoolName: "Bright Future Academy",
   },
   subjects: [
     "Christian Religious Studies",
@@ -53,6 +60,15 @@ const DEMO_SECOND_CHILD_DASHBOARD: StudentDashboard = {
     term: "3rd",
     class: "JSS 3",
     classArm: "Gold",
+    // Left blank on purpose so demo mode also shows the "complete your
+    // bio-data" flow for this child.
+    dateOfBirth: "",
+    gender: "",
+    nationality: "",
+    stateOfOrigin: "",
+    lgaOfOrigin: "",
+    bloodGroupId: "",
+    schoolName: "Bright Future Academy",
   },
   subjects: [
     "Christian Religious Studies",

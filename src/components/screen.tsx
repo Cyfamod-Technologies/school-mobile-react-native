@@ -27,6 +27,13 @@ interface ScreenProps extends Omit<ScrollViewProps, "contentContainerStyle"> {
   className?: string;
   /** Extra styles merged onto (and able to override) the default content styles. */
   contentContainerStyle?: StyleProp<ViewStyle>;
+  /**
+   * Optional fixed content rendered above the scrollable area — stays
+   * pinned in place while `children` scrolls underneath it. Receives the
+   * same top safe-area inset and horizontal padding the screen would
+   * otherwise apply to its first scrollable child.
+   */
+  header?: ReactNode;
 }
 
 // Default spacing — tweak here once and every Screen updates.
@@ -59,37 +66,54 @@ export function Screen({
   padded = true,
   className,
   contentContainerStyle,
+  header,
   ...rest
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
 
+  const topInset = (variant === "detail"
+    ? DETAIL_TOP
+    : insets.top + SCREEN_TOP) as number;
+
   const defaultContentStyle: ViewStyle = {
-    paddingTop: (variant === "detail"
-      ? DETAIL_TOP
-      : insets.top + SCREEN_TOP) as number,
+    // The header (when present) already consumes the top safe-area inset,
+    // so the scrollable content only needs the normal content gap above it.
+    paddingTop: header ? CONTENT_GAP : topInset,
     paddingBottom: insets.bottom + BOTTOM,
     ...(padded ? { paddingHorizontal: H_PADDING, gap: CONTENT_GAP } : {}),
   };
 
-  if (!scroll) {
-    return (
-      <View
-        className={cn("flex-1 bg-background", className)}
-        style={[{ flex: 1 }, defaultContentStyle, contentContainerStyle]}
-      >
-        {children}
-      </View>
-    );
-  }
-
-  return (
+  const body = !scroll ? (
+    <View
+      className={cn("flex-1 bg-background", !header && className)}
+      style={[{ flex: 1 }, defaultContentStyle, contentContainerStyle]}
+    >
+      {children}
+    </View>
+  ) : (
     <RNScrollView
-      className={cn("flex-1 bg-background", className)}
+      className={cn("flex-1 bg-background", !header && className)}
       contentContainerStyle={[defaultContentStyle, contentContainerStyle]}
       keyboardShouldPersistTaps="handled"
       {...rest}
     >
       {children}
     </RNScrollView>
+  );
+
+  if (!header) return body;
+
+  return (
+    <View className={cn("flex-1 bg-background", className)}>
+      <View
+        style={{
+          paddingTop: topInset,
+          ...(padded ? { paddingHorizontal: H_PADDING } : {}),
+        }}
+      >
+        {header}
+      </View>
+      {body}
+    </View>
   );
 }

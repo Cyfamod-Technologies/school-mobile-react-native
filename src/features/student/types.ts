@@ -20,6 +20,30 @@ export interface StudentProfile {
   term: string;
   class: string;
   classArm: string;
+  /** Bio-data required before a student can view/download their results. */
+  dateOfBirth: string;
+  gender: string;
+  nationality: string;
+  stateOfOrigin: string;
+  lgaOfOrigin: string;
+  bloodGroupId: string;
+  /** The school the student belongs to — shown as a branding indicator. */
+  schoolName: string;
+  schoolLogoUrl?: string;
+}
+
+/** Bio-data fields that must be filled before a student can view results. */
+const REQUIRED_BIO_DATA_FIELDS = [
+  "dateOfBirth",
+  "gender",
+  "nationality",
+  "stateOfOrigin",
+  "lgaOfOrigin",
+  "bloodGroupId",
+] as const satisfies readonly (keyof StudentProfile)[];
+
+export function isBioDataComplete(profile: StudentProfile): boolean {
+  return REQUIRED_BIO_DATA_FIELDS.every((field) => profile[field].trim().length > 0);
 }
 
 export interface StudentResultDownload {
