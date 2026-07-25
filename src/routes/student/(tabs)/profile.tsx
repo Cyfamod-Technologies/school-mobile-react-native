@@ -5,7 +5,6 @@ import * as ImagePicker from "expo-image-picker";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
-import { BackButton } from "~/components/back-button";
 import { LogoutCard } from "~/components/logout-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
@@ -224,7 +223,6 @@ export default function ProfileScreen() {
   if (!storedRole) {
     return (
       <Screen className="bg-muted">
-        <BackButton returnTo="dashboard" />
         <Card className="rounded-[28px] p-5">
           <Text className="text-lg font-bold text-foreground">
             Loading profile…
@@ -240,8 +238,6 @@ export default function ProfileScreen() {
         contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
         className="bg-muted"
       >
-        <BackButton returnTo="dashboard" />
-
         <View className="gap-1">
           <Text className="text-3xl font-bold text-foreground">Profile</Text>
           <Text className="text-sm text-muted-foreground">
@@ -280,8 +276,6 @@ export default function ProfileScreen() {
         contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
         className="bg-muted"
       >
-        <BackButton returnTo="dashboard" />
-
         <Card className="gap-3 rounded-[28px] p-5">
           <Text className="text-lg font-bold text-foreground">
             {isLoading ? "Loading profile…" : "Could not load profile"}
@@ -304,40 +298,39 @@ export default function ProfileScreen() {
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
+      header={
+        <View className="flex-row items-center gap-4 bg-muted pb-3">
+          <View>
+            <ProfileAvatar
+              fullName={visibleProfile.fullName}
+              imageUrl={visibleProfile.profileImageUrl}
+            />
+            {isEditing && (
+              <Pressable
+                onPress={pickProfileImage}
+                className="absolute bottom-0 right-0 h-11 w-11 items-center justify-center rounded-2xl bg-card"
+                style={cardShadow}
+                accessibilityLabel="Choose profile image"
+              >
+                <Ionicons
+                  name="camera-outline"
+                  size={21}
+                  color={colors.foreground}
+                />
+              </Pressable>
+            )}
+          </View>
+          <View className="flex-1 gap-0.5">
+            <Text className="text-xl font-bold text-foreground">
+              {visibleProfile.fullName}
+            </Text>
+            <Text className="text-sm text-muted-foreground">
+              {visibleProfile.admissionNumber}
+            </Text>
+          </View>
+        </View>
+      }
     >
-      <BackButton returnTo="dashboard" />
-
-      <View className="items-center gap-4">
-        <View>
-          <ProfileAvatar
-            fullName={visibleProfile.fullName}
-            imageUrl={visibleProfile.profileImageUrl}
-          />
-          {isEditing && (
-            <Pressable
-              onPress={pickProfileImage}
-              className="absolute bottom-0 right-0 h-11 w-11 items-center justify-center rounded-2xl bg-card"
-              style={cardShadow}
-              accessibilityLabel="Choose profile image"
-            >
-              <Ionicons
-                name="camera-outline"
-                size={21}
-                color={colors.foreground}
-              />
-            </Pressable>
-          )}
-        </View>
-        <View className="items-center">
-          <Text className="text-xl font-bold text-foreground">
-            {visibleProfile.fullName}
-          </Text>
-          <Text className="text-sm text-muted-foreground">
-            {visibleProfile.admissionNumber}
-          </Text>
-        </View>
-      </View>
-
       {isDemoModeEnabled && pendingRequest && !isEditing && (
         <View
           className="border-primary/30 bg-primary/10 flex-row items-center gap-3 rounded-[28px] border p-4"
@@ -369,7 +362,7 @@ export default function ProfileScreen() {
             className="rounded-full bg-muted px-4 py-2 disabled:opacity-50"
           >
             <Text className="text-sm font-bold text-foreground">
-              {isEditing ? "Cancel" : "Edit"}
+              {isEditing ? "Cancel" : "Edit Bio"}
             </Text>
           </Pressable>
         </View>
@@ -393,28 +386,10 @@ export default function ProfileScreen() {
             />
             <FormField
               control={control}
-              name="email"
-              label="Guardian email"
-              type="email"
-            />
-            <FormField
-              control={control}
               name="address"
               label="Address"
               type="text"
               multiline
-            />
-            <FormField
-              control={control}
-              name="guardianName"
-              label="Guardian name"
-              type="text"
-            />
-            <FormField
-              control={control}
-              name="guardianPhone"
-              label="Guardian phone"
-              type="phone"
             />
             <Button
               onPress={handleSubmit(handleSave)}
@@ -437,24 +412,29 @@ export default function ProfileScreen() {
               icon="person-outline"
             />
             <ProfileInfoRow
-              label="Guardian email"
-              value={currentProfile.email}
-              icon="mail-outline"
-            />
-            <ProfileInfoRow
               label="Address"
               value={currentProfile.address}
               icon="home-outline"
             />
-            <ProfileInfoRow
-              label="Guardian"
-              value={[currentProfile.guardianName, currentProfile.guardianPhone]
-                .filter(Boolean)
-                .join(" · ")}
-              icon="people-outline"
-            />
           </View>
         )}
+
+        {/* Guardian contact details are managed by the school, not the
+            student — always shown read-only regardless of edit mode. */}
+        <View className="gap-3">
+          <ProfileInfoRow
+            label="Guardian email"
+            value={currentProfile.email}
+            icon="mail-outline"
+          />
+          <ProfileInfoRow
+            label="Guardian"
+            value={[currentProfile.guardianName, currentProfile.guardianPhone]
+              .filter(Boolean)
+              .join(" · ")}
+            icon="people-outline"
+          />
+        </View>
       </Card>
 
       <Card className="gap-4 rounded-[28px] p-5">

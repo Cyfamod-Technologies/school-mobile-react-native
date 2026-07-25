@@ -237,9 +237,8 @@ const StudentService = {
       "lgaOfOrigin",
       "bloodGroupId",
     ].some((key) => key in changes);
-    const parentChanged = ["guardianName", "guardianPhone", "email"].some(
-      (key) => key in changes,
-    );
+    // Guardian name/phone/email are read-only for students — the school
+    // manages them, so this path never syncs a "parent" update from here.
     const requests: Promise<unknown>[] = [];
 
     if (studentChanged) {
@@ -278,24 +277,6 @@ const StudentService = {
       } else {
         requests.push(axiosPrivate.post("/student/profile/update", payload));
       }
-    }
-
-    if (parentChanged) {
-      if (!next.guardianName.trim() || !next.guardianPhone.trim()) {
-        throw new Error(
-          "Guardian name and phone are required to update guardian details.",
-        );
-      }
-      const name = splitName(next.guardianName);
-      requests.push(
-        StudentService.updateParent({
-          firstName: name.firstName,
-          middleName: name.middleName || undefined,
-          lastName: name.lastName,
-          phone: next.guardianPhone,
-          email: next.email || undefined,
-        }),
-      );
     }
 
     await Promise.all(requests);
@@ -415,6 +396,11 @@ const StudentService = {
       term_id: term,
       pin_code: pin,
     });
+
+    if (!data.results || data.results.length === 0) {
+      throw new Error("Invalid or expired result PIN.");
+    }
+
     return {
       fileName: `student-result-${session}-${term}.html`,
       sessionId: session,

@@ -190,7 +190,7 @@ export default function ResultsScreen() {
 
         <Button
           onPress={handleSubmit(handleViewResult)}
-          disabled={!isValid}
+          disabled={!isValid || Boolean(validatedResult) || validateResult.isPending}
           loading={validateResult.isPending}
         >
           View Result
@@ -250,6 +250,12 @@ export default function ResultsScreen() {
           ) : (
             <Text className="text-sm text-muted-foreground">
               No result rows were returned for this session and term.
+            </Text>
+          )}
+
+          {downloadResult.error && (
+            <Text className="text-sm text-destructive">
+              {downloadResult.error.message}
             </Text>
           )}
 

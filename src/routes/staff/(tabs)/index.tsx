@@ -127,7 +127,7 @@ export default function DashboardScreen() {
 
           <View className="bg-secondary-foreground/10 h-px" />
 
-          <View className="flex-row">
+          <View className="flex-row gap-4">
             {admin ? (
               <>
                 <HeroStat label="Students" value={dash(adminTotalStudents)} />
