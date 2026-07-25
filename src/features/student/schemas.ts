@@ -34,5 +34,22 @@ export const studentProfileSchema = z.object({
   schoolName: z.string(),
 });
 
+export const personalInfoSchema = studentProfileSchema.pick({
+  fullName: true,
+  address: true,
+  profileImageUrl: true,
+});
+
+export const biodataSchema = studentProfileSchema.pick({
+  dateOfBirth: true,
+  gender: true,
+  nationality: true,
+  stateOfOrigin: true,
+  lgaOfOrigin: true,
+  bloodGroupId: true,
+});
+
 export type ResultRequestFormValues = z.infer<typeof resultRequestSchema>;
 export type StudentProfileFormValues = z.infer<typeof studentProfileSchema>;
+export type PersonalInfoFormValues = z.infer<typeof personalInfoSchema>;
+export type BiodataFormValues = z.infer<typeof biodataSchema>;

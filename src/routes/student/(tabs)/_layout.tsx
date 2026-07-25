@@ -1,10 +1,14 @@
-import { Tabs } from "expo-router";
+import { useRef, useState } from "react";
+import { router, Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeStore } from "~/lib/stores/theme-store";
+import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { darkColors, lightColors } from "~/lib/colors";
 import { ChildSwitcherHeader } from "~/components/child-switcher";
-import { useParentChildren } from "~/features/student/hooks";
+import { AlertModal } from "~/components/ui/alert-modal";
+import { useGetStudentDashboard, useParentChildren } from "~/features/student/hooks";
+import { isBiodataComplete } from "~/features/student/utils";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -46,7 +50,16 @@ export default function TabLayout() {
   const { children } = useParentChildren();
   const showChildSwitcher = children.length > 1;
 
+  const { data: dashboard } = useGetStudentDashboard();
+  const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
+  const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
+
+  const [showBiodataModal, setShowBiodataModal] = useState(false);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const pendingNavigation = useRef<(() => void) | null>(null);
+
   return (
+    <>
     <Tabs
       screenOptions={{
         headerShown: showChildSwitcher,
@@ -96,11 +109,35 @@ export default function TabLayout() {
           listeners={({ navigation }) => ({
             tabPress: (e) => {
               e.preventDefault();
-              if (name === "assignment") {
-                navigation.navigate(name, { screen: "index" });
-              } else {
-                navigation.navigate(name);
+
+              const navigateToTab = () => {
+                if (name === "assignment") {
+                  navigation.navigate(name, { screen: "index" });
+                } else if (
+                  name === "results" &&
+                  dashboard &&
+                  !isBiodataComplete(dashboard.profile)
+                ) {
+                  setShowBiodataModal(true);
+                } else {
+                  navigation.navigate(name);
+                }
+              };
+
+              const state = navigation.getState();
+              const currentRouteName = state?.routes[state.index]?.name;
+
+              if (
+                currentRouteName === "profile" &&
+                name !== "profile" &&
+                hasUnsavedChanges
+              ) {
+                pendingNavigation.current = navigateToTab;
+                setShowDiscardModal(true);
+                return;
               }
+
+              navigateToTab();
             },
           })}
         />
@@ -110,5 +147,38 @@ export default function TabLayout() {
           above the TABS array. Re-add an entry to TABS to bring it back. */}
       <Tabs.Screen name="assignment" options={{ href: null }} />
     </Tabs>
+
+      <AlertModal
+        visible={showBiodataModal}
+        icon="person-circle-outline"
+        title="Complete Your Biodata"
+        description="Please fill in your biodata in order to access your results."
+        actionLabel="Complete Biodata"
+        onAction={() => {
+          setShowBiodataModal(false);
+          router.push("./profile");
+        }}
+        onClose={() => setShowBiodataModal(false)}
+      />
+
+      <AlertModal
+        visible={showDiscardModal}
+        icon="warning-outline"
+        title="Discard changes?"
+        description="You have unsaved changes. Leaving now will discard them."
+        actionLabel="Discard"
+        onAction={() => {
+          requestDiscard();
+          setShowDiscardModal(false);
+          pendingNavigation.current?.();
+          pendingNavigation.current = null;
+        }}
+        secondaryLabel="Keep editing"
+        onSecondary={() => {
+          setShowDiscardModal(false);
+          pendingNavigation.current = null;
+        }}
+      />
+    </>
   );
 }

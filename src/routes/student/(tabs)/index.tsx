@@ -142,23 +142,12 @@ export default function DashboardScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
       className="bg-muted"
       header={
-        <View className="pb-3">
+        <View className="border-b border-border pb-4">
           <SchoolBrandingBar
             name={dashboard.profile.schoolName}
             logoUrl={dashboard.profile.schoolLogoUrl}
           />
-          <View className="flex-row items-center justify-between">
-            <View className="flex-1 gap-1.5">
-              <Text className="text-2xl font-bold text-foreground">
-                {greeting()}, {firstName}
-              </Text>
-              <View className="flex-row">
-                <Badge
-                  label={`${dashboard.profile.class} ${dashboard.profile.classArm}`}
-                  variant="outline"
-                />
-              </View>
-            </View>
+          <View className="flex-row items-center gap-3">
             <Pressable
               onPress={() => router.push("./profile")}
               className="rounded-full"
@@ -171,6 +160,26 @@ export default function DashboardScreen() {
                 size="lg"
               />
             </Pressable>
+            <View className="flex-1 gap-1.5">
+              <Text className="text-lg font-bold text-foreground">
+                {greeting()}, {firstName}
+              </Text>
+              <View className="flex-row">
+                <Badge
+                  label={`${dashboard.profile.class} ${dashboard.profile.classArm}`}
+                  variant="outline"
+                />
+              </View>
+            </View>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="bg-muted rounded-full"
+              textClassName="text-muted-foreground text-xs"
+              onPress={() => router.push("./profile")}
+            >
+              Edit Bio
+            </Button>
           </View>
         </View>
       }

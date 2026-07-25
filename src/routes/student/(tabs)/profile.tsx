@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Image, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
@@ -13,6 +13,7 @@ import { DateField } from "~/components/forms/date-field";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
 import { useThemeColors } from "~/lib/colors";
+import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { getInitials } from "~/lib/utils/helpers";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import {
@@ -26,7 +27,10 @@ import { useGetProfile } from "~/features/auth/hooks";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import type { StudentProfile } from "~/features/student/types";
 import {
-  studentProfileSchema,
+  biodataSchema,
+  personalInfoSchema,
+  type BiodataFormValues,
+  type PersonalInfoFormValues,
   type StudentProfileFormValues,
 } from "~/features/student/schemas";
 import {
@@ -60,14 +64,28 @@ const EMPTY_PROFILE: StudentProfile = {
   schoolName: "",
 };
 
-function diffProfile(
-  before: StudentProfileFormValues,
-  after: StudentProfileFormValues,
-): Partial<StudentProfileFormValues> {
-  const changes: Partial<StudentProfileFormValues> = {};
-  for (const key of Object.keys(after) as (keyof StudentProfileFormValues)[]) {
+const PERSONAL_INFO_KEYS = personalInfoSchema.keyof().options;
+const BIODATA_KEYS = biodataSchema.keyof().options;
+
+function pick<T extends object, K extends keyof T>(
+  source: T,
+  keys: readonly K[],
+): Pick<T, K> {
+  const result = {} as Pick<T, K>;
+  for (const key of keys) {
+    result[key] = source[key];
+  }
+  return result;
+}
+
+function diffValues<T extends Record<string, unknown>>(
+  before: T,
+  after: T,
+): Partial<T> {
+  const changes: Partial<T> = {};
+  for (const key of Object.keys(after) as (keyof T)[]) {
     if (after[key] !== before[key]) {
-      (changes as Record<string, unknown>)[key] = after[key];
+      changes[key] = after[key];
     }
   }
   return changes;
@@ -101,9 +119,16 @@ export default function ProfileScreen() {
   const colors = useThemeColors();
   const { data, isLoading, error, refetch } = useGetStudentDashboard();
   const profile = data?.profile;
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditingPersonal, setIsEditingPersonal] = useState(false);
+  const [isEditingBiodata, setIsEditingBiodata] = useState(false);
   const [currentProfile, setCurrentProfile] =
     useState<StudentProfileFormValues>(EMPTY_PROFILE);
+
+  const setHasUnsavedChanges = useProfileEditStore(
+    (s) => s.setHasUnsavedChanges,
+  );
+  const discardSignal = useProfileEditStore((s) => s.discardSignal);
+  const discardSignalRef = useRef(discardSignal);
 
   const storedRole = useAuthStore((s) => s.role);
   const role = storedRole ?? "student";
@@ -120,21 +145,21 @@ export default function ProfileScreen() {
   const { data: states } = useStudentStates();
   const { data: bloodGroups } = useStudentBloodGroups();
 
-  const {
-    control,
-    handleSubmit,
-    reset,
-    setValue,
-    watch,
-    formState: { isValid },
-  } = useForm<StudentProfileFormValues>({
-    resolver: zodResolver(studentProfileSchema),
+  const personalForm = useForm<PersonalInfoFormValues>({
+    resolver: zodResolver(personalInfoSchema),
     mode: "onChange",
-    defaultValues: currentProfile,
+    defaultValues: pick(currentProfile, PERSONAL_INFO_KEYS),
   });
 
-  const formProfile = watch();
-  const visibleProfile = isEditing ? formProfile : currentProfile;
+  const biodataForm = useForm<BiodataFormValues>({
+    resolver: zodResolver(biodataSchema),
+    mode: "onChange",
+    defaultValues: pick(currentProfile, BIODATA_KEYS),
+  });
+
+  const personalValues = personalForm.watch();
+  const visiblePersonal = isEditingPersonal ? personalValues : currentProfile;
+
   const nationalityOptions = (countries ?? []).map((country) => ({
     label: country.name,
     value: country.name,
@@ -148,14 +173,51 @@ export default function ProfileScreen() {
     value: group.id,
   }));
   const bloodGroupLabel =
-    bloodGroupOptions.find((option) => option.value === currentProfile.bloodGroupId)
-      ?.label ?? currentProfile.bloodGroupId;
+    bloodGroupOptions.find(
+      (option) => option.value === currentProfile.bloodGroupId,
+    )?.label ?? currentProfile.bloodGroupId;
 
   useEffect(() => {
     if (!profile) return;
     setCurrentProfile(profile);
-    reset(profile);
-  }, [profile, reset]);
+    personalForm.reset(pick(profile, PERSONAL_INFO_KEYS));
+    biodataForm.reset(pick(profile, BIODATA_KEYS));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile]);
+
+  useEffect(() => {
+    setHasUnsavedChanges(
+      personalForm.formState.isDirty || biodataForm.formState.isDirty,
+    );
+  }, [
+    personalForm.formState.isDirty,
+    biodataForm.formState.isDirty,
+    setHasUnsavedChanges,
+  ]);
+
+  useEffect(() => {
+    return () => setHasUnsavedChanges(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleCancelPersonal = () => {
+    personalForm.reset(pick(currentProfile, PERSONAL_INFO_KEYS));
+    setIsEditingPersonal(false);
+  };
+
+  const handleCancelBiodata = () => {
+    biodataForm.reset(pick(currentProfile, BIODATA_KEYS));
+    setIsEditingBiodata(false);
+  };
+
+  useEffect(() => {
+    if (discardSignal !== discardSignalRef.current) {
+      discardSignalRef.current = discardSignal;
+      handleCancelPersonal();
+      handleCancelBiodata();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discardSignal]);
 
   const pickProfileImage = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -177,16 +239,19 @@ export default function ProfileScreen() {
 
     if (result.canceled || !result.assets[0]?.uri) return;
 
-    setValue("profileImageUrl", result.assets[0].uri, {
+    personalForm.setValue("profileImageUrl", result.assets[0].uri, {
       shouldDirty: true,
       shouldValidate: true,
     });
   };
 
-  const handleSave = (values: StudentProfileFormValues) => {
-    const changes = diffProfile(currentProfile, values);
+  const handleSavePersonal = (values: PersonalInfoFormValues) => {
+    const changes = diffValues(
+      pick(currentProfile, PERSONAL_INFO_KEYS),
+      values,
+    );
     if (Object.keys(changes).length === 0) {
-      setIsEditing(false);
+      setIsEditingPersonal(false);
       return;
     }
 
@@ -195,8 +260,8 @@ export default function ProfileScreen() {
         { targetAdmissionNumber, requestedBy: role, changes },
         {
           onSuccess: () => {
-            reset(currentProfile);
-            setIsEditing(false);
+            personalForm.reset(pick(currentProfile, PERSONAL_INFO_KEYS));
+            setIsEditingPersonal(false);
           },
         },
       );
@@ -208,16 +273,43 @@ export default function ProfileScreen() {
       {
         onSuccess: (dashboard) => {
           setCurrentProfile(dashboard.profile);
-          reset(dashboard.profile);
-          setIsEditing(false);
+          personalForm.reset(pick(dashboard.profile, PERSONAL_INFO_KEYS));
+          setIsEditingPersonal(false);
         },
       },
     );
   };
 
-  const handleCancel = () => {
-    reset(currentProfile);
-    setIsEditing(false);
+  const handleSaveBiodata = (values: BiodataFormValues) => {
+    const changes = diffValues(pick(currentProfile, BIODATA_KEYS), values);
+    if (Object.keys(changes).length === 0) {
+      setIsEditingBiodata(false);
+      return;
+    }
+
+    if (isDemoModeEnabled) {
+      submitEditRequest(
+        { targetAdmissionNumber, requestedBy: role, changes },
+        {
+          onSuccess: () => {
+            biodataForm.reset(pick(currentProfile, BIODATA_KEYS));
+            setIsEditingBiodata(false);
+          },
+        },
+      );
+      return;
+    }
+
+    updateProfile(
+      { current: currentProfile, changes },
+      {
+        onSuccess: (dashboard) => {
+          setCurrentProfile(dashboard.profile);
+          biodataForm.reset(pick(dashboard.profile, BIODATA_KEYS));
+          setIsEditingBiodata(false);
+        },
+      },
+    );
   };
 
   if (!storedRole) {
@@ -298,58 +390,59 @@ export default function ProfileScreen() {
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
-      header={
-        <View className="flex-row items-center gap-4 bg-muted pb-3">
-          <View>
-            <ProfileAvatar
-              fullName={visibleProfile.fullName}
-              imageUrl={visibleProfile.profileImageUrl}
-            />
-            {isEditing && (
-              <Pressable
-                onPress={pickProfileImage}
-                className="absolute bottom-0 right-0 h-11 w-11 items-center justify-center rounded-2xl bg-card"
-                style={cardShadow}
-                accessibilityLabel="Choose profile image"
-              >
-                <Ionicons
-                  name="camera-outline"
-                  size={21}
-                  color={colors.foreground}
-                />
-              </Pressable>
-            )}
-          </View>
-          <View className="flex-1 gap-0.5">
-            <Text className="text-xl font-bold text-foreground">
-              {visibleProfile.fullName}
-            </Text>
-            <Text className="text-sm text-muted-foreground">
-              {visibleProfile.admissionNumber}
-            </Text>
-          </View>
-        </View>
-      }
     >
-      {isDemoModeEnabled && pendingRequest && !isEditing && (
-        <View
-          className="border-primary/30 bg-primary/10 flex-row items-center gap-3 rounded-[28px] border p-4"
-          style={cardShadow}
-        >
-          <View className="bg-primary/20 h-10 w-10 items-center justify-center rounded-2xl">
-            <Ionicons name="time-outline" size={20} color={colors.primary} />
-          </View>
-          <View className="flex-1 gap-0.5">
-            <Text className="text-sm font-bold text-foreground">
-              Awaiting admin approval
-            </Text>
-            <Text className="text-xs text-muted-foreground">
-              Your submitted changes will take effect once an admin reviews and
-              approves them.
-            </Text>
-          </View>
+      <View className="flex-col items-center gap-4 p-3">
+        <View>
+          <ProfileAvatar
+            fullName={visiblePersonal.fullName}
+            imageUrl={visiblePersonal.profileImageUrl}
+          />
+          {isEditingPersonal && (
+            <Pressable
+              onPress={pickProfileImage}
+              className="absolute bottom-0 right-0 h-11 w-11 items-center justify-center rounded-2xl bg-card"
+              style={cardShadow}
+              accessibilityLabel="Choose profile image"
+            >
+              <Ionicons
+                name="camera-outline"
+                size={21}
+                color={colors.foreground}
+              />
+            </Pressable>
+          )}
         </View>
-      )}
+        <View className="flex-1 gap-0.5">
+          <Text className="text-xl font-bold text-foreground">
+            {visiblePersonal.fullName}
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            {currentProfile.admissionNumber}
+          </Text>
+        </View>
+      </View>
+      {isDemoModeEnabled &&
+        pendingRequest &&
+        !isEditingPersonal &&
+        !isEditingBiodata && (
+          <View
+            className="border-primary/30 bg-primary/10 flex-row items-center gap-3 rounded-[28px] border p-4"
+            style={cardShadow}
+          >
+            <View className="bg-primary/20 h-10 w-10 items-center justify-center rounded-2xl">
+              <Ionicons name="time-outline" size={20} color={colors.primary} />
+            </View>
+            <View className="flex-1 gap-0.5">
+              <Text className="text-sm font-bold text-foreground">
+                Awaiting admin approval
+              </Text>
+              <Text className="text-xs text-muted-foreground">
+                Your submitted changes will take effect once an admin reviews
+                and approves them.
+              </Text>
+            </View>
+          </View>
+        )}
 
       <Card className="gap-4 rounded-[28px] p-5">
         <View className="flex-row items-center justify-between">
@@ -357,17 +450,23 @@ export default function ProfileScreen() {
             Personal info
           </Text>
           <Pressable
-            onPress={isEditing ? handleCancel : () => setIsEditing(true)}
-            disabled={!isEditing && isDemoModeEnabled && !!pendingRequest}
+            onPress={
+              isEditingPersonal
+                ? handleCancelPersonal
+                : () => setIsEditingPersonal(true)
+            }
+            disabled={
+              !isEditingPersonal && isDemoModeEnabled && !!pendingRequest
+            }
             className="rounded-full bg-muted px-4 py-2 disabled:opacity-50"
           >
             <Text className="text-sm font-bold text-foreground">
-              {isEditing ? "Cancel" : "Edit Bio"}
+              {isEditingPersonal ? "Cancel" : "Edit"}
             </Text>
           </Pressable>
         </View>
 
-        {isEditing ? (
+        {isEditingPersonal ? (
           <View className="gap-4">
             <View className="items-center gap-2 rounded-[24px] bg-muted p-4">
               <Text className="text-center text-sm text-muted-foreground">
@@ -379,21 +478,21 @@ export default function ProfileScreen() {
               </Text>
             </View>
             <FormField
-              control={control}
+              control={personalForm.control}
               name="fullName"
               label="Full name"
               type="text"
             />
             <FormField
-              control={control}
+              control={personalForm.control}
               name="address"
               label="Address"
               type="text"
               multiline
             />
             <Button
-              onPress={handleSubmit(handleSave)}
-              disabled={!isValid}
+              onPress={personalForm.handleSubmit(handleSavePersonal)}
+              disabled={!personalForm.formState.isValid}
               loading={isSubmittingEdit || isUpdatingProfile}
             >
               {isDemoModeEnabled ? "Submit for Approval" : "Save Changes"}
@@ -438,55 +537,79 @@ export default function ProfileScreen() {
       </Card>
 
       <Card className="gap-4 rounded-[28px] p-5">
-        <View className="gap-1">
-          <Text className="text-xl font-bold text-foreground">Bio data</Text>
-          <Text className="text-sm text-muted-foreground">
-            Required before you can view your results.
-          </Text>
+        <View className="flex-row items-center justify-between">
+          <View className="flex-1 gap-1">
+            <Text className="text-xl font-bold text-foreground">Bio data</Text>
+            <Text className="text-sm text-muted-foreground">
+              Required before you can view your results.
+            </Text>
+          </View>
+          <Pressable
+            onPress={
+              isEditingBiodata
+                ? handleCancelBiodata
+                : () => setIsEditingBiodata(true)
+            }
+            disabled={
+              !isEditingBiodata && isDemoModeEnabled && !!pendingRequest
+            }
+            className="rounded-full bg-muted px-4 py-2 disabled:opacity-50"
+          >
+            <Text className="text-sm font-bold text-foreground">
+              {isEditingBiodata ? "Cancel" : "Edit"}
+            </Text>
+          </Pressable>
         </View>
 
-        {isEditing ? (
+        {isEditingBiodata ? (
           <View className="gap-4">
             <DateField
-              control={control}
+              control={biodataForm.control}
               name="dateOfBirth"
               label="Date of birth"
               dateOnly
             />
             <SelectField
-              control={control}
+              control={biodataForm.control}
               name="gender"
               label="Gender"
               options={GENDER_OPTIONS}
               placeholder="Select gender"
             />
             <SelectField
-              control={control}
+              control={biodataForm.control}
               name="nationality"
               label="Nationality"
               options={nationalityOptions}
               placeholder="Select nationality"
             />
             <SelectField
-              control={control}
+              control={biodataForm.control}
               name="stateOfOrigin"
               label="State of origin"
               options={stateOptions}
               placeholder="Select state of origin"
             />
             <FormField
-              control={control}
+              control={biodataForm.control}
               name="lgaOfOrigin"
               label="LGA of origin"
               type="text"
             />
             <SelectField
-              control={control}
+              control={biodataForm.control}
               name="bloodGroupId"
               label="Blood group"
               options={bloodGroupOptions}
               placeholder="Select blood group"
             />
+            <Button
+              onPress={biodataForm.handleSubmit(handleSaveBiodata)}
+              disabled={!biodataForm.formState.isValid}
+              loading={isSubmittingEdit || isUpdatingProfile}
+            >
+              {isDemoModeEnabled ? "Submit for Approval" : "Save Changes"}
+            </Button>
           </View>
         ) : (
           <View className="gap-3">
