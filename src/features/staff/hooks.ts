@@ -8,6 +8,10 @@ import type {
   UpdateSchoolMediaParams,
 } from "./types";
 
+export function isAdminRole(role: string) {
+  return role.toLowerCase().includes("admin");
+}
+
 export function useGetStaffDashboard() {
   return useQuery<StaffDashboard, Error>({
     queryKey: QUERY_KEYS.staffDashboard.root,

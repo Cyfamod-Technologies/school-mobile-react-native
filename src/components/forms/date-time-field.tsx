@@ -90,9 +90,9 @@ export default function DateTimeField({
       <Pressable onPress={openPicker}>
         <View
           pointerEvents="none"
-          className={`h-12 flex-row items-center rounded-3xl border px-5 ${
+          className={`h-12 flex-row items-center rounded-3xl border bg-transparent px-5 ${
             error ? "border-destructive" : "border-border"
-          } bg-input`}
+          }`}
         >
           {value ? (
             <Text className="flex-1 text-base text-foreground">{value}</Text>

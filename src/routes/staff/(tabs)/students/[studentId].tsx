@@ -21,6 +21,7 @@ import {
   useSubmitStudentSkillRatings,
 } from "~/features/staff-students/hooks";
 import { useSessions, useTerms } from "~/features/reference-data/hooks";
+import { isAdminRole, useGetStaffDashboard } from "~/features/staff/hooks";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
 
 const RATING_OPTIONS: SelectOption[] = [1, 2, 3, 4, 5].map((rating) => ({
@@ -30,14 +31,6 @@ const RATING_OPTIONS: SelectOption[] = [1, 2, 3, 4, 5].map((rating) => ({
 
 const toOptions = (items?: { id: string; name: string }[]): SelectOption[] =>
   (items ?? []).map((item) => ({ label: item.name, value: item.id }));
-
-function SubjectChip({ subject }: { subject: string }) {
-  return (
-    <View className="rounded-full bg-muted px-3 py-2">
-      <Text className="text-xs font-semibold text-foreground">{subject}</Text>
-    </View>
-  );
-}
 
 function StudentAvatar({
   fullName,
@@ -132,55 +125,6 @@ function EditableSheet({
     >
       {isEditing ? editChildren : children}
     </BottomSheetModal>
-  );
-}
-
-function SubjectsSheet({
-  visible,
-  subjects,
-  onClose,
-}: {
-  visible: boolean;
-  subjects?: string[];
-  onClose: () => void;
-}) {
-  const [subjectsText, setSubjectsText] = useState((subjects ?? []).join(", "));
-  const draftSubjects = subjectsText
-    .split(",")
-    .map((subject) => subject.trim())
-    .filter(Boolean);
-
-  return (
-    <EditableSheet
-      visible={visible}
-      title="Subjects"
-      description="Subjects for the student's current class and arm."
-      onClose={onClose}
-      editChildren={
-        <Input
-          label="Subjects"
-          value={subjectsText}
-          onChangeText={setSubjectsText}
-          placeholder="Separate subjects with commas"
-          multiline
-        />
-      }
-    >
-      {draftSubjects.length > 0 ? (
-        <View className="flex-row flex-wrap gap-2">
-          {draftSubjects.map((subject) => (
-            <SubjectChip key={subject} subject={subject} />
-          ))}
-        </View>
-      ) : (
-        <ProfileInfoRow
-          label="Subjects"
-          value=""
-          icon="library-outline"
-          emptyLabel="No subjects added"
-        />
-      )}
-    </EditableSheet>
   );
 }
 
@@ -541,69 +485,13 @@ function TermCommentsSheet({
   );
 }
 
-function NotesSheet({
-  visible,
-  notes,
-  onClose,
-}: {
-  visible: boolean;
-  notes?: StaffStudentDetail["notes"];
-  onClose: () => void;
-}) {
-  const [notesText, setNotesText] = useState(
-    (notes ?? []).map((note) => `${note.label}: ${note.value}`).join("\n"),
-  );
-  const draftNotes = notesText
-    .split("\n")
-    .map((note) => note.trim())
-    .filter(Boolean);
-
-  return (
-    <EditableSheet
-      visible={visible}
-      title="Notes"
-      description="Important staff-visible notes for this student."
-      onClose={onClose}
-      editChildren={
-        <Input
-          label="Notes"
-          value={notesText}
-          onChangeText={setNotesText}
-          placeholder="Add one note per line"
-          multiline
-        />
-      }
-    >
-      {draftNotes.length > 0 ? (
-        draftNotes.map((note, index) => (
-          <ProfileInfoRow
-            key={`${note}-${index}`}
-            label={`Note ${index + 1}`}
-            value={note}
-            icon="information-circle-outline"
-          />
-        ))
-      ) : (
-        <ProfileInfoRow
-          label="Notes"
-          value=""
-          icon="information-circle-outline"
-          emptyLabel="No notes added"
-        />
-      )}
-    </EditableSheet>
-  );
-}
-
 export default function StudentDetailScreen() {
   const [openSection, setOpenSection] = useState<
     | "student-information"
     | "guardian"
-    | "subjects"
     | "skills-behaviour"
     | "attendance"
     | "term-comments"
-    | "notes"
     | "result-pin"
     | null
   >(null);
@@ -613,6 +501,8 @@ export default function StudentDetailScreen() {
   const { data: student, isLoading } = useGetStaffStudentDetail(
     studentId ?? "",
   );
+  const { data: staffDashboard } = useGetStaffDashboard();
+  const isAdmin = isAdminRole(staffDashboard?.profile.role ?? "");
 
   if (isLoading || !student) {
     return <LoadingState />;
@@ -658,13 +548,6 @@ export default function StudentDetailScreen() {
       />
 
       <SectionCard
-        title="Subjects"
-        description="Subjects for the student's current class and arm."
-        icon="library-outline"
-        onPress={() => setOpenSection("subjects")}
-      />
-
-      <SectionCard
         title="Skills & behaviour"
         description="Session and term skill ratings for this student."
         icon="sparkles-outline"
@@ -685,19 +568,14 @@ export default function StudentDetailScreen() {
         onPress={() => setOpenSection("term-comments")}
       />
 
-      <SectionCard
-        title="Notes"
-        description="Important staff-visible notes for this student."
-        icon="information-circle-outline"
-        onPress={() => setOpenSection("notes")}
-      />
-
-      <SectionCard
-        title="Result PIN"
-        description="Generate and manage result PINs for this student."
-        icon="key-outline"
-        onPress={() => setOpenSection("result-pin")}
-      />
+      {isAdmin && (
+        <SectionCard
+          title="Result PIN"
+          description="Generate and manage result PINs for this student."
+          icon="key-outline"
+          onPress={() => setOpenSection("result-pin")}
+        />
+      )}
 
       <StudentInfoSheet
         student={student}
@@ -707,11 +585,6 @@ export default function StudentDetailScreen() {
       <GuardianSheet
         student={student}
         visible={openSection === "guardian"}
-        onClose={() => setOpenSection(null)}
-      />
-      <SubjectsSheet
-        subjects={student.subjects}
-        visible={openSection === "subjects"}
         onClose={() => setOpenSection(null)}
       />
       <SkillsBehaviorSheet
@@ -728,16 +601,13 @@ export default function StudentDetailScreen() {
         visible={openSection === "term-comments"}
         onClose={() => setOpenSection(null)}
       />
-      <NotesSheet
-        notes={student.notes}
-        visible={openSection === "notes"}
-        onClose={() => setOpenSection(null)}
-      />
-      <ResultPinSheet
-        studentId={student.id}
-        visible={openSection === "result-pin"}
-        onClose={() => setOpenSection(null)}
-      />
+      {isAdmin && (
+        <ResultPinSheet
+          studentId={student.id}
+          visible={openSection === "result-pin"}
+          onClose={() => setOpenSection(null)}
+        />
+      )}
     </Screen>
   );
 }
