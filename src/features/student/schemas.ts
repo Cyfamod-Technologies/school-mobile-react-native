@@ -34,13 +34,12 @@ export const studentProfileSchema = z.object({
   schoolName: z.string(),
 });
 
-export const personalInfoSchema = studentProfileSchema.pick({
+// Personal info + bio data are edited together by the student in one form;
+// guardian and academic info are always read-only for the student.
+export const editableProfileSchema = studentProfileSchema.pick({
   fullName: true,
   address: true,
   profileImageUrl: true,
-});
-
-export const biodataSchema = studentProfileSchema.pick({
   dateOfBirth: true,
   gender: true,
   nationality: true,
@@ -51,5 +50,4 @@ export const biodataSchema = studentProfileSchema.pick({
 
 export type ResultRequestFormValues = z.infer<typeof resultRequestSchema>;
 export type StudentProfileFormValues = z.infer<typeof studentProfileSchema>;
-export type PersonalInfoFormValues = z.infer<typeof personalInfoSchema>;
-export type BiodataFormValues = z.infer<typeof biodataSchema>;
+export type EditableProfileFormValues = z.infer<typeof editableProfileSchema>;
