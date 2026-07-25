@@ -142,7 +142,7 @@ export default function DashboardScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
       className="bg-muted"
       header={
-        <View className="bg-muted pb-3">
+        <View className="pb-3">
           <SchoolBrandingBar
             name={dashboard.profile.schoolName}
             logoUrl={dashboard.profile.schoolLogoUrl}
