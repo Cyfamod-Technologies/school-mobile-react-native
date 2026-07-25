@@ -3,6 +3,7 @@ import axiosRetry, { exponentialDelay, isNetworkError } from "axios-retry";
 import { getToken, deleteToken } from "~/lib/secure-storage";
 import { router } from "expo-router";
 import { logger } from "~/lib/utils/logger";
+import { useUnauthorizedStore } from "~/hooks/use-unauthorized-store";
 import {
   createLogId,
   debugStore,
@@ -68,6 +69,13 @@ axiosPrivate.interceptors.response.use(
         message === "Token is blacklisted"
       ) {
         await logout();
+      } else if (message === "Unauthenticated.") {
+        // The backend's default guard-failure message — surfaces when a
+        // signed-in role hits an endpoint/resource it isn't permitted to
+        // access. Distinct from endpoints with their own 401 business-logic
+        // messages (e.g. "Current password is incorrect"), which callers
+        // already handle locally via handleApiError and should keep doing.
+        useUnauthorizedStore.getState().show(message);
       }
     }
 

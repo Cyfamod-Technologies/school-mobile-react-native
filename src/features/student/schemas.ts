@@ -25,6 +25,13 @@ export const studentProfileSchema = z.object({
   term: z.string(),
   class: z.string(),
   classArm: z.string(),
+  dateOfBirth: z.string(),
+  gender: z.string(),
+  nationality: z.string(),
+  stateOfOrigin: z.string(),
+  lgaOfOrigin: z.string(),
+  bloodGroupId: z.string(),
+  schoolName: z.string(),
 });
 
 export type ResultRequestFormValues = z.infer<typeof resultRequestSchema>;

@@ -10,6 +10,7 @@ import { Avatar } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
+import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
 import { useGetStudentDashboard } from "~/features/student/hooks";
 import { useGetProfile } from "~/features/auth/hooks";
@@ -32,17 +33,17 @@ export default function DashboardScreen() {
   const { data, isLoading, error, refetch } = useGetStudentDashboard();
   const { data: parentAccount } = useGetProfile(role === "parent");
 
-  if (!role) {
-    return (
-      <Screen className="bg-muted">
-        <Card className="rounded-[28px] p-5">
-          <Text className="text-lg font-bold text-foreground">
-            Loading dashboard…
-          </Text>
-        </Card>
-      </Screen>
-    );
-  }
+  // if (!role) {
+  //   return (
+  //     <Screen className="bg-muted">
+  //       <Card className="rounded-[28px] p-5">
+  //         <Text className="text-lg font-bold text-foreground">
+  //           Loading dashboard…
+  //         </Text>
+  //       </Card>
+  //     </Screen>
+  //   );
+  // }
 
   if (role === "parent" && !isDemoModeEnabled) {
     const parentName =
@@ -121,6 +122,7 @@ export default function DashboardScreen() {
 
   const dashboard = data;
   const firstName = dashboard.profile.fullName.split(" ")[0] ?? "Student";
+  const subjects = [...new Set(dashboard.subjects)];
 
   const quickActions: { label: string; icon: Icon; onPress: () => void }[] = [
     {
@@ -139,34 +141,40 @@ export default function DashboardScreen() {
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
       className="bg-muted"
-    >
-      {/* Greeting header */}
-      <View className="flex-row items-center justify-between">
-        <View className="flex-1 gap-1.5">
-          <Text className="text-2xl font-bold text-foreground">
-            {greeting()}, {firstName}
-          </Text>
-          <View className="flex-row">
-            <Badge
-              label={`${dashboard.profile.class} ${dashboard.profile.classArm}`}
-              variant="outline"
-            />
+      header={
+        <View className="pb-3">
+          <SchoolBrandingBar
+            name={dashboard.profile.schoolName}
+            logoUrl={dashboard.profile.schoolLogoUrl}
+          />
+          <View className="flex-row items-center justify-between">
+            <View className="flex-1 gap-1.5">
+              <Text className="text-2xl font-bold text-foreground">
+                {greeting()}, {firstName}
+              </Text>
+              <View className="flex-row">
+                <Badge
+                  label={`${dashboard.profile.class} ${dashboard.profile.classArm}`}
+                  variant="outline"
+                />
+              </View>
+            </View>
+            <Pressable
+              onPress={() => router.push("./profile")}
+              className="rounded-full"
+              accessibilityRole="button"
+              accessibilityLabel="Open profile"
+            >
+              <Avatar
+                value={dashboard.profile.fullName}
+                src={dashboard.profile.profileImageUrl}
+                size="lg"
+              />
+            </Pressable>
           </View>
         </View>
-        <Pressable
-          onPress={() => router.push("./profile")}
-          className="rounded-full"
-          accessibilityRole="button"
-          accessibilityLabel="Open profile"
-        >
-          <Avatar
-            value={dashboard.profile.fullName}
-            src={dashboard.profile.profileImageUrl}
-            size="lg"
-          />
-        </Pressable>
-      </View>
-
+      }
+    >
       {/* Hero snapshot */}
       <View
         className="gap-5 rounded-[28px] bg-secondary p-5"
@@ -190,13 +198,10 @@ export default function DashboardScreen() {
 
         <View className="bg-secondary-foreground/10 h-px" />
 
-        <View className="flex-row">
+        <View className="flex-row gap-4">
           <HeroStat label="Class" value={dashboard.profile.class} />
           <HeroStat label="Arm" value={dashboard.profile.classArm} />
-          <HeroStat
-            label="Subjects"
-            value={String(dashboard.subjects.length)}
-          />
+          <HeroStat label="Subjects" value={String(subjects.length)} />
         </View>
       </View>
 
@@ -223,10 +228,10 @@ export default function DashboardScreen() {
               Subjects for your current class and arm.
             </Text>
           </View>
-          <Badge label={`${dashboard.subjects.length} total`} />
+          <Badge label={`${subjects.length} total`} />
         </View>
 
-        {dashboard.subjects.length === 0 ? (
+        {subjects.length === 0 ? (
           <View className="items-center gap-2 py-6">
             <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
               <Ionicons
@@ -241,7 +246,7 @@ export default function DashboardScreen() {
           </View>
         ) : (
           <View className="flex-row flex-wrap gap-2">
-            {dashboard.subjects.map((subject) => (
+            {subjects.map((subject) => (
               <Badge key={subject} label={subject} variant="outline" />
             ))}
           </View>

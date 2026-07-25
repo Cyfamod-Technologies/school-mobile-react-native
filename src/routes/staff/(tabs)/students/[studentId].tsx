@@ -13,6 +13,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { getInitials } from "~/lib/utils/helpers";
 import { StudentInfoSheet } from "~/features/staff-students/components/student-detail/student-info-sheet";
 import { GuardianSheet } from "~/features/staff-students/components/student-detail/guardian-sheet";
+import { ResultPinSheet } from "~/features/staff-students/components/student-detail/result-pin-sheet";
 import {
   useGetStaffStudentDetail,
   useGetStudentSkillRatings,
@@ -603,6 +604,7 @@ export default function StudentDetailScreen() {
     | "attendance"
     | "term-comments"
     | "notes"
+    | "result-pin"
     | null
   >(null);
   const { studentId } = useLocalSearchParams<{
@@ -690,6 +692,13 @@ export default function StudentDetailScreen() {
         onPress={() => setOpenSection("notes")}
       />
 
+      <SectionCard
+        title="Result PIN"
+        description="Generate and manage result PINs for this student."
+        icon="key-outline"
+        onPress={() => setOpenSection("result-pin")}
+      />
+
       <StudentInfoSheet
         student={student}
         visible={openSection === "student-information"}
@@ -722,6 +731,11 @@ export default function StudentDetailScreen() {
       <NotesSheet
         notes={student.notes}
         visible={openSection === "notes"}
+        onClose={() => setOpenSection(null)}
+      />
+      <ResultPinSheet
+        studentId={student.id}
+        visible={openSection === "result-pin"}
         onClose={() => setOpenSection(null)}
       />
     </Screen>

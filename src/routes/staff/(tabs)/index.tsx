@@ -10,10 +10,12 @@ import { Avatar } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
+import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
 import { useGetStaffDashboard } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
+import { useGetSchoolBranding } from "~/features/school/hooks";
 
 type Icon = React.ComponentProps<typeof Ionicons>["name"];
 type Href = Parameters<typeof router.push>[0];
@@ -32,6 +34,7 @@ function isAdminRole(role: string) {
 export default function DashboardScreen() {
   const colors = useThemeColors();
   const { data, isLoading } = useGetStaffDashboard();
+  const { data: schoolBranding } = useGetSchoolBranding();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
   const admin = isAdminRole(dashboard.profile.role);
@@ -71,27 +74,33 @@ export default function DashboardScreen() {
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
       className="bg-muted"
-    >
-      {/* Greeting header */}
-      <View className="flex-row items-center justify-between">
-        <View className="flex-1 gap-1.5">
-          <Text className="text-2xl font-bold text-foreground">
-            {greeting()}, {firstName}
-          </Text>
-          <View className="flex-row">
-            <Badge label={dashboard.profile.role} variant="outline" />
+      header={
+        <View className="pb-3">
+          <SchoolBrandingBar
+            name={schoolBranding?.name}
+            logoUrl={schoolBranding?.logoUrl}
+          />
+          <View className="flex-row items-center justify-between">
+            <View className="flex-1 gap-1.5">
+              <Text className="text-2xl font-bold text-foreground">
+                {greeting()}, {firstName}
+              </Text>
+              <View className="flex-row">
+                <Badge label={dashboard.profile.role} variant="outline" />
+              </View>
+            </View>
+            <Pressable
+              onPress={() => router.push("/profile" as Href)}
+              className="rounded-full"
+              accessibilityRole="button"
+              accessibilityLabel="Open profile"
+            >
+              <Avatar value={dashboard.profile.name} size="lg" />
+            </Pressable>
           </View>
         </View>
-        <Pressable
-          onPress={() => router.push("/profile" as Href)}
-          className="rounded-full"
-          accessibilityRole="button"
-          accessibilityLabel="Open profile"
-        >
-          <Avatar value={dashboard.profile.name} size="lg" />
-        </Pressable>
-      </View>
-
+      }
+    >
       {/* Hero snapshot */}
       {isLoadingSummary ? (
         <Skeleton className="h-40 rounded-[28px]" />
@@ -118,7 +127,7 @@ export default function DashboardScreen() {
 
           <View className="bg-secondary-foreground/10 h-px" />
 
-          <View className="flex-row">
+          <View className="flex-row gap-4">
             {admin ? (
               <>
                 <HeroStat label="Students" value={dash(adminTotalStudents)} />

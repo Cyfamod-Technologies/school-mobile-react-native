@@ -45,6 +45,14 @@ interface BackendStudent {
   school_class?: { name?: string | null } | null;
   class_arm?: { name?: string | null } | null;
   subjects?: { name?: string | null }[];
+  date_of_birth?: string | null;
+  gender?: string | null;
+  nationality?: string | null;
+  state_of_origin?: string | null;
+  lga_of_origin?: string | null;
+  blood_group_id?: string | null;
+  blood_group?: { id?: string | null; name?: string | null } | null;
+  school?: { name?: string | null; logo_url?: string | null } | null;
 }
 
 interface UpdateParentPayload {
@@ -90,6 +98,14 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
       term: student.current_term?.name ?? "",
       class: student.school_class?.name ?? "",
       classArm: student.class_arm?.name ?? "",
+      dateOfBirth: student.date_of_birth ?? "",
+      gender: student.gender ?? "",
+      nationality: student.nationality ?? "",
+      stateOfOrigin: student.state_of_origin ?? "",
+      lgaOfOrigin: student.lga_of_origin ?? "",
+      bloodGroupId: student.blood_group_id ?? student.blood_group?.id ?? "",
+      schoolName: student.school?.name ?? "",
+      schoolLogoUrl: student.school?.logo_url ?? undefined,
     },
     subjects: (student.subjects ?? [])
       .map((subject) => subject.name ?? "")
@@ -210,12 +226,19 @@ const StudentService = {
     }
 
     const next = { ...current, ...changes };
-    const studentChanged = ["fullName", "address", "profileImageUrl"].some(
-      (key) => key in changes,
-    );
-    const parentChanged = ["guardianName", "guardianPhone", "email"].some(
-      (key) => key in changes,
-    );
+    const studentChanged = [
+      "fullName",
+      "address",
+      "profileImageUrl",
+      "dateOfBirth",
+      "gender",
+      "nationality",
+      "stateOfOrigin",
+      "lgaOfOrigin",
+      "bloodGroupId",
+    ].some((key) => key in changes);
+    // Guardian name/phone/email are read-only for students — the school
+    // manages them, so this path never syncs a "parent" update from here.
     const requests: Promise<unknown>[] = [];
 
     if (studentChanged) {
@@ -225,6 +248,12 @@ const StudentService = {
         middle_name: name.middleName || null,
         last_name: name.lastName,
         address: next.address || null,
+        date_of_birth: next.dateOfBirth || null,
+        gender: next.gender || null,
+        nationality: next.nationality || null,
+        state_of_origin: next.stateOfOrigin || null,
+        lga_of_origin: next.lgaOfOrigin || null,
+        blood_group_id: next.bloodGroupId || null,
       };
 
       if (isLocalImage(changes.profileImageUrl)) {
@@ -248,24 +277,6 @@ const StudentService = {
       } else {
         requests.push(axiosPrivate.post("/student/profile/update", payload));
       }
-    }
-
-    if (parentChanged) {
-      if (!next.guardianName.trim() || !next.guardianPhone.trim()) {
-        throw new Error(
-          "Guardian name and phone are required to update guardian details.",
-        );
-      }
-      const name = splitName(next.guardianName);
-      requests.push(
-        StudentService.updateParent({
-          firstName: name.firstName,
-          middleName: name.middleName || undefined,
-          lastName: name.lastName,
-          phone: next.guardianPhone,
-          email: next.email || undefined,
-        }),
-      );
     }
 
     await Promise.all(requests);
@@ -385,6 +396,11 @@ const StudentService = {
       term_id: term,
       pin_code: pin,
     });
+
+    if (!data.results || data.results.length === 0) {
+      throw new Error("Invalid or expired result PIN.");
+    }
+
     return {
       fileName: `student-result-${session}-${term}.html`,
       sessionId: session,

@@ -19,6 +19,7 @@ import { DebugOverlay } from "~/components/debug-overlay";
 import { OfflineBanner } from "~/components/offline-banner";
 import { OTAUpdateHandler } from "~/components/ota-update-handler";
 import { ForceUpdateModal } from "~/components/force-update-modal";
+import { UnauthorizedModal } from "~/components/unauthorized-modal";
 import { isDebugOverlayEnabled } from "~/lib/debug-store";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { darkThemeVars, lightThemeVars } from "~/lib/theme-vars";
@@ -59,6 +60,7 @@ export default function RootLayout() {
           >
             <OfflineBanner />
             <ForceUpdateModal />
+            <UnauthorizedModal />
             <Slot />
             <OTAUpdateHandler />
             {isDebugOverlayEnabled ? <DebugOverlay /> : null}

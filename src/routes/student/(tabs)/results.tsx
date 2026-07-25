@@ -8,9 +8,11 @@ import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { BioDataRequiredModal } from "~/components/bio-data-required-modal";
 import { useThemeColors } from "~/lib/colors";
 import {
   useDownloadStudentResult,
+  useGetStudentDashboard,
   useStudentSessions,
   useValidateStudentResult,
 } from "~/features/student/hooks";
@@ -18,7 +20,10 @@ import {
   resultRequestSchema,
   type ResultRequestFormValues,
 } from "~/features/student/schemas";
-import type { StudentResultDownload } from "~/features/student/types";
+import {
+  isBioDataComplete,
+  type StudentResultDownload,
+} from "~/features/student/types";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 
@@ -27,9 +32,14 @@ export default function ResultsScreen() {
   const role = useAuthStore((state) => state.role);
   const [validatedResult, setValidatedResult] =
     useState<StudentResultDownload | null>(null);
+  const [bioDataModalDismissed, setBioDataModalDismissed] = useState(false);
   const validateResult = useValidateStudentResult();
   const downloadResult = useDownloadStudentResult();
   const { data: sessions } = useStudentSessions();
+  const { data: dashboard } = useGetStudentDashboard();
+  const bioDataComplete = dashboard
+    ? isBioDataComplete(dashboard.profile)
+    : true;
 
   const {
     control,
@@ -132,6 +142,11 @@ export default function ResultsScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
+      <BioDataRequiredModal
+        visible={!bioDataComplete && !bioDataModalDismissed}
+        onClose={() => setBioDataModalDismissed(true)}
+      />
+
       <View className="gap-1">
         <Text className="text-3xl font-bold text-foreground">Results</Text>
         <Text className="text-sm text-muted-foreground">
@@ -175,7 +190,7 @@ export default function ResultsScreen() {
 
         <Button
           onPress={handleSubmit(handleViewResult)}
-          disabled={!isValid}
+          disabled={!isValid || Boolean(validatedResult) || validateResult.isPending}
           loading={validateResult.isPending}
         >
           View Result
@@ -235,6 +250,12 @@ export default function ResultsScreen() {
           ) : (
             <Text className="text-sm text-muted-foreground">
               No result rows were returned for this session and term.
+            </Text>
+          )}
+
+          {downloadResult.error && (
+            <Text className="text-sm text-destructive">
+              {downloadResult.error.message}
             </Text>
           )}
 

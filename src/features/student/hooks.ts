@@ -111,6 +111,11 @@ export function useDownloadStudentResult() {
       }
       return StudentService.downloadResult(result);
     },
+    onError: (error) => {
+      notifyError({
+        message: error.message || "Could not download your result.",
+      });
+    },
   });
 }
 

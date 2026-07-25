@@ -35,7 +35,7 @@ function StudentRow({ student }: { student: StaffStudentDetail }) {
         router.push({
           pathname: "/students/[studentId]",
           params: { studentId: student.id },
-        } as Parameters<typeof router.push>[0])
+        } as unknown as Parameters<typeof router.push>[0])
       }
       className="flex-row items-center gap-3 rounded-[24px] bg-card p-4 active:opacity-70"
       style={cardShadow}

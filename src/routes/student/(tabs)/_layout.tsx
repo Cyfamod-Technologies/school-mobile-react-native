@@ -28,11 +28,14 @@ const TABS: TabConfig[] = [
     icon: "document-text-outline",
     iconFocused: "document-text",
   },
+  // Assignments tab is swapped out for Bio data — the assignment feature
+  // and routes are left in place, just unreached from the tab bar for now.
+  // { name: "assignment", title: "Assignment", icon: "library-outline", iconFocused: "library" },
   {
-    name: "assignment",
-    title: "Assignment",
-    icon: "library-outline",
-    iconFocused: "library",
+    name: "profile",
+    title: "Bio data",
+    icon: "person-outline",
+    iconFocused: "person",
   },
 ];
 
@@ -57,8 +60,7 @@ export default function TabLayout() {
         },
         tabBarStyle: {
           position: "absolute",
-          left: 20,
-          right: 20,
+          marginHorizontal: 22,
           bottom: Math.max(insets.bottom, 12),
           height: 70,
           paddingTop: 10,
@@ -104,7 +106,9 @@ export default function TabLayout() {
         />
       ))}
 
-      <Tabs.Screen name="profile" options={{ href: null }} />
+      {/* Kept registered but hidden from the tab bar — see the comment
+          above the TABS array. Re-add an entry to TABS to bring it back. */}
+      <Tabs.Screen name="assignment" options={{ href: null }} />
     </Tabs>
   );
 }

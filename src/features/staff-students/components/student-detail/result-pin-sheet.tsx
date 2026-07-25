@@ -1,0 +1,233 @@
+import { useState } from "react";
+import { Alert, Pressable, Text, View } from "react-native";
+import { format, parseISO } from "date-fns";
+import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { Select, type SelectOption } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
+import { ProfileInfoRow } from "~/components/profile-info-row";
+import { useSessions, useTerms } from "~/features/reference-data/hooks";
+import {
+  useGenerateResultPin,
+  useGetResultPins,
+  useInvalidateResultPin,
+} from "~/features/result-pins/hooks";
+import type { ResultPin } from "~/features/result-pins/types";
+
+const toOptions = (items?: { id: string; name: string }[]): SelectOption[] =>
+  (items ?? []).map((item) => ({ label: item.name, value: item.id }));
+
+function formatDate(value?: string) {
+  if (!value) return "—";
+  try {
+    return format(parseISO(value), "d MMM yyyy");
+  } catch {
+    return value;
+  }
+}
+
+function formatDateTime(value?: string) {
+  if (!value) return "—";
+  try {
+    return format(parseISO(value), "M/d/yyyy, h:mm:ss a");
+  } catch {
+    return value;
+  }
+}
+
+function maskPin(pin: string) {
+  if (pin.length <= 4) return pin;
+  return `${pin.slice(0, 2)}${"*".repeat(pin.length - 4)}${pin.slice(-2)}`;
+}
+
+function statusVariant(status: string) {
+  if (status === "active") return "success" as const;
+  if (status === "invalidated" || status === "expired") {
+    return "destructive" as const;
+  }
+  return "outline" as const;
+}
+
+function ResultPinRow({
+  resultPin,
+  onInvalidate,
+  isInvalidating,
+}: {
+  resultPin: ResultPin;
+  onInvalidate: () => void;
+  isInvalidating: boolean;
+}) {
+  const [revealed, setRevealed] = useState(false);
+
+  const confirmInvalidate = () => {
+    Alert.alert(
+      "Invalidate PIN",
+      "This PIN will stop working immediately. Continue?",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Invalidate", style: "destructive", onPress: onInvalidate },
+      ],
+    );
+  };
+
+  return (
+    <View className="gap-3 rounded-3xl bg-muted px-4 py-3">
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className="text-base font-bold text-foreground">
+          {resultPin.session.name} · {resultPin.term.name} term
+        </Text>
+        <Badge label={resultPin.status} variant={statusVariant(resultPin.status)} />
+      </View>
+      <Text className="text-sm font-semibold tracking-wide text-foreground">
+        {revealed ? resultPin.pin : maskPin(resultPin.pin)}
+      </Text>
+      <View className="flex-row flex-wrap gap-x-6 gap-y-1">
+        <Text className="text-xs text-muted-foreground">
+          Expires {formatDate(resultPin.expiresAt)}
+        </Text>
+        <Text className="text-xs text-muted-foreground">
+          Updated {formatDateTime(resultPin.updatedAt)}
+        </Text>
+      </View>
+      <View className="flex-row gap-4">
+        <Pressable onPress={() => setRevealed((value) => !value)}>
+          <Text className="text-sm font-semibold text-primary">
+            {revealed ? "Hide" : "Show"}
+          </Text>
+        </Pressable>
+        {resultPin.status === "active" && (
+          <Pressable onPress={confirmInvalidate} disabled={isInvalidating}>
+            <Text className="text-sm font-semibold text-destructive">
+              Invalidate
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export function ResultPinSheet({
+  visible,
+  studentId,
+  onClose,
+}: {
+  visible: boolean;
+  studentId: string;
+  onClose: () => void;
+}) {
+  const [generating, setGenerating] = useState(false);
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
+
+  const { data: sessions } = useSessions();
+  const { data: terms } = useTerms(sessionId);
+  const { data: resultPins, isLoading } = useGetResultPins(
+    studentId,
+    visible,
+  );
+  const { mutate: generatePin, isPending: isGenerating } =
+    useGenerateResultPin(studentId);
+  const { mutate: invalidatePin, isPending: isInvalidating } =
+    useInvalidateResultPin(studentId);
+
+  const handleClose = () => {
+    setGenerating(false);
+    setSessionId("");
+    setTermId("");
+    onClose();
+  };
+
+  const handleGenerate = () => {
+    if (!sessionId || !termId) return;
+    generatePin(
+      { sessionId, termId },
+      {
+        onSuccess: () => {
+          setGenerating(false);
+          setSessionId("");
+          setTermId("");
+        },
+      },
+    );
+  };
+
+  return (
+    <BottomSheetModal
+      visible={visible}
+      title="Result PIN"
+      description="Linked to the selected session and term."
+      onClose={handleClose}
+      footer={
+        generating ? (
+          <View className="flex-row gap-3">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onPress={() => setGenerating(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="flex-1"
+              disabled={!sessionId || !termId}
+              loading={isGenerating}
+              onPress={handleGenerate}
+            >
+              Generate
+            </Button>
+          </View>
+        ) : (
+          <Button onPress={() => setGenerating(true)}>Generate PIN</Button>
+        )
+      }
+    >
+      {generating ? (
+        <View className="gap-3">
+          <Select
+            label="Session"
+            value={sessionId}
+            onValueChange={(value) => {
+              setSessionId(value);
+              setTermId("");
+            }}
+            options={toOptions(sessions)}
+            placeholder="Select session"
+          />
+          <Select
+            label="Term"
+            value={termId}
+            onValueChange={setTermId}
+            options={toOptions(terms)}
+            placeholder="Select term"
+            disabled={!sessionId}
+          />
+        </View>
+      ) : isLoading ? (
+        <View className="gap-3">
+          <Skeleton className="h-24 rounded-3xl" />
+          <Skeleton className="h-24 rounded-3xl" />
+        </View>
+      ) : !resultPins || resultPins.length === 0 ? (
+        <ProfileInfoRow
+          label="Result PINs"
+          value=""
+          icon="key-outline"
+          emptyLabel="No result PINs generated yet"
+        />
+      ) : (
+        <View className="gap-3">
+          {resultPins.map((resultPin) => (
+            <ResultPinRow
+              key={resultPin.id}
+              resultPin={resultPin}
+              isInvalidating={isInvalidating}
+              onInvalidate={() => invalidatePin(resultPin.id)}
+            />
+          ))}
+        </View>
+      )}
+    </BottomSheetModal>
+  );
+}
