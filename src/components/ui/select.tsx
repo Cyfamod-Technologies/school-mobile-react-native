@@ -122,7 +122,7 @@ export function Select({
   const dropdownTop = layout
     ? openUpward
       ? layout.pageY - dropdownHeight - 4
-      : layout.pageY + layout.height - 12
+      : layout.pageY + layout.height + 4
     : 0;
 
   const dropdownLeft = layout

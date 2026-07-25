@@ -12,7 +12,7 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
-import { useGetStaffDashboard } from "~/features/staff/hooks";
+import { isAdminRole, useGetStaffDashboard } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
 import { useGetSchoolBranding } from "~/features/school/hooks";
@@ -25,10 +25,6 @@ function greeting() {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
-}
-
-function isAdminRole(role: string) {
-  return role.toLowerCase().includes("admin");
 }
 
 export default function DashboardScreen() {

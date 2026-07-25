@@ -12,7 +12,12 @@ type Icon = React.ComponentProps<typeof Ionicons>["name"];
 export function HeroStat({ label, value }: { label: string; value: string }) {
   return (
     <View className="flex-1 gap-1">
-      <Text className="text-xl font-bold text-secondary-foreground">
+      <Text
+        className="text-base font-bold text-secondary-foreground"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+      >
         {value}
       </Text>
       <Text className="text-xs font-medium text-white/70">{label}</Text>
