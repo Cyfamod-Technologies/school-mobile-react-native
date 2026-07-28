@@ -55,80 +55,83 @@ export default function TabLayout() {
 
   return (
     <>
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: palette.background },
-        tabBarActiveTintColor: palette.primary,
-        tabBarInactiveTintColor: palette["muted-foreground"],
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontFamily: "DMSans-Medium",
-        },
-        tabBarStyle: {
-          position: "absolute",
-          marginHorizontal: 22,
-          bottom: Math.max(insets.bottom, 12),
-          height: 70,
-          paddingTop: 10,
-          paddingBottom: 10,
-          borderTopWidth: 0,
-          borderRadius: 28,
-          backgroundColor: palette.card,
-          shadowColor: "#0F172A",
-          shadowOffset: { width: 0, height: 10 },
-          shadowOpacity: 0.1,
-          shadowRadius: 24,
-          elevation: 12,
-        },
-        tabBarItemStyle: {
-          borderRadius: 22,
-        },
-      }}
-    >
-      {TABS.map(({ name, title, icon, iconFocused }) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            tabBarIcon: ({ focused, color, size }) => (
-              <Ionicons
-                name={focused ? iconFocused : icon}
-                size={size ?? 22}
-                color={color}
-              />
-            ),
-          }}
-          listeners={({ navigation }) => ({
-            tabPress: (e) => {
-              e.preventDefault();
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          // The tab bar is absolutely positioned, so on Android it would float
+          // on top of the keyboard instead of being pushed out of the way.
+          tabBarHideOnKeyboard: true,
+          sceneStyle: { backgroundColor: palette.background },
+          tabBarActiveTintColor: palette.primary,
+          tabBarInactiveTintColor: palette["muted-foreground"],
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontFamily: "DMSans-Medium",
+          },
+          tabBarStyle: {
+            position: "absolute",
+            marginHorizontal: 22,
+            bottom: Math.max(insets.bottom, 12),
+            height: 70,
+            paddingTop: 10,
+            paddingBottom: 10,
+            borderTopWidth: 0,
+            borderRadius: 28,
+            backgroundColor: palette.card,
+            shadowColor: "#0F172A",
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.1,
+            shadowRadius: 24,
+            elevation: 12,
+          },
+          tabBarItemStyle: {
+            borderRadius: 22,
+          },
+        }}
+      >
+        {TABS.map(({ name, title, icon, iconFocused }) => (
+          <Tabs.Screen
+            key={name}
+            name={name}
+            options={{
+              title,
+              tabBarIcon: ({ focused, color, size }) => (
+                <Ionicons
+                  name={focused ? iconFocused : icon}
+                  size={size ?? 22}
+                  color={color}
+                />
+              ),
+            }}
+            listeners={({ navigation }) => ({
+              tabPress: (e) => {
+                e.preventDefault();
 
-              const navigateToTab = () => {
-                if (name === "index") {
-                  navigation.navigate("index");
-                } else {
-                  navigation.navigate(name, { screen: "index" });
+                const navigateToTab = () => {
+                  if (name === "index") {
+                    navigation.navigate("index");
+                  } else {
+                    navigation.navigate(name, { screen: "index" });
+                  }
+                };
+
+                const state = navigation.getState();
+                const currentRouteName = state?.routes[state.index]?.name;
+
+                if (currentRouteName === "profile" && hasUnsavedChanges) {
+                  pendingNavigation.current = navigateToTab;
+                  setShowDiscardModal(true);
+                  return;
                 }
-              };
 
-              const state = navigation.getState();
-              const currentRouteName = state?.routes[state.index]?.name;
+                navigateToTab();
+              },
+            })}
+          />
+        ))}
 
-              if (currentRouteName === "profile" && hasUnsavedChanges) {
-                pendingNavigation.current = navigateToTab;
-                setShowDiscardModal(true);
-                return;
-              }
-
-              navigateToTab();
-            },
-          })}
-        />
-      ))}
-
-      <Tabs.Screen name="profile" options={{ href: null }} />
-    </Tabs>
+        <Tabs.Screen name="profile" options={{ href: null }} />
+      </Tabs>
 
       <AlertModal
         visible={showDiscardModal}

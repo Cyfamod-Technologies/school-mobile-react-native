@@ -12,6 +12,7 @@ import {
 import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import "react-native-reanimated";
 import TanstackQueryProvider from "~/providers/tanstack-query";
 import { initSentry } from "~/lib/config/sentry";
@@ -54,21 +55,26 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <TanstackQueryProvider>
-          <View
-            style={[
-              { flex: 1 },
-              theme === "dark" ? darkThemeVars : lightThemeVars,
-            ]}
-          >
-            <OfflineBanner />
-            <ForceUpdateModal />
-            <UnauthorizedModal />
-            <Slot />
-            <OTAUpdateHandler />
-            {isDebugOverlayEnabled ? <DebugOverlay /> : null}
-          </View>
-        </TanstackQueryProvider>
+        {/* Feeds keyboard frame/height into every Screen, sheet and form.
+            Required on Android 15+, where edge-to-edge means the system no
+            longer resizes the window for the IME. */}
+        <KeyboardProvider>
+          <TanstackQueryProvider>
+            <View
+              style={[
+                { flex: 1 },
+                theme === "dark" ? darkThemeVars : lightThemeVars,
+              ]}
+            >
+              <OfflineBanner />
+              <ForceUpdateModal />
+              <UnauthorizedModal />
+              <Slot />
+              <OTAUpdateHandler />
+              {isDebugOverlayEnabled ? <DebugOverlay /> : null}
+            </View>
+          </TanstackQueryProvider>
+        </KeyboardProvider>
       </GestureHandlerRootView>
     </SafeAreaProvider>
   );

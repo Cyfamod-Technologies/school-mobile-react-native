@@ -7,7 +7,10 @@ import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { darkColors, lightColors } from "~/lib/colors";
 import { ChildSwitcherHeader } from "~/components/child-switcher";
 import { AlertModal } from "~/components/ui/alert-modal";
-import { useGetStudentDashboard, useParentChildren } from "~/features/student/hooks";
+import {
+  useGetStudentDashboard,
+  useParentChildren,
+} from "~/features/student/hooks";
 import { isBiodataComplete } from "~/features/student/utils";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -60,93 +63,96 @@ export default function TabLayout() {
 
   return (
     <>
-    <Tabs
-      screenOptions={{
-        headerShown: showChildSwitcher,
-        header: () => <ChildSwitcherHeader />,
-        sceneStyle: { backgroundColor: palette.background },
-        tabBarActiveTintColor: palette.primary,
-        tabBarInactiveTintColor: palette["muted-foreground"],
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontFamily: "DMSans-Medium",
-        },
-        tabBarStyle: {
-          position: "absolute",
-          marginHorizontal: 22,
-          bottom: Math.max(insets.bottom, 12),
-          height: 70,
-          paddingTop: 10,
-          paddingBottom: 10,
-          borderTopWidth: 0,
-          borderRadius: 28,
-          backgroundColor: palette.card,
-          shadowColor: "#0F172A",
-          shadowOffset: { width: 0, height: 10 },
-          shadowOpacity: 0.1,
-          shadowRadius: 24,
-          elevation: 12,
-        },
-        tabBarItemStyle: {
-          borderRadius: 22,
-        },
-      }}
-    >
-      {TABS.map(({ name, title, icon, iconFocused }) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            tabBarIcon: ({ focused, color, size }) => (
-              <Ionicons
-                name={focused ? iconFocused : icon}
-                size={size ?? 22}
-                color={color}
-              />
-            ),
-          }}
-          listeners={({ navigation }) => ({
-            tabPress: (e) => {
-              e.preventDefault();
+      <Tabs
+        screenOptions={{
+          headerShown: showChildSwitcher,
+          header: () => <ChildSwitcherHeader />,
+          // The tab bar is absolutely positioned, so on Android it would float
+          // on top of the keyboard instead of being pushed out of the way.
+          tabBarHideOnKeyboard: true,
+          sceneStyle: { backgroundColor: palette.background },
+          tabBarActiveTintColor: palette.primary,
+          tabBarInactiveTintColor: palette["muted-foreground"],
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontFamily: "DMSans-Medium",
+          },
+          tabBarStyle: {
+            position: "absolute",
+            marginHorizontal: 22,
+            bottom: Math.max(insets.bottom, 12),
+            height: 70,
+            paddingTop: 10,
+            paddingBottom: 10,
+            borderTopWidth: 0,
+            borderRadius: 28,
+            backgroundColor: palette.card,
+            shadowColor: "#0F172A",
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.1,
+            shadowRadius: 24,
+            elevation: 12,
+          },
+          tabBarItemStyle: {
+            borderRadius: 22,
+          },
+        }}
+      >
+        {TABS.map(({ name, title, icon, iconFocused }) => (
+          <Tabs.Screen
+            key={name}
+            name={name}
+            options={{
+              title,
+              tabBarIcon: ({ focused, color, size }) => (
+                <Ionicons
+                  name={focused ? iconFocused : icon}
+                  size={size ?? 22}
+                  color={color}
+                />
+              ),
+            }}
+            listeners={({ navigation }) => ({
+              tabPress: (e) => {
+                e.preventDefault();
 
-              const navigateToTab = () => {
-                if (name === "assignment") {
-                  navigation.navigate(name, { screen: "index" });
-                } else if (
-                  name === "results" &&
-                  dashboard &&
-                  !isBiodataComplete(dashboard.profile)
+                const navigateToTab = () => {
+                  if (name === "assignment") {
+                    navigation.navigate(name, { screen: "index" });
+                  } else if (
+                    name === "results" &&
+                    dashboard &&
+                    !isBiodataComplete(dashboard.profile)
+                  ) {
+                    setShowBiodataModal(true);
+                  } else {
+                    navigation.navigate(name);
+                  }
+                };
+
+                const state = navigation.getState();
+                const currentRouteName = state?.routes[state.index]?.name;
+
+                if (
+                  currentRouteName === "profile" &&
+                  name !== "profile" &&
+                  hasUnsavedChanges
                 ) {
-                  setShowBiodataModal(true);
-                } else {
-                  navigation.navigate(name);
+                  pendingNavigation.current = navigateToTab;
+                  setShowDiscardModal(true);
+                  return;
                 }
-              };
 
-              const state = navigation.getState();
-              const currentRouteName = state?.routes[state.index]?.name;
+                navigateToTab();
+              },
+            })}
+          />
+        ))}
 
-              if (
-                currentRouteName === "profile" &&
-                name !== "profile" &&
-                hasUnsavedChanges
-              ) {
-                pendingNavigation.current = navigateToTab;
-                setShowDiscardModal(true);
-                return;
-              }
-
-              navigateToTab();
-            },
-          })}
-        />
-      ))}
-
-      {/* Kept registered but hidden from the tab bar — see the comment
+        {/* Kept registered but hidden from the tab bar — see the comment
           above the TABS array. Re-add an entry to TABS to bring it back. */}
-      <Tabs.Screen name="assignment" options={{ href: null }} />
-    </Tabs>
+        <Tabs.Screen name="assignment" options={{ href: null }} />
+      </Tabs>
 
       <AlertModal
         visible={showBiodataModal}
