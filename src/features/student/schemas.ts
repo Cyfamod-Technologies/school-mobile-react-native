@@ -34,9 +34,8 @@ export const studentProfileSchema = z.object({
   schoolName: z.string(),
 });
 
-// Personal info + bio data are edited together by the student in one form;
-// guardian and academic info are always read-only for the student.
-export const editableProfileSchema = studentProfileSchema.pick({
+// Personal info + bio data are edited together by the student in one form.
+export const editablePersonalInfoSchema = studentProfileSchema.pick({
   fullName: true,
   address: true,
   profileImageUrl: true,
@@ -48,6 +47,19 @@ export const editableProfileSchema = studentProfileSchema.pick({
   bloodGroupId: true,
 });
 
+// Guardian contact details are edited in their own form, submitted
+// separately from personal info even though both post to the same API.
+export const editableGuardianInfoSchema = studentProfileSchema.pick({
+  guardianName: true,
+  email: true,
+  guardianPhone: true,
+});
+
 export type ResultRequestFormValues = z.infer<typeof resultRequestSchema>;
 export type StudentProfileFormValues = z.infer<typeof studentProfileSchema>;
-export type EditableProfileFormValues = z.infer<typeof editableProfileSchema>;
+export type EditablePersonalInfoFormValues = z.infer<
+  typeof editablePersonalInfoSchema
+>;
+export type EditableGuardianInfoFormValues = z.infer<
+  typeof editableGuardianInfoSchema
+>;

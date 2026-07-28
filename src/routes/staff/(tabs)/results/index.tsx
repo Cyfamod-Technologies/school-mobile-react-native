@@ -248,7 +248,7 @@ export default function ResultEntryScreen() {
                     />
                   </View>
 
-                  <View className="flex-row gap-3">
+                  <View className="flex-col gap-3">
                     {(components ?? []).map((component) => (
                       <View key={component.id} className="flex-1 gap-1">
                         <Text className="text-xs text-muted-foreground">
