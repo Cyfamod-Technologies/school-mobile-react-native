@@ -29,8 +29,8 @@ import { useThemeColors } from "~/lib/colors";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { getInitials } from "~/lib/utils/helpers";
 import {
-  isAdminRole,
   useGetStaffDashboard,
+  useIsAdmin,
   useUpdateSchoolMedia,
   useUpdateStaffProfile,
 } from "~/features/staff/hooks";
@@ -716,7 +716,7 @@ export default function StaffProfileScreen() {
   const { data } = useGetStaffDashboard();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const profile = dashboard.profile;
-  const admin = isAdminRole(profile.role);
+  const isAdmin = useIsAdmin();
   const [changePasswordVisible, setChangePasswordVisible] = useState(false);
 
   const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
@@ -744,12 +744,12 @@ export default function StaffProfileScreen() {
             {profile.name}
           </Text>
           <Text className="text-sm text-muted-foreground">
-            {admin && profile.schoolName ? profile.schoolName : profile.email}
+            {isAdmin && profile.schoolName ? profile.schoolName : profile.email}
           </Text>
         </View>
       </View>
 
-      {admin ? <AdminSchoolProfileCard /> : <PersonalInfoCard />}
+      {isAdmin ? <AdminSchoolProfileCard /> : <PersonalInfoCard />}
       <SecurityCard onChangePassword={() => setChangePasswordVisible(true)} />
       <LogoutCard />
       <ChangePasswordSheet
