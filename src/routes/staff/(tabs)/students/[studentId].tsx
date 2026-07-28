@@ -3,7 +3,6 @@ import { Image, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Screen } from "~/components/screen";
 import { ProfileInfoRow } from "~/components/profile-info-row";
-import DateTimeField from "~/components/forms/date-time-field";
 import { SectionCard } from "~/components/ui/section-card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -364,16 +363,12 @@ function AttendanceSheet({
   summary?: StaffStudentDetail["attendanceSummary"];
   onClose: () => void;
 }) {
-  const [percentage, setPercentage] = useState(
-    summary ? String(summary.percentage) : "",
-  );
   const [presentCount, setPresentCount] = useState(
     summary ? String(summary.presentCount) : "",
   );
   const [absentCount, setAbsentCount] = useState(
     summary ? String(summary.absentCount) : "",
   );
-  const [lastMarkedAt, setLastMarkedAt] = useState(summary?.lastMarkedAt ?? "");
 
   return (
     <EditableSheet
@@ -384,57 +379,32 @@ function AttendanceSheet({
       editChildren={
         <View className="gap-3">
           <Input
-            label="Attendance rate"
-            value={percentage}
-            onChangeText={setPercentage}
-            keyboardType="numeric"
-            placeholder="0"
-          />
-          <Input
-            label="Present"
+            label="Days present"
             value={presentCount}
             onChangeText={setPresentCount}
             keyboardType="numeric"
             placeholder="0"
           />
           <Input
-            label="Absent"
+            label="Days absent"
             value={absentCount}
             onChangeText={setAbsentCount}
             keyboardType="numeric"
             placeholder="0"
           />
-          <DateTimeField
-            label="Last marked"
-            value={lastMarkedAt}
-            onChange={setLastMarkedAt}
-            dateOnly
-          />
         </View>
       }
     >
       <ProfileInfoRow
-        label="Attendance rate"
-        value={percentage ? `${percentage}%` : ""}
-        icon="pie-chart-outline"
-      />
-      <ProfileInfoRow
-        label="Present"
+        label="Days present"
         value={presentCount}
         icon="checkmark-done-outline"
       />
       <ProfileInfoRow
-        label="Absent"
+        label="Days absent"
         value={absentCount}
         icon="close-circle-outline"
       />
-      {lastMarkedAt ? (
-        <ProfileInfoRow
-          label="Last marked"
-          value={lastMarkedAt}
-          icon="time-outline"
-        />
-      ) : null}
     </EditableSheet>
   );
 }
