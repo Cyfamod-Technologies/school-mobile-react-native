@@ -186,14 +186,8 @@ export default function ProfileScreen() {
   }, [profile]);
 
   useEffect(() => {
-    setHasUnsavedChanges(
-      form.formState.isDirty || guardianForm.formState.isDirty,
-    );
-  }, [
-    form.formState.isDirty,
-    guardianForm.formState.isDirty,
-    setHasUnsavedChanges,
-  ]);
+    setHasUnsavedChanges(isEditingPersonal || isEditingGuardian);
+  }, [isEditingPersonal, isEditingGuardian, setHasUnsavedChanges]);
 
   useEffect(() => {
     return () => setHasUnsavedChanges(false);
