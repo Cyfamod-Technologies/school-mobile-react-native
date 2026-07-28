@@ -1,8 +1,12 @@
+import { useRef, useState } from "react";
+import { Platform } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeStore } from "~/lib/stores/theme-store";
+import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { darkColors, lightColors } from "~/lib/colors";
+import { AlertModal } from "~/components/ui/alert-modal";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -45,66 +49,115 @@ export default function TabLayout() {
   const palette = theme === "dark" ? darkColors : lightColors;
   const insets = useSafeAreaInsets();
 
-  return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: palette.background },
-        tabBarActiveTintColor: palette.primary,
-        tabBarInactiveTintColor: palette["muted-foreground"],
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontFamily: "DMSans-Medium",
-        },
-        tabBarStyle: {
-          position: "absolute",
-          marginHorizontal: 22,
-          bottom: Math.max(insets.bottom, 12),
-          height: 70,
-          paddingTop: 10,
-          paddingBottom: 10,
-          borderTopWidth: 0,
-          borderRadius: 28,
-          backgroundColor: palette.card,
-          shadowColor: "#0F172A",
-          shadowOffset: { width: 0, height: 10 },
-          shadowOpacity: 0.1,
-          shadowRadius: 24,
-          elevation: 12,
-        },
-        tabBarItemStyle: {
-          borderRadius: 22,
-        },
-      }}
-    >
-      {TABS.map(({ name, title, icon, iconFocused }) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            tabBarIcon: ({ focused, color, size }) => (
-              <Ionicons
-                name={focused ? iconFocused : icon}
-                size={size ?? 22}
-                color={color}
-              />
-            ),
-          }}
-          listeners={({ navigation }) => ({
-            tabPress: (e) => {
-              e.preventDefault();
-              if (name === "index") {
-                navigation.navigate("index");
-              } else {
-                navigation.navigate(name, { screen: "index" });
-              }
-            },
-          })}
-        />
-      ))}
+  const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
+  const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const pendingNavigation = useRef<(() => void) | null>(null);
 
-      <Tabs.Screen name="profile" options={{ href: null }} />
-    </Tabs>
+  return (
+    <>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          // The tab bar is absolutely positioned, so on Android it would float
+          // on top of the keyboard instead of being pushed out of the way.
+          tabBarHideOnKeyboard: true,
+          sceneStyle: { backgroundColor: palette.background },
+          tabBarActiveTintColor: palette.primary,
+          tabBarInactiveTintColor: palette["muted-foreground"],
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontFamily: "DMSans-Medium",
+          },
+          tabBarStyle: {
+            position: "absolute",
+            marginHorizontal: 22,
+            bottom: Math.max(insets.bottom, 12),
+            height: 70,
+            paddingTop: 10,
+            paddingBottom: 10,
+            borderTopWidth: 0,
+            borderRadius: 28,
+            backgroundColor: palette.card,
+            ...Platform.select({
+              ios: {
+                shadowColor: "#0F172A",
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: 0.1,
+                shadowRadius: 24,
+              },
+              android: {
+                elevation: 4,
+              },
+            }),
+          },
+          tabBarItemStyle: {
+            borderRadius: 22,
+          },
+        }}
+      >
+        {TABS.map(({ name, title, icon, iconFocused }) => (
+          <Tabs.Screen
+            key={name}
+            name={name}
+            options={{
+              title,
+              tabBarIcon: ({ focused, color, size }) => (
+                <Ionicons
+                  name={focused ? iconFocused : icon}
+                  size={size ?? 22}
+                  color={color}
+                />
+              ),
+            }}
+            listeners={({ navigation }) => ({
+              tabPress: (e) => {
+                e.preventDefault();
+
+                const navigateToTab = () => {
+                  if (name === "index") {
+                    navigation.navigate("index");
+                  } else {
+                    navigation.navigate(name, { screen: "index" });
+                  }
+                };
+
+                const state = navigation.getState();
+                const currentRouteName = state?.routes[state.index]?.name;
+
+                if (currentRouteName === "profile" && hasUnsavedChanges) {
+                  pendingNavigation.current = navigateToTab;
+                  setShowDiscardModal(true);
+                  return;
+                }
+
+                navigateToTab();
+              },
+            })}
+          />
+        ))}
+
+        <Tabs.Screen name="profile" options={{ href: null }} />
+      </Tabs>
+
+      <AlertModal
+        visible={showDiscardModal}
+        icon="warning-outline"
+        title="Discard changes?"
+        description="You have unsaved changes. Leaving now will discard them."
+        actionLabel="Discard"
+        onAction={() => {
+          requestDiscard();
+          setShowDiscardModal(false);
+          pendingNavigation.current?.();
+          pendingNavigation.current = null;
+        }}
+        secondaryLabel="Keep editing"
+        onSecondary={() => {
+          setShowDiscardModal(false);
+          pendingNavigation.current = null;
+        }}
+      />
+    </>
   );
 }

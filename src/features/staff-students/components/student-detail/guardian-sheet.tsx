@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "~/components/ui/button";
 import { FormField } from "~/components/forms/form-field";
 import { ProfileInfoRow } from "~/components/profile-info-row";
-import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
+import { Modal } from "~/components/ui/modal";
 import { useUpdateParent } from "~/features/staff-students/hooks";
 import {
   guardianInfoSchema,
@@ -33,7 +33,7 @@ function guardianToForm(student: StaffStudentDetail): GuardianInfoFormValues {
  * endpoint (`PUT /parents/{parent}`), so it lives in its own sheet independent
  * of the student information form.
  */
-export function GuardianSheet({
+export default function GuardianSheet({
   student,
   visible,
   onClose,
@@ -70,7 +70,7 @@ export function GuardianSheet({
   });
 
   return (
-    <BottomSheetModal
+    <Modal
       visible={visible}
       title="Guardian"
       description="Parent or guardian contact information."
@@ -144,6 +144,6 @@ export function GuardianSheet({
           />
         </View>
       )}
-    </BottomSheetModal>
+    </Modal>
   );
 }

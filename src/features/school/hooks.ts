@@ -9,3 +9,12 @@ export function useGetSchoolBranding() {
     staleTime: 30 * 60 * 1000,
   });
 }
+
+export function useGetResultPageSettings(enabled = true) {
+  return useQuery({
+    queryKey: QUERY_KEYS.school.resultPageSettings,
+    queryFn: SchoolService.getResultPageSettings,
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}

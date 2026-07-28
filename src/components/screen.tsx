@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView as RNScrollView,
   View,
   type ScrollViewProps,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  KeyboardAvoidingView,
+  KeyboardAwareScrollView,
+} from "~/components/ui/keyboard";
 import { cn } from "~/lib/utils/helpers";
 
 type ScreenVariant = "screen" | "detail";
@@ -44,6 +45,8 @@ const CONTENT_GAP = 16;
 const SCREEN_TOP = 12;
 const DETAIL_TOP = 16;
 const BOTTOM = 24;
+/** Breathing room left between the keyboard and the focused input. */
+const KEYBOARD_OFFSET = 24;
 
 /**
  * A reusable scroll container with safe-area-aware defaults, so screens don't
@@ -73,9 +76,9 @@ export function Screen({
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
 
-  const topInset = (variant === "detail"
-    ? DETAIL_TOP
-    : insets.top + SCREEN_TOP) as number;
+  const topInset = (
+    variant === "detail" ? DETAIL_TOP : insets.top + SCREEN_TOP
+  ) as number;
 
   const defaultContentStyle: ViewStyle = {
     // The header (when present) already consumes the top safe-area inset,
@@ -86,21 +89,28 @@ export function Screen({
   };
 
   const body = !scroll ? (
-    <View
-      className={cn("flex-1 bg-background", !header && className)}
-      style={[{ flex: 1 }, defaultContentStyle, contentContainerStyle]}
-    >
-      {children}
-    </View>
+    // Static screens can't scroll a focused input into view, so the container
+    // itself shrinks by the keyboard height instead. It has to wrap (rather
+    // than style) the content view: `behavior="padding"` drives `paddingBottom`
+    // itself and would otherwise clobber the safe-area padding below.
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <View
+        className={cn("flex-1 bg-background", !header && className)}
+        style={[{ flex: 1 }, defaultContentStyle, contentContainerStyle]}
+      >
+        {children}
+      </View>
+    </KeyboardAvoidingView>
   ) : (
-    <RNScrollView
+    <KeyboardAwareScrollView
       className={cn("flex-1 bg-background", !header && className)}
       contentContainerStyle={[defaultContentStyle, contentContainerStyle]}
       keyboardShouldPersistTaps="handled"
+      bottomOffset={KEYBOARD_OFFSET}
       {...rest}
     >
       {children}
-    </RNScrollView>
+    </KeyboardAwareScrollView>
   );
 
   const content = !header ? (
@@ -119,16 +129,8 @@ export function Screen({
     </View>
   );
 
-  // Every screen gets keyboard avoidance for free — without this, a focused
-  // field near the bottom of a scrollable form can end up hidden behind the
-  // keyboard (or, on Android, behind its floating text-action toolbar) since
-  // nothing else in the app scrolls it into view.
-  return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      {content}
-    </KeyboardAvoidingView>
-  );
+  // Keyboard avoidance lives on `body` (KeyboardAwareScrollView for scrolling
+  // screens, KeyboardAvoidingView for static ones) rather than wrapping the
+  // whole screen, so a pinned `header` stays put while the content moves.
+  return content;
 }

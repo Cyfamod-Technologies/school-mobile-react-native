@@ -56,6 +56,7 @@ export const QUERY_KEYS = {
   },
   school: {
     branding: ["school", "branding"] as const,
+    resultPageSettings: ["school", "resultPageSettings"] as const,
   },
   resultPins: {
     byStudent: (studentId: string) => ["resultPins", studentId] as const,
@@ -66,6 +67,8 @@ export const QUERY_KEYS = {
       ["staffStudents", "skillTypes", studentId] as const,
     skillRatings: (searchParams?: SearchParams) =>
       ["staffStudents", "skillRatings", searchParams] as const,
+    termSummary: (searchParams?: SearchParams) =>
+      ["staffStudents", "termSummary", searchParams] as const,
   },
   resultEntry: {
     components: (subjectId?: string) =>

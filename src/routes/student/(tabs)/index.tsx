@@ -148,6 +148,17 @@ export default function DashboardScreen() {
             logoUrl={dashboard.profile.schoolLogoUrl}
           />
           <View className="flex-row items-center gap-3">
+            <View className="flex-1 gap-1.5">
+              <Text className="text-lg font-bold text-foreground">
+                {greeting()}, {firstName}
+              </Text>
+              <View className="flex-row">
+                <Badge
+                  label={`${dashboard.profile.class} ${dashboard.profile.classArm}`}
+                  variant="outline"
+                />
+              </View>
+            </View>
             <Pressable
               onPress={() => router.push("./profile")}
               className="rounded-full"
@@ -160,17 +171,6 @@ export default function DashboardScreen() {
                 size="lg"
               />
             </Pressable>
-            <View className="flex-1 gap-1.5">
-              <Text className="text-lg font-bold text-foreground">
-                {greeting()}, {firstName}
-              </Text>
-              <View className="flex-row">
-                <Badge
-                  label={`${dashboard.profile.class} ${dashboard.profile.classArm}`}
-                  variant="outline"
-                />
-              </View>
-            </View>
             {/* <Button
               variant="ghost"
               size="sm"

@@ -2,15 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { notifySuccess } from "~/lib/utils/toast";
 import StaffService from "./api";
-import type {
-  StaffDashboard,
-  StaffProfile,
-  UpdateSchoolMediaParams,
+import {
+  isAdminRole,
+  type StaffDashboard,
+  type StaffProfile,
+  type UpdateSchoolMediaParams,
 } from "./types";
 
-export function isAdminRole(role: string) {
-  return role.toLowerCase().includes("admin");
-}
+export { isAdminRole };
 
 export function useGetStaffDashboard() {
   return useQuery<StaffDashboard, Error>({

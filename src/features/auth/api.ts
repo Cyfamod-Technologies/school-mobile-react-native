@@ -46,6 +46,10 @@ function isParentAccount(user: LoginResponse["user"]): boolean {
   return roles.includes("parent");
 }
 
+function systemRoleOf(user: LoginResponse["user"]): string | undefined {
+  return user.role ?? user.roles?.[0]?.name ?? undefined;
+}
+
 const AuthService = {
   // `role` overrides the build-time route for demo creds — the student app
   // hosts the parent flow too, so its build route ("student") can't be used
@@ -84,7 +88,7 @@ const AuthService = {
       demoError(403, "This account is not registered as a parent.");
     }
 
-    return { access: response.token };
+    return { access: response.token, role: systemRoleOf(response.user) };
   },
 
   studentLogin: async (data: StudentLoginDTO): Promise<Token> => {

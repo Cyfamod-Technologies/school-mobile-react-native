@@ -43,7 +43,9 @@ const REQUIRED_BIO_DATA_FIELDS = [
 ] as const satisfies readonly (keyof StudentProfile)[];
 
 export function isBioDataComplete(profile: StudentProfile): boolean {
-  return REQUIRED_BIO_DATA_FIELDS.every((field) => profile[field].trim().length > 0);
+  return REQUIRED_BIO_DATA_FIELDS.every(
+    (field) => profile[field].trim().length > 0,
+  );
 }
 
 export interface StudentResultDownload {

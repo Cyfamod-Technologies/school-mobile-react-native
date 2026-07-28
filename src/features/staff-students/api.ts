@@ -8,8 +8,11 @@ import type {
   StudentSkillRatingFilters,
   StudentSkillType,
   SubmitStudentSkillRatingsPayload,
+  TermSummary,
+  TermSummaryFilters,
   UpdateParentPayload,
   UpdateStaffStudentPayload,
+  UpdateTermSummaryPayload,
 } from "./types";
 
 interface BackendStudent {
@@ -77,6 +80,15 @@ interface BackendSkillRating {
   term_id: string;
 }
 
+interface BackendTermSummary {
+  class_teacher_comment?: string | null;
+  principal_comment?: string | null;
+  class_teacher_comment_options?: string[] | null;
+  principal_comment_options?: string[] | null;
+  days_present?: number | null;
+  days_absent?: number | null;
+}
+
 const fullName = (student: BackendStudent) =>
   [student.first_name, student.middle_name, student.last_name]
     .filter(Boolean)
@@ -101,7 +113,10 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
     status:
       student.status?.toLowerCase() === "inactive" ? "Inactive" : "Active",
     email:
-      student.email ?? student.parent?.user?.email ?? student.parent?.email ?? "",
+      student.email ??
+      student.parent?.user?.email ??
+      student.parent?.email ??
+      "",
     phone: student.phone ?? "",
     address: student.address ?? "",
     guardianName: parentName ?? "",
@@ -224,6 +239,20 @@ const mapSkillRating = (
   sessionId: skillRating.session_id,
   termId: skillRating.term_id,
 });
+
+const mapTermSummary = (summary: BackendTermSummary): TermSummary => ({
+  classTeacherComment: summary.class_teacher_comment ?? "",
+  principalComment: summary.principal_comment ?? "",
+  classTeacherCommentOptions: summary.class_teacher_comment_options ?? [],
+  principalCommentOptions: summary.principal_comment_options ?? [],
+  daysPresent: summary.days_present ?? undefined,
+  daysAbsent: summary.days_absent ?? undefined,
+});
+
+const demoTermSummaries = new Map<string, TermSummary>();
+
+const termSummaryKey = (filters: TermSummaryFilters) =>
+  [filters.studentId, filters.sessionId, filters.termId].join("|");
 
 const StaffStudentService = {
   getStudents: async (
@@ -350,6 +379,75 @@ const StaffStudentService = {
     return { saved: payload.ratings.length };
   },
 
+  getTermSummary: async (filters: TermSummaryFilters): Promise<TermSummary> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return (
+        demoTermSummaries.get(termSummaryKey(filters)) ?? {
+          classTeacherComment: "",
+          principalComment: "",
+          classTeacherCommentOptions: [
+            "Excellent term",
+            "Showing steady improvement.",
+            "Needs to improve",
+          ],
+          principalCommentOptions: [
+            "A fine result",
+            "Keep up the good work.",
+            "Can do better",
+          ],
+        }
+      );
+    }
+
+    const { data } = await axiosPrivate.get<{ data: BackendTermSummary }>(
+      `/students/${filters.studentId}/term-summary`,
+      {
+        params: {
+          session_id: filters.sessionId,
+          term_id: filters.termId,
+        },
+      },
+    );
+    return mapTermSummary(data.data);
+  },
+
+  updateTermSummary: async (
+    payload: UpdateTermSummaryPayload,
+  ): Promise<TermSummary> => {
+    if (isDemoModeEnabled) {
+      await demoDelay();
+      const summary: TermSummary = {
+        classTeacherComment: payload.classTeacherComment,
+        principalComment: payload.principalComment,
+        classTeacherCommentOptions: [],
+        principalCommentOptions: [],
+        daysPresent: payload.daysPresent,
+        daysAbsent: payload.daysAbsent,
+      };
+      demoTermSummaries.set(termSummaryKey(payload), summary);
+      return summary;
+    }
+
+    const { data } = await axiosPrivate.put<{ data: BackendTermSummary }>(
+      `/students/${payload.studentId}/term-summary`,
+      {
+        session_id: payload.sessionId,
+        term_id: payload.termId,
+        class_teacher_comment: payload.classTeacherComment,
+        principal_comment: payload.principalComment,
+        ...(payload.daysPresent !== undefined &&
+        payload.daysAbsent !== undefined
+          ? {
+              days_present: payload.daysPresent,
+              days_absent: payload.daysAbsent,
+            }
+          : {}),
+      },
+    );
+    return mapTermSummary(data.data);
+  },
+
   updateStudent: async (
     studentId: string,
     payload: UpdateStaffStudentPayload,
@@ -410,7 +508,8 @@ const StaffStudentService = {
   ): Promise<void> => {
     if (isDemoModeEnabled) {
       await demoDelay();
-      const fullGuardianName = `${payload.firstName} ${payload.lastName}`.trim();
+      const fullGuardianName =
+        `${payload.firstName} ${payload.lastName}`.trim();
       for (const student of DEMO_STAFF_STUDENTS) {
         if (student.parentId !== parentId) continue;
         Object.assign(student, {

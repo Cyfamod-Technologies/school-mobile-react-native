@@ -42,3 +42,43 @@ export const guardianInfoSchema = z.object({
 });
 
 export type GuardianInfoFormValues = z.infer<typeof guardianInfoSchema>;
+
+/**
+ * Attendance edit form. Both fields are display counters typed as free-form
+ * numeric strings — there's no persistence endpoint behind this sheet yet,
+ * so validation just keeps the inputs numeric.
+ */
+export const attendanceSummarySchema = z.object({
+  presentCount: z.string().regex(/^\d*$/, "Enter a whole number"),
+  absentCount: z.string().regex(/^\d*$/, "Enter a whole number"),
+});
+
+export type AttendanceSummaryFormValues = z.infer<
+  typeof attendanceSummarySchema
+>;
+
+/** Term comments edit form — the two free-text comment fields. */
+export const termCommentsSchema = z.object({
+  classTeacherComment: z.string(),
+  principalComment: z.string(),
+});
+
+export type TermCommentsFormValues = z.infer<typeof termCommentsSchema>;
+
+/** Session/term selection required before generating a result PIN. */
+export const resultPinRequestSchema = z.object({
+  sessionId: z.string().min(1, "Select a session"),
+  termId: z.string().min(1, "Select a term"),
+});
+
+export type ResultPinRequestFormValues = z.infer<typeof resultPinRequestSchema>;
+
+/** Session/term selection required before opening skill ratings. */
+export const skillRatingRequestSchema = z.object({
+  sessionId: z.string().min(1, "Select a session"),
+  termId: z.string().min(1, "Select a term"),
+});
+
+export type SkillRatingRequestFormValues = z.infer<
+  typeof skillRatingRequestSchema
+>;

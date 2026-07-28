@@ -9,7 +9,7 @@ screen patterns. For how the code should be **written**, see
 This language was synthesized from a set of reference apps (exam/education SaaS,
 food ordering, and several fintech kits). We took the **structural** patterns
 they share — stat tiles, gauge/donut analytics, card rows, segmented controls,
-greeting headers, bottom-sheet detail views — and kept our existing **Cyfamod
+greeting headers, modal detail views — and kept our existing **Cyfamod
 brand** (amber primary, deep-navy secondary). Do not copy any single reference
 screen; reach for these shared patterns instead.
 
@@ -247,9 +247,9 @@ current API is the contract; extend variants rather than forking.
 
 ### Other primitives
 
-`accordion · avatar · bottom-sheet-modal · checkbox · input · select ·
-skeleton`. Prefer these over new components. **Detail/filter panels use
-`bottom-sheet-modal`** (an iOS-style sheet), not a full-screen route.
+`accordion · avatar · checkbox · input · modal · select · skeleton`. Prefer
+these over new components. **Detail/filter panels use `modal`** (a centred
+card that fades in over a dimmed backdrop), not a full-screen route.
 
 ### Forms
 
