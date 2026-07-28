@@ -16,7 +16,10 @@ import {
   useClasses,
   useSessions,
 } from "~/features/reference-data/hooks";
-import type { StaffStudentDetail } from "~/features/staff-students/types";
+import type {
+  StaffStudentDetail,
+  StaffStudentFilters,
+} from "~/features/staff-students/types";
 
 const toOptions = (
   items: { id: string; name: string }[] | undefined,
@@ -26,7 +29,13 @@ const toOptions = (
   ...(items ?? []).map((item) => ({ label: item.name, value: item.id })),
 ];
 
-function StudentRow({ student }: { student: StaffStudentDetail }) {
+function StudentRow({
+  student,
+  filters,
+}: {
+  student: StaffStudentDetail;
+  filters: StaffStudentFilters;
+}) {
   const colors = useThemeColors();
 
   return (
@@ -34,7 +43,13 @@ function StudentRow({ student }: { student: StaffStudentDetail }) {
       onPress={() =>
         router.push({
           pathname: "/students/[studentId]",
-          params: { studentId: student.id },
+          params: {
+            studentId: student.id,
+            search: filters.search ?? "",
+            sessionId: filters.sessionId ?? "",
+            classId: filters.classId ?? "",
+            classArmId: filters.classArmId ?? "",
+          },
         } as unknown as Parameters<typeof router.push>[0])
       }
       className="flex-row items-center gap-3 rounded-[24px] bg-card p-4 active:opacity-70"
@@ -161,7 +176,9 @@ export default function StudentsListScreen() {
             keyExtractor={(item) => item.id}
             scrollEnabled={false}
             ItemSeparatorComponent={() => <View className="h-3" />}
-            renderItem={({ item }) => <StudentRow student={item} />}
+            renderItem={({ item }) => (
+              <StudentRow student={item} filters={filters} />
+            )}
           />
         </View>
       )}

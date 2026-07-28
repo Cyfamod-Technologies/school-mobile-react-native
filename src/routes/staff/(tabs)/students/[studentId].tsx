@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Image, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { SectionCard } from "~/components/ui/section-card";
@@ -9,12 +10,15 @@ import { Input } from "~/components/ui/input";
 import { Select, type SelectOption } from "~/components/ui/select";
 import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
 import { Skeleton } from "~/components/ui/skeleton";
+import { Card } from "~/components/ui/card";
+import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import { StudentInfoSheet } from "~/features/staff-students/components/student-detail/student-info-sheet";
 import { GuardianSheet } from "~/features/staff-students/components/student-detail/guardian-sheet";
 import { ResultPinSheet } from "~/features/staff-students/components/student-detail/result-pin-sheet";
 import {
   useGetStaffStudentDetail,
+  useGetStaffStudents,
   useGetStudentSkillRatings,
   useGetStudentSkillTypes,
   useGetTermSummary,
@@ -24,7 +28,10 @@ import {
 import { useSessions, useTerms } from "~/features/reference-data/hooks";
 import { isAdminRole, useGetStaffDashboard } from "~/features/staff/hooks";
 import { useGetResultPageSettings } from "~/features/school/hooks";
-import type { StaffStudentDetail } from "~/features/staff-students/types";
+import type {
+  StaffStudentDetail,
+  StaffStudentFilters,
+} from "~/features/staff-students/types";
 
 const RATING_OPTIONS: SelectOption[] = [1, 2, 3, 4, 5].map((rating) => ({
   label: String(rating),
@@ -554,6 +561,87 @@ function TermCommentsSheet({
   );
 }
 
+function StudentNavigationCard({
+  filters,
+  currentStudentId,
+}: {
+  filters: StaffStudentFilters;
+  currentStudentId: string;
+}) {
+  const colors = useThemeColors();
+  const { data: students } = useGetStaffStudents(filters);
+
+  const currentIndex = (students ?? []).findIndex(
+    (student) => student.id === currentStudentId,
+  );
+
+  if (!students || currentIndex === -1 || students.length <= 1) return null;
+
+  const previousStudent =
+    currentIndex > 0 ? students[currentIndex - 1] : undefined;
+  const nextStudent =
+    currentIndex < students.length - 1
+      ? students[currentIndex + 1]
+      : undefined;
+
+  const goToStudent = (id: string) => {
+    router.replace({
+      pathname: "/students/[studentId]",
+      params: {
+        studentId: id,
+        search: filters.search ?? "",
+        sessionId: filters.sessionId ?? "",
+        classId: filters.classId ?? "",
+        classArmId: filters.classArmId ?? "",
+      },
+    } as unknown as Parameters<typeof router.replace>[0]);
+  };
+
+  return (
+    <Card className="gap-4 rounded-[28px] p-5">
+      <View className="gap-1">
+        <Text className="text-xl font-bold text-foreground">
+          Student Navigation
+        </Text>
+        <Text className="text-sm text-muted-foreground">
+          Move through the current filtered student list without going back
+          to the directory.
+        </Text>
+      </View>
+
+      <View className="gap-3">
+        <Button
+          variant="outline"
+          disabled={!previousStudent}
+          onPress={() => previousStudent && goToStudent(previousStudent.id)}
+          icon={
+            <Ionicons
+              name="chevron-back"
+              size={18}
+              color={colors.foreground}
+            />
+          }
+        >
+          Previous Student
+        </Button>
+        <Button
+          disabled={!nextStudent}
+          onPress={() => nextStudent && goToStudent(nextStudent.id)}
+          icon={
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={colors["primary-foreground"]}
+            />
+          }
+        >
+          {nextStudent ? `Next (${nextStudent.fullName})` : "Next Student"}
+        </Button>
+      </View>
+    </Card>
+  );
+}
+
 export default function StudentDetailScreen() {
   const [openSection, setOpenSection] = useState<
     | "student-information"
@@ -564,14 +652,29 @@ export default function StudentDetailScreen() {
     | "result-pin"
     | null
   >(null);
-  const { studentId } = useLocalSearchParams<{
-    studentId: string;
-  }>();
+  const { studentId, search, sessionId, classId, classArmId } =
+    useLocalSearchParams<{
+      studentId: string;
+      search?: string;
+      sessionId?: string;
+      classId?: string;
+      classArmId?: string;
+    }>();
   const { data: student, isLoading } = useGetStaffStudentDetail(
     studentId ?? "",
   );
   const { data: staffDashboard } = useGetStaffDashboard();
   const isAdmin = isAdminRole(staffDashboard?.profile.role ?? "");
+
+  const filters: StaffStudentFilters = useMemo(
+    () => ({
+      search: search || undefined,
+      sessionId: sessionId || undefined,
+      classId: classId || undefined,
+      classArmId: classArmId || undefined,
+    }),
+    [search, sessionId, classId, classArmId],
+  );
 
   if (isLoading || !student) {
     return <LoadingState />;
@@ -601,6 +704,8 @@ export default function StudentDetailScreen() {
           /> */}
         </View>
       </View>
+
+      <StudentNavigationCard filters={filters} currentStudentId={student.id} />
 
       <SectionCard
         title="Student information"
