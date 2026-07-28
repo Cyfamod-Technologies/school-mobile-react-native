@@ -170,10 +170,17 @@ export function Select({
         {error && <Text className="text-xs text-destructive">{error}</Text>}
       </View>
 
+      {/* `statusBarTranslucent` is load-bearing, not cosmetic: the dropdown is
+          positioned from the trigger's window coordinates (`measure` → `pageY`),
+          which include the status bar. Without it, Android lays the modal out
+          below the status bar instead, so every child sits that much too low —
+          on iOS the modal is already full-screen, which is why the gap only
+          showed up on Android. */}
       <Modal
         visible={open}
         transparent
         animationType="none"
+        statusBarTranslucent
         onRequestClose={() => setOpen(false)}
       >
         {/* Full-screen dismiss layer */}
