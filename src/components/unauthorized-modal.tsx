@@ -43,8 +43,8 @@ export function UnauthorizedModal() {
           </Text>
 
           <Text className="mb-7 text-center text-sm leading-5 text-muted-foreground">
-            Your session is no longer valid for this account. Please log out
-            and sign in again.
+            Your session is no longer valid for this account. Please log out and
+            sign in again.
           </Text>
 
           <TouchableOpacity

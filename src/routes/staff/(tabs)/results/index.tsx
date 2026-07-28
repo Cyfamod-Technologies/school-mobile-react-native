@@ -148,7 +148,7 @@ export default function ResultEntryScreen() {
         </Text>
       </View>
 
-      <Card className="rounded-28 gap-4 p-5">
+      <Card className="gap-4 rounded-28 p-5">
         <View className="flex-row gap-3">
           <Select
             className="flex-1"
