@@ -111,7 +111,7 @@ function ResultPinRow({
   );
 }
 
-export function ResultPinSheet({
+export default function ResultPinSheet({
   visible,
   studentId,
   onClose,

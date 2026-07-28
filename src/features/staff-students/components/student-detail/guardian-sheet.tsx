@@ -33,7 +33,7 @@ function guardianToForm(student: StaffStudentDetail): GuardianInfoFormValues {
  * endpoint (`PUT /parents/{parent}`), so it lives in its own sheet independent
  * of the student information form.
  */
-export function GuardianSheet({
+export default function GuardianSheet({
   student,
   visible,
   onClose,

@@ -102,7 +102,7 @@ function InformationSection({
   );
 }
 
-export function StudentInfoSheet({
+export default function StudentInfoSheet({
   student,
   visible,
   onClose,
