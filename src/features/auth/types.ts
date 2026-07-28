@@ -2,6 +2,9 @@ import type { StudentSummary } from "~/features/student/types";
 
 export interface Token {
   access: string;
+  /** System role from the login response (e.g. "admin", "teacher") — present
+   * for staff-app logins, used to avoid probing role-gated endpoints. */
+  role?: string;
 }
 
 export interface LoginDTO {

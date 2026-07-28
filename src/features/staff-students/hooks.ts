@@ -9,8 +9,11 @@ import type {
   StudentSkillRatingFilters,
   StudentSkillType,
   SubmitStudentSkillRatingsPayload,
+  TermSummary,
+  TermSummaryFilters,
   UpdateParentPayload,
   UpdateStaffStudentPayload,
+  UpdateTermSummaryPayload,
 } from "./types";
 
 export function useGetStaffStudents(
@@ -63,6 +66,37 @@ export function useSubmitStudentSkillRatings() {
       notifySuccess({ message: "Skill ratings saved successfully." });
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.staffStudents.skillRatings({
+          studentId: variables.studentId,
+          sessionId: variables.sessionId,
+          termId: variables.termId,
+        }),
+      });
+    },
+  });
+}
+
+export function useGetTermSummary(
+  filters: TermSummaryFilters,
+  enabled: boolean,
+) {
+  return useQuery<TermSummary, Error>({
+    queryKey: QUERY_KEYS.staffStudents.termSummary({ ...filters }),
+    queryFn: () => StaffStudentService.getTermSummary(filters),
+    enabled:
+      enabled && !!filters.studentId && !!filters.sessionId && !!filters.termId,
+  });
+}
+
+export function useUpdateTermSummary() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: UpdateTermSummaryPayload) =>
+      StaffStudentService.updateTermSummary(payload),
+    onSuccess: (_, variables) => {
+      notifySuccess({ message: "Term comments saved." });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.staffStudents.termSummary({
           studentId: variables.studentId,
           sessionId: variables.sessionId,
           termId: variables.termId,

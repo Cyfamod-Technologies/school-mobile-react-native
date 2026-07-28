@@ -89,6 +89,34 @@ export interface SubmitStudentSkillRatingsPayload extends StudentSkillRatingFilt
   }[];
 }
 
+export interface TermSummaryFilters {
+  studentId: string;
+  sessionId: string;
+  termId: string;
+}
+
+/**
+ * `GET /students/{student}/term-summary`. `classTeacherCommentOptions` /
+ * `principalCommentOptions` are suggested templates from the grading scale —
+ * only meaningful while `comment_mode` is "manual" (see
+ * {@link import("~/features/school/types").ResultPageSettings}).
+ */
+export interface TermSummary {
+  classTeacherComment: string;
+  principalComment: string;
+  classTeacherCommentOptions: string[];
+  principalCommentOptions: string[];
+  daysPresent?: number;
+  daysAbsent?: number;
+}
+
+export interface UpdateTermSummaryPayload extends TermSummaryFilters {
+  classTeacherComment: string;
+  principalComment: string;
+  daysPresent?: number;
+  daysAbsent?: number;
+}
+
 export interface StaffStudentDetail extends StaffStudentSummary {
   email: string;
   phone: string;

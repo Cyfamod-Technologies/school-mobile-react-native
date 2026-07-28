@@ -27,7 +27,7 @@ export function useGetProfile(enabled = true) {
  * which one just signed in. The staff app can omit it.
  */
 export function useLogin(role?: UserRole) {
-  const { setAuthToken, setRole } = useAuthStore();
+  const { setAuthToken, setRole, setStaffRole } = useAuthStore();
 
   return useMutation({
     mutationFn: (data: Parameters<typeof AuthService.login>[0]) =>
@@ -35,6 +35,7 @@ export function useLogin(role?: UserRole) {
     onSuccess: async (data) => {
       setAuthToken(data);
       if (role) setRole(role);
+      else if (data.role) setStaffRole(data.role);
       axiosPrivate.defaults.headers.common["Authorization"] =
         `Bearer ${data.access}`;
       await saveToken(data.access);

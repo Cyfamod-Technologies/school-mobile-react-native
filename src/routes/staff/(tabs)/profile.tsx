@@ -29,6 +29,7 @@ import { useThemeColors } from "~/lib/colors";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { getInitials } from "~/lib/utils/helpers";
 import {
+  isAdminRole,
   useGetStaffDashboard,
   useUpdateSchoolMedia,
   useUpdateStaffProfile,
@@ -51,10 +52,6 @@ const GENDER_OPTIONS = [
   { label: "Female", value: "Female" },
   { label: "Male", value: "Male" },
 ];
-
-function isAdminRole(role: string) {
-  return role.toLowerCase().includes("admin");
-}
 
 function ProfileAvatar({ fullName }: { fullName: string }) {
   return (

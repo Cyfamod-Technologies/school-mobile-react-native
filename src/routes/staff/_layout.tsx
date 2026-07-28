@@ -23,6 +23,7 @@ import { UnauthorizedModal } from "~/components/unauthorized-modal";
 import { isDebugOverlayEnabled } from "~/lib/debug-store";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { darkThemeVars, lightThemeVars } from "~/lib/theme-vars";
+import { useAuthStore } from "~/hooks/use-auth-store";
 
 SplashScreen.preventAutoHideAsync();
 initSentry();
@@ -35,12 +36,14 @@ export default function RootLayout() {
   });
 
   const { theme, hydrate } = useThemeStore();
+  const hydrateAuth = useAuthStore((s) => s.hydrate);
 
   const ready = fontsLoaded || fontError != null;
 
   useEffect(() => {
     hydrate();
-  }, [hydrate]);
+    hydrateAuth();
+  }, [hydrate, hydrateAuth]);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
