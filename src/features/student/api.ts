@@ -63,16 +63,6 @@ interface UpdateParentPayload {
   email?: string;
 }
 
-interface BackendSubjectResult {
-  subject?: string | null;
-  components?: {
-    id: string;
-    label?: string | null;
-    score?: number | string | null;
-  }[];
-  total?: number | string | null;
-}
-
 function mapStudentDashboard(student: BackendStudent): StudentDashboard {
   const parent = student.parent;
 
@@ -352,11 +342,13 @@ const StudentService = {
     return data.data;
   },
 
-  validateResult: async ({
+  downloadResult: async ({
     session,
     term,
     pin,
   }: ValidateResultParams): Promise<StudentResultDownload> => {
+    const fileName = `student-result-${session}-${term}.pdf`;
+
     if (isDemoModeEnabled) {
       await demoDelay(450);
 
@@ -364,65 +356,7 @@ const StudentService = {
         throw new Error("Enter a valid session, term, and result PIN.");
       }
 
-      return {
-        fileName: `aisha-abdullahi-${session}-${term}-result.pdf`,
-        sessionId: session,
-        termId: term,
-        results: [
-          {
-            subject: "Mathematics",
-            components: [
-              { id: "demo-ca", label: "CA", score: 28 },
-              { id: "demo-exam", label: "Exam", score: 62 },
-            ],
-            total: 90,
-          },
-          {
-            subject: "English Language",
-            components: [
-              { id: "demo-ca-english", label: "CA", score: 25 },
-              { id: "demo-exam-english", label: "Exam", score: 58 },
-            ],
-            total: 83,
-          },
-        ],
-      };
-    }
-
-    const { data } = await axiosPrivate.post<{
-      results: BackendSubjectResult[];
-    }>("/student/results/preview", {
-      session_id: session,
-      term_id: term,
-      pin_code: pin,
-    });
-
-    if (!data.results || data.results.length === 0) {
-      throw new Error("Invalid or expired result PIN.");
-    }
-
-    return {
-      fileName: `student-result-${session}-${term}.html`,
-      sessionId: session,
-      termId: term,
-      results: (data.results ?? []).map((result) => ({
-        subject: result.subject ?? "Subject",
-        components: (result.components ?? []).map((component) => ({
-          id: component.id,
-          label: component.label ?? "Score",
-          score: component.score ?? null,
-        })),
-        total: result.total ?? null,
-      })),
-    };
-  },
-
-  downloadResult: async (
-    result: StudentResultDownload,
-  ): Promise<StudentResultDownload> => {
-    if (isDemoModeEnabled) {
-      await demoDelay(450);
-      return result;
+      return { fileName };
     }
 
     const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
@@ -433,13 +367,14 @@ const StudentService = {
     if (!token) throw new Error("You must sign in before downloading results.");
 
     const query = new URLSearchParams({
-      session_id: result.sessionId,
-      term_id: result.termId,
+      session_id: session,
+      term_id: term,
+      pin_code: pin,
     });
     const remoteUrl = `${baseUrl.replace(/\/$/, "")}/student/results/download?${query}`;
-    const localUri = `${FileSystem.cacheDirectory}${result.fileName}`;
+    const localUri = `${FileSystem.cacheDirectory}${fileName}`;
     const downloaded = await FileSystem.downloadAsync(remoteUrl, localUri, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "text/html" },
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/pdf" },
     });
     if (downloaded.status < 200 || downloaded.status >= 300) {
       throw new Error(`Result download failed (${downloaded.status}).`);
@@ -450,10 +385,10 @@ const StudentService = {
       );
     }
     await Sharing.shareAsync(downloaded.uri, {
-      mimeType: "text/html",
+      mimeType: "application/pdf",
       dialogTitle: "Save or share result slip",
     });
-    return { ...result, localUri: downloaded.uri };
+    return { fileName, localUri: downloaded.uri };
   },
 };
 

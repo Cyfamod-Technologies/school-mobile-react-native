@@ -14,26 +14,19 @@ import {
   useDownloadStudentResult,
   useGetStudentDashboard,
   useStudentSessions,
-  useValidateStudentResult,
 } from "~/features/student/hooks";
 import {
   resultRequestSchema,
   type ResultRequestFormValues,
 } from "~/features/student/schemas";
-import {
-  isBioDataComplete,
-  type StudentResultDownload,
-} from "~/features/student/types";
+import { isBioDataComplete } from "~/features/student/types";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 
 export default function ResultsScreen() {
   const colors = useThemeColors();
   const role = useAuthStore((state) => state.role);
-  const [validatedResult, setValidatedResult] =
-    useState<StudentResultDownload | null>(null);
   const [bioDataModalDismissed, setBioDataModalDismissed] = useState(false);
-  const validateResult = useValidateStudentResult();
   const downloadResult = useDownloadStudentResult();
   const { data: sessions } = useStudentSessions();
   const { data: dashboard } = useGetStudentDashboard();
@@ -68,23 +61,11 @@ export default function ResultsScreen() {
       ?.terms.map((term) => ({ label: term.name, value: term.id })) ?? [];
 
   useEffect(() => {
-    setValidatedResult(null);
-  }, [watchedValues.session, watchedValues.term, watchedValues.pin]);
-
-  useEffect(() => {
     setValue("term", "", { shouldValidate: true });
   }, [watchedValues.session, setValue]);
 
-  const handleViewResult = (values: ResultRequestFormValues) => {
-    validateResult.mutate(values, {
-      onSuccess: (result) => setValidatedResult(result),
-    });
-  };
-
-  const handleDownload = () => {
-    if (!validatedResult) return;
-
-    downloadResult.mutate(validatedResult, {
+  const handleDownload = (values: ResultRequestFormValues) => {
+    downloadResult.mutate(values, {
       onSuccess: (result) => {
         Alert.alert(
           "Download ready",
@@ -150,7 +131,7 @@ export default function ResultsScreen() {
       <View className="gap-1">
         <Text className="text-3xl font-bold text-foreground">Results</Text>
         <Text className="text-sm text-muted-foreground">
-          Enter your result PIN to validate and download your result.
+          Enter your result PIN to download your result.
         </Text>
       </View>
 
@@ -182,98 +163,27 @@ export default function ResultsScreen() {
           />
         </View>
 
-        {validateResult.error && (
+        {downloadResult.error && (
           <Text className="text-sm text-destructive">
-            {validateResult.error.message}
+            {downloadResult.error.message}
           </Text>
         )}
 
         <Button
-          onPress={handleSubmit(handleViewResult)}
-          disabled={!isValid || Boolean(validatedResult) || validateResult.isPending}
-          loading={validateResult.isPending}
+          onPress={handleSubmit(handleDownload)}
+          disabled={!isValid || downloadResult.isPending}
+          loading={downloadResult.isPending}
+          icon={
+            <Ionicons
+              name="download-outline"
+              size={18}
+              color={colors["primary-foreground"]}
+            />
+          }
         >
-          View Result
+          Download Result
         </Button>
       </Card>
-
-      {validatedResult && (
-        <Card className="border-primary/40 bg-primary/10 gap-4 rounded-[28px] border p-5">
-          <View className="flex-row items-center gap-3">
-            <View className="h-11 w-11 items-center justify-center rounded-2xl bg-card">
-              <Ionicons
-                name="checkmark-circle"
-                size={24}
-                color={colors.success}
-              />
-            </View>
-            <View className="flex-1">
-              <Text className="text-base font-bold text-foreground">
-                Result validated
-              </Text>
-              <Text className="text-sm text-muted-foreground">
-                Your result is ready to download.
-              </Text>
-            </View>
-          </View>
-
-          {validatedResult.results?.length ? (
-            <View className="gap-3">
-              {validatedResult.results.map((result, index) => (
-                <View
-                  key={`${result.subject}-${index}`}
-                  className="gap-2 rounded-[22px] bg-card p-4"
-                >
-                  <View className="flex-row items-center justify-between gap-3">
-                    <Text className="flex-1 text-sm font-bold text-foreground">
-                      {result.subject}
-                    </Text>
-                    <Text className="text-lg font-bold text-foreground">
-                      {result.total ?? "—"}
-                    </Text>
-                  </View>
-                  <View className="flex-row flex-wrap gap-2">
-                    {result.components.map((component) => (
-                      <View
-                        key={component.id}
-                        className="rounded-full bg-muted px-3 py-1.5"
-                      >
-                        <Text className="text-xs text-muted-foreground">
-                          {component.label}: {component.score ?? "—"}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Text className="text-sm text-muted-foreground">
-              No result rows were returned for this session and term.
-            </Text>
-          )}
-
-          {downloadResult.error && (
-            <Text className="text-sm text-destructive">
-              {downloadResult.error.message}
-            </Text>
-          )}
-
-          <Button
-            onPress={handleDownload}
-            loading={downloadResult.isPending}
-            icon={
-              <Ionicons
-                name="download-outline"
-                size={18}
-                color={colors["primary-foreground"]}
-              />
-            }
-          >
-            Download Result
-          </Button>
-        </Card>
-      )}
     </Screen>
   );
 }

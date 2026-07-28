@@ -48,22 +48,7 @@ export function isBioDataComplete(profile: StudentProfile): boolean {
 
 export interface StudentResultDownload {
   fileName: string;
-  sessionId: string;
-  termId: string;
   localUri?: string;
-  results?: StudentSubjectResult[];
-}
-
-export interface StudentResultComponent {
-  id: string;
-  label: string;
-  score: number | string | null;
-}
-
-export interface StudentSubjectResult {
-  subject: string;
-  components: StudentResultComponent[];
-  total: number | string | null;
 }
 
 export interface StudentSession {
