@@ -52,6 +52,9 @@ const config: Config = {
         "sans-semibold": ["DMSans-SemiBold"],
         "sans-bold": ["DMSans-Bold"],
       },
+      borderRadius: {
+        28: "28px",
+      },
     },
   },
   plugins: [],

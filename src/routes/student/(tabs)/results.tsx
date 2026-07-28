@@ -135,7 +135,7 @@ export default function ResultsScreen() {
         </Text>
       </View>
 
-      <Card className="gap-5 rounded-[28px] p-5">
+      <Card className="rounded-28 gap-4 p-5">
         <View className="gap-4">
           <SelectField
             control={control}
