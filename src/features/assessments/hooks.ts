@@ -1,6 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
-import { notifySuccess } from "~/lib/utils/toast";
 import AssessmentService from "./api";
 import type {
   AssessmentComponent,
@@ -29,24 +28,21 @@ export function useGetResultEntryRoster(
   });
 }
 
-export function useSubmitResults() {
-  const queryClient = useQueryClient();
-
+/**
+ * Saves a single roster row while the teacher types, so it deliberately stays
+ * silent: no success toast (it would fire on every debounce) and no roster
+ * invalidation (the refetch would overwrite scores still being edited). The
+ * screen reports per-row outcome with a status badge instead, which is also
+ * why the global error handler is suppressed.
+ */
+export function useAutosaveResults() {
   return useMutation({
     mutationFn: (payload: SubmitResultsPayload) =>
       AssessmentService.submitResults(payload),
-    onSuccess: (_, variables) => {
-      notifySuccess({ message: "Results saved successfully." });
-      const { sessionId, termId, classId, classArmId, subjectId } = variables;
-      queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.resultEntry.roster({
-          sessionId,
-          termId,
-          classId,
-          classArmId,
-          subjectId,
-        }),
-      });
-    },
+    meta: { suppressGlobalError: true },
+    // There is no save button to fall back on, so ride out a flaky connection
+    // rather than stranding the row on "Not saved".
+    retry: 2,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
   });
 }
