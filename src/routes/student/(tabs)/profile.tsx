@@ -27,8 +27,10 @@ import { useGetProfile } from "~/features/auth/hooks";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import type { StudentProfile } from "~/features/student/types";
 import {
-  editableProfileSchema,
-  type EditableProfileFormValues,
+  editableGuardianInfoSchema,
+  editablePersonalInfoSchema,
+  type EditableGuardianInfoFormValues,
+  type EditablePersonalInfoFormValues,
   type StudentProfileFormValues,
 } from "~/features/student/schemas";
 import {
@@ -62,7 +64,8 @@ const EMPTY_PROFILE: StudentProfile = {
   schoolName: "",
 };
 
-const EDITABLE_KEYS = editableProfileSchema.keyof().options;
+const PERSONAL_INFO_KEYS = editablePersonalInfoSchema.keyof().options;
+const GUARDIAN_INFO_KEYS = editableGuardianInfoSchema.keyof().options;
 
 function pick<T extends object, K extends keyof T>(
   source: T,
@@ -116,7 +119,8 @@ export default function ProfileScreen() {
   const colors = useThemeColors();
   const { data, isLoading, error, refetch } = useGetStudentDashboard();
   const profile = data?.profile;
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditingPersonal, setIsEditingPersonal] = useState(false);
+  const [isEditingGuardian, setIsEditingGuardian] = useState(false);
   const [currentProfile, setCurrentProfile] =
     useState<StudentProfileFormValues>(EMPTY_PROFILE);
 
@@ -141,14 +145,20 @@ export default function ProfileScreen() {
   const { data: states } = useStudentStates();
   const { data: bloodGroups } = useStudentBloodGroups();
 
-  const form = useForm<EditableProfileFormValues>({
-    resolver: zodResolver(editableProfileSchema),
+  const form = useForm<EditablePersonalInfoFormValues>({
+    resolver: zodResolver(editablePersonalInfoSchema),
     mode: "onChange",
-    defaultValues: pick(currentProfile, EDITABLE_KEYS),
+    defaultValues: pick(currentProfile, PERSONAL_INFO_KEYS),
+  });
+
+  const guardianForm = useForm<EditableGuardianInfoFormValues>({
+    resolver: zodResolver(editableGuardianInfoSchema),
+    mode: "onChange",
+    defaultValues: pick(currentProfile, GUARDIAN_INFO_KEYS),
   });
 
   const formValues = form.watch();
-  const visibleProfile = isEditing ? formValues : currentProfile;
+  const visibleProfile = isEditingPersonal ? formValues : currentProfile;
 
   const nationalityOptions = (countries ?? []).map((country) => ({
     label: country.name,
@@ -170,28 +180,41 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!profile) return;
     setCurrentProfile(profile);
-    form.reset(pick(profile, EDITABLE_KEYS));
+    form.reset(pick(profile, PERSONAL_INFO_KEYS));
+    guardianForm.reset(pick(profile, GUARDIAN_INFO_KEYS));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
   useEffect(() => {
-    setHasUnsavedChanges(form.formState.isDirty);
-  }, [form.formState.isDirty, setHasUnsavedChanges]);
+    setHasUnsavedChanges(
+      form.formState.isDirty || guardianForm.formState.isDirty,
+    );
+  }, [
+    form.formState.isDirty,
+    guardianForm.formState.isDirty,
+    setHasUnsavedChanges,
+  ]);
 
   useEffect(() => {
     return () => setHasUnsavedChanges(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCancel = () => {
-    form.reset(pick(currentProfile, EDITABLE_KEYS));
-    setIsEditing(false);
+  const handleCancelPersonal = () => {
+    form.reset(pick(currentProfile, PERSONAL_INFO_KEYS));
+    setIsEditingPersonal(false);
+  };
+
+  const handleCancelGuardian = () => {
+    guardianForm.reset(pick(currentProfile, GUARDIAN_INFO_KEYS));
+    setIsEditingGuardian(false);
   };
 
   useEffect(() => {
     if (discardSignal !== discardSignalRef.current) {
       discardSignalRef.current = discardSignal;
-      handleCancel();
+      handleCancelPersonal();
+      handleCancelGuardian();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [discardSignal]);
@@ -222,10 +245,13 @@ export default function ProfileScreen() {
     });
   };
 
-  const handleSave = (values: EditableProfileFormValues) => {
-    const changes = diffValues(pick(currentProfile, EDITABLE_KEYS), values);
+  const handleSavePersonal = (values: EditablePersonalInfoFormValues) => {
+    const changes = diffValues(
+      pick(currentProfile, PERSONAL_INFO_KEYS),
+      values,
+    );
     if (Object.keys(changes).length === 0) {
-      setIsEditing(false);
+      setIsEditingPersonal(false);
       return;
     }
 
@@ -234,8 +260,8 @@ export default function ProfileScreen() {
         { targetAdmissionNumber, requestedBy: role, changes },
         {
           onSuccess: () => {
-            form.reset(pick(currentProfile, EDITABLE_KEYS));
-            setIsEditing(false);
+            form.reset(pick(currentProfile, PERSONAL_INFO_KEYS));
+            setIsEditingPersonal(false);
           },
         },
       );
@@ -247,8 +273,43 @@ export default function ProfileScreen() {
       {
         onSuccess: (dashboard) => {
           setCurrentProfile(dashboard.profile);
-          form.reset(pick(dashboard.profile, EDITABLE_KEYS));
-          setIsEditing(false);
+          form.reset(pick(dashboard.profile, PERSONAL_INFO_KEYS));
+          setIsEditingPersonal(false);
+        },
+      },
+    );
+  };
+
+  const handleSaveGuardian = (values: EditableGuardianInfoFormValues) => {
+    const changes = diffValues(
+      pick(currentProfile, GUARDIAN_INFO_KEYS),
+      values,
+    );
+    if (Object.keys(changes).length === 0) {
+      setIsEditingGuardian(false);
+      return;
+    }
+
+    if (isDemoModeEnabled) {
+      submitEditRequest(
+        { targetAdmissionNumber, requestedBy: role, changes },
+        {
+          onSuccess: () => {
+            guardianForm.reset(pick(currentProfile, GUARDIAN_INFO_KEYS));
+            setIsEditingGuardian(false);
+          },
+        },
+      );
+      return;
+    }
+
+    updateProfile(
+      { current: currentProfile, changes },
+      {
+        onSuccess: (dashboard) => {
+          setCurrentProfile(dashboard.profile);
+          guardianForm.reset(pick(dashboard.profile, GUARDIAN_INFO_KEYS));
+          setIsEditingGuardian(false);
         },
       },
     );
@@ -339,7 +400,7 @@ export default function ProfileScreen() {
             fullName={visibleProfile.fullName}
             imageUrl={visibleProfile.profileImageUrl}
           />
-          {isEditing && (
+          {isEditingPersonal && (
             <Pressable
               onPress={pickProfileImage}
               className="absolute bottom-0 right-0 h-11 w-11 items-center justify-center rounded-2xl bg-card"
@@ -364,25 +425,28 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {isDemoModeEnabled && pendingRequest && !isEditing && (
-        <View
-          className="border-primary/30 bg-primary/10 flex-row items-center gap-3 rounded-[28px] border p-4"
-          style={cardShadow}
-        >
-          <View className="bg-primary/20 h-10 w-10 items-center justify-center rounded-2xl">
-            <Ionicons name="time-outline" size={20} color={colors.primary} />
+      {isDemoModeEnabled &&
+        pendingRequest &&
+        !isEditingPersonal &&
+        !isEditingGuardian && (
+          <View
+            className="border-primary/30 bg-primary/10 flex-row items-center gap-3 rounded-[28px] border p-4"
+            style={cardShadow}
+          >
+            <View className="bg-primary/20 h-10 w-10 items-center justify-center rounded-2xl">
+              <Ionicons name="time-outline" size={20} color={colors.primary} />
+            </View>
+            <View className="flex-1 gap-0.5">
+              <Text className="text-sm font-bold text-foreground">
+                Awaiting admin approval
+              </Text>
+              <Text className="text-xs text-muted-foreground">
+                Your submitted changes will take effect once an admin reviews
+                and approves them.
+              </Text>
+            </View>
           </View>
-          <View className="flex-1 gap-0.5">
-            <Text className="text-sm font-bold text-foreground">
-              Awaiting admin approval
-            </Text>
-            <Text className="text-xs text-muted-foreground">
-              Your submitted changes will take effect once an admin reviews and
-              approves them.
-            </Text>
-          </View>
-        </View>
-      )}
+        )}
 
       <Card className="gap-4 rounded-[28px] p-5">
         <View className="flex-row items-center justify-between">
@@ -395,17 +459,23 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <Pressable
-            onPress={isEditing ? handleCancel : () => setIsEditing(true)}
-            disabled={!isEditing && isDemoModeEnabled && !!pendingRequest}
+            onPress={
+              isEditingPersonal
+                ? handleCancelPersonal
+                : () => setIsEditingPersonal(true)
+            }
+            disabled={
+              !isEditingPersonal && isDemoModeEnabled && !!pendingRequest
+            }
             className="rounded-full bg-muted px-4 py-2 disabled:opacity-50"
           >
             <Text className="text-sm font-bold text-foreground">
-              {isEditing ? "Cancel" : "Edit"}
+              {isEditingPersonal ? "Cancel" : "Edit"}
             </Text>
           </Pressable>
         </View>
 
-        {isEditing ? (
+        {isEditingPersonal ? (
           <View className="gap-4">
             <View className="items-center gap-2 rounded-[24px] bg-muted p-4">
               <Text className="text-center text-sm text-muted-foreground">
@@ -470,7 +540,7 @@ export default function ProfileScreen() {
               placeholder="Select blood group"
             />
             <Button
-              onPress={form.handleSubmit(handleSave)}
+              onPress={form.handleSubmit(handleSavePersonal)}
               disabled={!form.formState.isValid}
               loading={isSubmittingEdit || isUpdatingProfile}
             >
@@ -520,29 +590,75 @@ export default function ProfileScreen() {
         )}
       </Card>
 
-      {/* Guardian contact details are managed by the school, not the
-          student — always read-only. */}
       <Card className="gap-4 rounded-[28px] p-5">
-        <Text className="text-xl font-bold text-foreground">
-          Guardian info
-        </Text>
-        <View className="gap-3">
-          <ProfileInfoRow
-            label="Guardian name"
-            value={currentProfile.guardianName}
-            icon="people-outline"
-          />
-          <ProfileInfoRow
-            label="Guardian email"
-            value={currentProfile.email}
-            icon="mail-outline"
-          />
-          <ProfileInfoRow
-            label="Guardian phone number"
-            value={currentProfile.guardianPhone}
-            icon="call-outline"
-          />
+        <View className="flex-row items-center justify-between">
+          <Text className="text-xl font-bold text-foreground">
+            Guardian info
+          </Text>
+          <Pressable
+            onPress={
+              isEditingGuardian
+                ? handleCancelGuardian
+                : () => setIsEditingGuardian(true)
+            }
+            disabled={
+              !isEditingGuardian && isDemoModeEnabled && !!pendingRequest
+            }
+            className="rounded-full bg-muted px-4 py-2 disabled:opacity-50"
+          >
+            <Text className="text-sm font-bold text-foreground">
+              {isEditingGuardian ? "Cancel" : "Edit"}
+            </Text>
+          </Pressable>
         </View>
+
+        {isEditingGuardian ? (
+          <View className="gap-4">
+            <FormField
+              control={guardianForm.control}
+              name="guardianName"
+              label="Guardian name"
+              type="text"
+            />
+            <FormField
+              control={guardianForm.control}
+              name="email"
+              label="Guardian email"
+              type="email"
+            />
+            <FormField
+              control={guardianForm.control}
+              name="guardianPhone"
+              label="Guardian phone number"
+              type="phone"
+            />
+            <Button
+              onPress={guardianForm.handleSubmit(handleSaveGuardian)}
+              disabled={!guardianForm.formState.isValid}
+              loading={isSubmittingEdit || isUpdatingProfile}
+            >
+              {isDemoModeEnabled ? "Submit for Approval" : "Save Changes"}
+            </Button>
+          </View>
+        ) : (
+          <View className="gap-3">
+            <ProfileInfoRow
+              label="Guardian name"
+              value={currentProfile.guardianName}
+              icon="people-outline"
+            />
+            <ProfileInfoRow
+              label="Guardian email"
+              value={currentProfile.email}
+              icon="mail-outline"
+            />
+            <ProfileInfoRow
+              label="Guardian phone number"
+              value={currentProfile.guardianPhone}
+              icon="call-outline"
+            />
+          </View>
+        )}
       </Card>
 
       <Card className="gap-3 rounded-[28px] p-5">
