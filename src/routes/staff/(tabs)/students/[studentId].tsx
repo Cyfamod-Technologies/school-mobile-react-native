@@ -53,16 +53,24 @@ function StudentNavStep({
 }) {
   const colors = useThemeColors();
   const isNext = direction === "next";
-  // The next step is the primary action, so it only gets the filled amber
-  // treatment while there is somewhere to go — the disabled end of the list
-  // stays outlined instead of a washed-out primary slab.
-  const isFilled = isNext && !!student;
+  // Both steps are filled while there is somewhere to go — amber primary
+  // forward, the auth purple back. A dead end drops to the outlined style
+  // instead of a washed-out colour slab.
+  const isFilled = !!student;
+  const fillClass = isNext ? "bg-primary" : "bg-authBackground";
+  const filledTextClass = isNext ? "text-primary-foreground" : "text-white";
 
   const chevron = (
     <Ionicons
       name={isNext ? "chevron-forward" : "chevron-back"}
       size={18}
-      color={isFilled ? colors["primary-foreground"] : colors.foreground}
+      color={
+        isFilled
+          ? isNext
+            ? colors["primary-foreground"]
+            : "#FFFFFF"
+          : colors.foreground
+      }
     />
   );
 
@@ -78,8 +86,7 @@ function StudentNavStep({
       onPress={() => student && onPress(student.id)}
       className={cn(
         "flex-row items-center gap-3 rounded-[20px] px-4 py-3",
-        isFilled ? "bg-primary" : "border border-border",
-        !student && "opacity-50",
+        isFilled ? fillClass : "border border-border opacity-50",
       )}
     >
       {!isNext && chevron}
@@ -88,7 +95,7 @@ function StudentNavStep({
           className={cn(
             "text-[11px] font-semibold uppercase tracking-wide",
             isFilled
-              ? "text-primary-foreground opacity-70"
+              ? cn(filledTextClass, "opacity-70")
               : "text-muted-foreground",
           )}
         >
@@ -97,7 +104,7 @@ function StudentNavStep({
         <Text
           className={cn(
             "text-sm font-semibold",
-            isFilled ? "text-primary-foreground" : "text-foreground",
+            isFilled ? filledTextClass : "text-foreground",
           )}
           numberOfLines={1}
         >
@@ -130,16 +137,17 @@ function StudentNavigationCard({
     currentIndex < students.length - 1 ? students[currentIndex + 1] : undefined;
 
   const goToStudent = (id: string) => {
-    router.replace({
-      pathname: "/students/[studentId]",
-      params: {
-        studentId: id,
-        search: filters.search ?? "",
-        sessionId: filters.sessionId ?? "",
-        classId: filters.classId ?? "",
-        classArmId: filters.classArmId ?? "",
-      },
-    } as unknown as Parameters<typeof router.replace>[0]);
+    // setParams (not push/replace) updates the current screen's params in
+    // place — no new stack entry, so no slide transition. The studentId
+    // change alone is enough to re-trigger the detail query and fall back
+    // to the loading skeleton below while the new student loads.
+    router.setParams({
+      studentId: id,
+      search: filters.search ?? "",
+      sessionId: filters.sessionId ?? "",
+      classId: filters.classId ?? "",
+      classArmId: filters.classArmId ?? "",
+    });
   };
 
   return (
