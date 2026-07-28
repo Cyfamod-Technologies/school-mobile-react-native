@@ -1,24 +1,18 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   Modal as RNModal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  KeyboardAvoidingView,
-  KeyboardAwareScrollView,
-} from "~/components/ui/keyboard";
+import { KeyboardAvoidingView } from "~/components/ui/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeColors } from "~/lib/colors";
 
-/** Breathing room left between the keyboard and the focused input. */
-const KEYBOARD_OFFSET = 24;
-/** The card's own bottom padding (`pb-5`), which sits below the scroll area. */
-const CARD_PADDING_BOTTOM = 20;
 /**
  * Tallest the card may grow, as a share of the screen. Long content scrolls
  * inside it instead — a dialog that runs edge to edge reads as a screen, and
@@ -51,20 +45,6 @@ export function Modal({
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const [footerHeight, setFooterHeight] = useState(0);
-
-  const backdropPaddingBottom = Math.max(insets.bottom, 16);
-
-  // KeyboardAwareScrollView aims the focused field at a point measured from the
-  // top of the keyboard — but the scroll viewport ends well above that, since
-  // the footer, the card's padding and the backdrop's safe-area padding all sit
-  // in between. Without counting them, focusing the last field of a long form
-  // scrolls it to just above the keyboard, which is still behind the footer.
-  const bottomOffset =
-    footerHeight +
-    CARD_PADDING_BOTTOM +
-    backdropPaddingBottom +
-    KEYBOARD_OFFSET;
 
   return (
     <RNModal
@@ -75,16 +55,18 @@ export function Modal({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      {/* The card is centred, so `padding` shrinks the available space by the
-          keyboard height and the card re-centres in what's left; the
-          KeyboardAwareScrollView below then scrolls whichever field is focused
-          into view. */}
+      {/* This is the *only* thing in the dialog that reacts to the keyboard:
+          `padding` shrinks the available space by the keyboard height and the
+          card re-centres in what's left, so the card moves as one piece.
+          Deliberately a plain ScrollView below rather than a keyboard-aware one
+          — a second component compensating for the same keyboard fights this
+          one (see the ScrollView comment). */}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View
           className="flex-1 justify-center bg-black/50 px-5"
           style={{
             paddingTop: Math.max(insets.top, 16),
-            paddingBottom: backdropPaddingBottom,
+            paddingBottom: Math.max(insets.bottom, 16),
           }}
         >
           <Pressable
@@ -126,7 +108,14 @@ export function Modal({
               </Pressable>
             </View>
 
-            <KeyboardAwareScrollView
+            {/* Plain ScrollView on purpose. A KeyboardAwareScrollView pads its
+                content by the full keyboard height and scrolls the focused
+                field up — correct on a full-screen route, wrong here, where the
+                KeyboardAvoidingView above has already lifted the card clear of
+                the keyboard. Stacked, the two turn that padding into blank
+                space that stretches the card to fill the screen and makes the
+                fields jump while you type. */}
+            <ScrollView
               style={{ flexGrow: 0, flexShrink: 1 }}
               contentContainerStyle={{
                 gap: 12,
@@ -134,17 +123,13 @@ export function Modal({
               }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              bottomOffset={bottomOffset}
               nestedScrollEnabled
             >
               {children}
-            </KeyboardAwareScrollView>
+            </ScrollView>
 
             {footer ? (
-              <View
-                className="border-t border-border bg-card pt-3"
-                onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-              >
+              <View className="border-t border-border bg-card pt-3">
                 {footer}
               </View>
             ) : null}

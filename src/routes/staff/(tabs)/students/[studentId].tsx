@@ -21,7 +21,7 @@ import {
   useGetStaffStudentDetail,
   useGetStaffStudents,
 } from "~/features/staff-students/hooks";
-import { isAdminRole, useGetStaffDashboard } from "~/features/staff/hooks";
+import { useIsAdmin } from "~/features/staff/hooks";
 import type { StaffStudentFilters } from "~/features/staff-students/types";
 
 function LoadingState() {
@@ -205,8 +205,7 @@ export default function StudentDetailScreen() {
   const { data: student, isLoading } = useGetStaffStudentDetail(
     studentId ?? "",
   );
-  const { data: staffDashboard } = useGetStaffDashboard();
-  const isAdmin = isAdminRole(staffDashboard?.profile.role ?? "");
+  const isAdmin = useIsAdmin();
 
   const filters: StaffStudentFilters = useMemo(
     () => ({
