@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO } from "date-fns";
 import { Modal } from "~/components/ui/modal";
 import { Badge } from "~/components/ui/badge";
@@ -14,6 +16,10 @@ import {
   useInvalidateResultPin,
 } from "~/features/result-pins/hooks";
 import type { ResultPin } from "~/features/result-pins/types";
+import {
+  resultPinRequestSchema,
+  type ResultPinRequestFormValues,
+} from "~/features/staff-students/schemas";
 
 const toOptions = (items?: { id: string; name: string }[]): SelectOption[] =>
   (items ?? []).map((item) => ({ label: item.name, value: item.id }));
@@ -121,8 +127,18 @@ export default function ResultPinSheet({
   onClose: () => void;
 }) {
   const [generating, setGenerating] = useState(false);
-  const [sessionId, setSessionId] = useState("");
-  const [termId, setTermId] = useState("");
+  const {
+    watch,
+    setValue,
+    reset,
+    handleSubmit,
+    formState: { isValid },
+  } = useForm<ResultPinRequestFormValues>({
+    resolver: zodResolver(resultPinRequestSchema),
+    mode: "onChange",
+    defaultValues: { sessionId: "", termId: "" },
+  });
+  const { sessionId, termId } = watch();
 
   const { data: sessions } = useSessions();
   const { data: terms } = useTerms(sessionId);
@@ -134,24 +150,18 @@ export default function ResultPinSheet({
 
   const handleClose = () => {
     setGenerating(false);
-    setSessionId("");
-    setTermId("");
+    reset({ sessionId: "", termId: "" });
     onClose();
   };
 
-  const handleGenerate = () => {
-    if (!sessionId || !termId) return;
-    generatePin(
-      { sessionId, termId },
-      {
-        onSuccess: () => {
-          setGenerating(false);
-          setSessionId("");
-          setTermId("");
-        },
+  const handleGenerate = handleSubmit((values) => {
+    generatePin(values, {
+      onSuccess: () => {
+        setGenerating(false);
+        reset({ sessionId: "", termId: "" });
       },
-    );
-  };
+    });
+  });
 
   return (
     <Modal
@@ -171,7 +181,7 @@ export default function ResultPinSheet({
             </Button>
             <Button
               className="flex-1"
-              disabled={!sessionId || !termId}
+              disabled={!isValid}
               loading={isGenerating}
               onPress={handleGenerate}
             >
@@ -189,8 +199,8 @@ export default function ResultPinSheet({
             label="Session"
             value={sessionId}
             onValueChange={(value) => {
-              setSessionId(value);
-              setTermId("");
+              setValue("sessionId", value, { shouldValidate: true });
+              setValue("termId", "", { shouldValidate: true });
             }}
             options={toOptions(sessions)}
             placeholder="Select session"
@@ -198,7 +208,9 @@ export default function ResultPinSheet({
           <Select
             label="Term"
             value={termId}
-            onValueChange={setTermId}
+            onValueChange={(value) =>
+              setValue("termId", value, { shouldValidate: true })
+            }
             options={toOptions(terms)}
             placeholder="Select term"
             disabled={!sessionId}

@@ -1,9 +1,24 @@
-import { useState } from "react";
+import { useEffect } from "react";
 import { View } from "react-native";
-import { Input } from "~/components/ui/input";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { FormField } from "~/components/forms/form-field";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { EditableSheet } from ".";
+import {
+  attendanceSummarySchema,
+  type AttendanceSummaryFormValues,
+} from "~/features/staff-students/schemas";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
+
+function summaryToForm(
+  summary?: StaffStudentDetail["attendanceSummary"],
+): AttendanceSummaryFormValues {
+  return {
+    presentCount: summary ? String(summary.presentCount) : "",
+    absentCount: summary ? String(summary.absentCount) : "",
+  };
+}
 
 export default function AttendanceSheet({
   visible,
@@ -14,12 +29,16 @@ export default function AttendanceSheet({
   summary?: StaffStudentDetail["attendanceSummary"];
   onClose: () => void;
 }) {
-  const [presentCount, setPresentCount] = useState(
-    summary ? String(summary.presentCount) : "",
-  );
-  const [absentCount, setAbsentCount] = useState(
-    summary ? String(summary.absentCount) : "",
-  );
+  const { control, watch, reset } = useForm<AttendanceSummaryFormValues>({
+    resolver: zodResolver(attendanceSummarySchema),
+    mode: "onChange",
+    defaultValues: summaryToForm(summary),
+  });
+  const values = watch();
+
+  useEffect(() => {
+    reset(summaryToForm(summary));
+  }, [summary, reset]);
 
   return (
     <EditableSheet
@@ -29,18 +48,18 @@ export default function AttendanceSheet({
       onClose={onClose}
       editChildren={
         <View className="gap-3">
-          <Input
+          <FormField
+            control={control}
+            name="presentCount"
             label="Days present"
-            value={presentCount}
-            onChangeText={setPresentCount}
-            keyboardType="numeric"
+            type="number"
             placeholder="0"
           />
-          <Input
+          <FormField
+            control={control}
+            name="absentCount"
             label="Days absent"
-            value={absentCount}
-            onChangeText={setAbsentCount}
-            keyboardType="numeric"
+            type="number"
             placeholder="0"
           />
         </View>
@@ -48,12 +67,12 @@ export default function AttendanceSheet({
     >
       <ProfileInfoRow
         label="Days present"
-        value={presentCount}
+        value={values.presentCount}
         icon="checkmark-done-outline"
       />
       <ProfileInfoRow
         label="Days absent"
-        value={absentCount}
+        value={values.absentCount}
         icon="close-circle-outline"
       />
     </EditableSheet>

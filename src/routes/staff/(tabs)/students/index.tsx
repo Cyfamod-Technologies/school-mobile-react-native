@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { View, Text, Pressable, FlatList } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { Input } from "~/components/ui/input";
@@ -8,6 +8,7 @@ import { Select, type SelectOption } from "~/components/ui/select";
 import { Badge } from "~/components/ui/badge";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
+import { useDebouncedValue } from "~/hooks/use-debounced-value";
 import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import { useGetStaffStudents } from "~/features/staff-students/hooks";
@@ -85,22 +86,36 @@ function StudentRow({
 }
 
 export default function StudentsListScreen() {
-  const [search, setSearch] = useState("");
-  const [sessionId, setSessionId] = useState("");
-  const [classId, setClassId] = useState("");
-  const [classArmId, setClassArmId] = useState("");
+  // The filters live in the route's params rather than local state, so they
+  // survive navigating into a student and back, and the detail screen can read
+  // the same values it was handed.
+  const {
+    search = "",
+    sessionId = "",
+    classId = "",
+    classArmId = "",
+  } = useLocalSearchParams<{
+    search?: string;
+    sessionId?: string;
+    classId?: string;
+    classArmId?: string;
+  }>();
   const { data: sessions } = useSessions();
   const { data: classes } = useClasses();
   const { data: arms } = useClassArms(classId);
 
+  // Only the free-text field needs debouncing — the selects change one step at
+  // a time, so they can hit the API straight away.
+  const debouncedSearch = useDebouncedValue(search);
+
   const filters = useMemo(
     () => ({
-      search: search || undefined,
+      search: debouncedSearch || undefined,
       sessionId: sessionId || undefined,
       classId: classId || undefined,
       classArmId: classArmId || undefined,
     }),
-    [search, sessionId, classId, classArmId],
+    [debouncedSearch, sessionId, classId, classArmId],
   );
 
   const { data, isLoading } = useGetStaffStudents(filters);
@@ -117,11 +132,11 @@ export default function StudentsListScreen() {
         </Text>
       </View>
 
-      <Card className="rounded-28 gap-4 p-5">
+      <Card className="gap-4 rounded-28 p-5">
         <Input
           placeholder="Search students..."
           value={search}
-          onChangeText={setSearch}
+          onChangeText={(value) => router.setParams({ search: value })}
         />
 
         <View className="gap-3">
@@ -130,24 +145,25 @@ export default function StudentsListScreen() {
               className="flex-1"
               label="Session"
               value={sessionId}
-              onValueChange={setSessionId}
+              onValueChange={(value) => router.setParams({ sessionId: value })}
               options={toOptions(sessions, "All Sessions")}
             />
             <Select
               className="flex-1"
               label="Class"
               value={classId}
-              onValueChange={(value) => {
-                setClassId(value);
-                setClassArmId("");
-              }}
+              // A new class invalidates whichever arm was picked under the old
+              // one, so both params move together.
+              onValueChange={(value) =>
+                router.setParams({ classId: value, classArmId: "" })
+              }
               options={toOptions(classes, "All Classes")}
             />
           </View>
           <Select
             label="Class Arm"
             value={classArmId}
-            onValueChange={setClassArmId}
+            onValueChange={(value) => router.setParams({ classArmId: value })}
             options={toOptions(arms, "All Arms")}
             disabled={!classId}
           />

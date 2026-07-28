@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Text, View } from "react-native";
-import { Input } from "~/components/ui/input";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { FormField } from "~/components/forms/form-field";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { Modal } from "~/components/ui/modal";
 import { Button } from "~/components/ui/button";
@@ -8,6 +10,10 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { useGetResultPageSettings } from "~/features/school/hooks";
 import { useGetTermSummary } from "~/features/staff-students/hooks";
 import { useUpdateTermSummary } from "~/features/staff-students/hooks";
+import {
+  termCommentsSchema,
+  type TermCommentsFormValues,
+} from "~/features/staff-students/schemas";
 
 export default function TermCommentsSheet({
   visible,
@@ -24,8 +30,11 @@ export default function TermCommentsSheet({
 }) {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
-  const [classTeacherComment, setClassTeacherComment] = useState("");
-  const [principalComment, setPrincipalComment] = useState("");
+  const { control, watch, reset } = useForm<TermCommentsFormValues>({
+    resolver: zodResolver(termCommentsSchema),
+    defaultValues: { classTeacherComment: "", principalComment: "" },
+  });
+  const { classTeacherComment, principalComment } = watch();
 
   // const { data: sessions } = useSessions();
   // const { data: terms } = useTerms(sessionId);
@@ -50,16 +59,19 @@ export default function TermCommentsSheet({
     setTermId(currentTermId ?? "");
   }, [visible, currentSessionId, currentTermId]);
 
-  // Sync local draft state whenever a (session, term) pair's summary loads.
+  // Sync the form draft whenever a (session, term) pair's summary loads.
   useEffect(() => {
     if (!termSummary) return;
-    setClassTeacherComment(termSummary.classTeacherComment);
-    setPrincipalComment(termSummary.principalComment);
-  }, [termSummary]);
+    reset({
+      classTeacherComment: termSummary.classTeacherComment,
+      principalComment: termSummary.principalComment,
+    });
+  }, [termSummary, reset]);
 
   const handleClose = () => {
     setSessionId("");
     setTermId("");
+    reset({ classTeacherComment: "", principalComment: "" });
     onClose();
   };
 
@@ -125,18 +137,18 @@ export default function TermCommentsSheet({
         </View>
       ) : (
         <View className="gap-3">
-          <Input
+          <FormField
+            control={control}
+            name="classTeacherComment"
             label="Class teacher's comment"
-            value={classTeacherComment}
-            onChangeText={setClassTeacherComment}
             placeholder="Add class teacher comment"
             multiline
             editable={!isAutomaticMode}
           />
-          <Input
+          <FormField
+            control={control}
+            name="principalComment"
             label="Principal's comment"
-            value={principalComment}
-            onChangeText={setPrincipalComment}
             placeholder="Add principal comment"
             multiline
             editable={!isAutomaticMode}

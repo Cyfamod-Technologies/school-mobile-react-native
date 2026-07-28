@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { Text, View } from "react-native";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "~/components/ui/button";
 import { Modal } from "~/components/ui/modal";
 import { Select, SelectOption } from "~/components/ui/select";
@@ -10,6 +12,10 @@ import { useTerms } from "~/features/reference-data/hooks";
 import { useGetStudentSkillTypes } from "~/features/staff-students/hooks";
 import { useGetStudentSkillRatings } from "~/features/staff-students/hooks";
 import { useSubmitStudentSkillRatings } from "~/features/staff-students/hooks";
+import {
+  skillRatingRequestSchema,
+  type SkillRatingRequestFormValues,
+} from "~/features/staff-students/schemas";
 
 const RATING_OPTIONS: SelectOption[] = [1, 2, 3, 4, 5].map((rating) => ({
   label: String(rating),
@@ -28,8 +34,12 @@ export default function SkillsBehaviorSheet({
   studentId: string;
   onClose: () => void;
 }) {
-  const [sessionId, setSessionId] = useState("");
-  const [termId, setTermId] = useState("");
+  const { watch, setValue } = useForm<SkillRatingRequestFormValues>({
+    resolver: zodResolver(skillRatingRequestSchema),
+    mode: "onChange",
+    defaultValues: { sessionId: "", termId: "" },
+  });
+  const { sessionId, termId } = watch();
   const [ratingsOpen, setRatingsOpen] = useState(false);
   const [draftRatings, setDraftRatings] = useState<Record<string, string>>({});
   const [baselineRatings, setBaselineRatings] = useState<
@@ -170,8 +180,8 @@ export default function SkillsBehaviorSheet({
               label="Session"
               value={sessionId}
               onValueChange={(value) => {
-                setSessionId(value);
-                setTermId("");
+                setValue("sessionId", value, { shouldValidate: true });
+                setValue("termId", "", { shouldValidate: true });
               }}
               options={toOptions(sessions)}
               placeholder="Select session"
@@ -179,7 +189,9 @@ export default function SkillsBehaviorSheet({
             <Select
               label="Term"
               value={termId}
-              onValueChange={setTermId}
+              onValueChange={(value) =>
+                setValue("termId", value, { shouldValidate: true })
+              }
               options={toOptions(terms)}
               placeholder="Select term"
               disabled={!sessionId}
