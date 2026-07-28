@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView as RNScrollView,
   View,
   type ScrollViewProps,
@@ -101,9 +103,9 @@ export function Screen({
     </RNScrollView>
   );
 
-  if (!header) return body;
-
-  return (
+  const content = !header ? (
+    body
+  ) : (
     <View className={cn("flex-1 bg-background", className)}>
       <View
         style={{
@@ -115,5 +117,18 @@ export function Screen({
       </View>
       {body}
     </View>
+  );
+
+  // Every screen gets keyboard avoidance for free — without this, a focused
+  // field near the bottom of a scrollable form can end up hidden behind the
+  // keyboard (or, on Android, behind its floating text-action toolbar) since
+  // nothing else in the app scrolls it into view.
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      {content}
+    </KeyboardAvoidingView>
   );
 }

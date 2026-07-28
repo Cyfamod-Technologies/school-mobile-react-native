@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, View } from "react-native";
+import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Screen } from "~/components/screen";
 import { useThemeColors } from "~/lib/colors";
@@ -36,28 +36,23 @@ export function AuthShell({
       colors={[colors.authGradientStart, colors.authGradientEnd]}
       style={{ flex: 1 }}
     >
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      <Screen
+        variant="detail"
+        padded={false}
+        scroll={scroll}
+        className="bg-transparent px-6"
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
       >
-        <Screen
-          variant="detail"
-          padded={false}
-          scroll={scroll}
-          className="bg-transparent px-6"
-          contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
+        <View
+          className={cn(
+            card && "gap-8 rounded-3xl bg-card p-6 shadow-lg",
+            !card && "flex-1 gap-8",
+            className,
+          )}
         >
-          <View
-            className={cn(
-              card && "gap-8 rounded-3xl bg-card p-6 shadow-lg",
-              !card && "flex-1 gap-8",
-              className,
-            )}
-          >
-            {children}
-          </View>
-        </Screen>
-      </KeyboardAvoidingView>
+          {children}
+        </View>
+      </Screen>
     </LinearGradient>
   );
 }
