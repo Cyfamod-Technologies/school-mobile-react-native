@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
-import { notifyError, notifySuccess } from "~/lib/utils/toast";
+import { notifySuccess } from "~/lib/utils/toast";
+import { handleApiError } from "~/lib/utils/error-handler";
 import ResultPinService from "./api";
 import type { GenerateResultPinPayload } from "./types";
 
@@ -25,9 +26,7 @@ export function useGenerateResultPin(studentId: string) {
       notifySuccess({ message: "Result PIN generated successfully." });
     },
     onError: (error) => {
-      notifyError({
-        message: error.message || "Could not generate result PIN.",
-      });
+      handleApiError(error);
     },
   });
 }
@@ -45,9 +44,7 @@ export function useInvalidateResultPin(studentId: string) {
       notifySuccess({ message: "Result PIN invalidated." });
     },
     onError: (error) => {
-      notifyError({
-        message: error.message || "Could not invalidate result PIN.",
-      });
+      handleApiError(error);
     },
   });
 }

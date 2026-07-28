@@ -91,12 +91,12 @@ function ResultPinRow({
       <Text className="text-sm font-semibold tracking-wide text-foreground">
         {revealed ? resultPin.pin : maskPin(resultPin.pin)}
       </Text>
-      <View className="flex-row flex-wrap gap-x-6 gap-y-1">
-        <Text className="text-xs text-muted-foreground">
-          Expires {formatDate(resultPin.expiresAt)}
-        </Text>
+      <View className="flex-col gap-y-1">
         <Text className="text-xs text-muted-foreground">
           Updated {formatDateTime(resultPin.updatedAt)}
+        </Text>
+        <Text className="text-xs text-muted-foreground">
+          Expires {formatDate(resultPin.expiresAt)}
         </Text>
       </View>
       <View className="flex-row gap-4">
