@@ -173,7 +173,7 @@ export default function StudentLoginScreen() {
           </Text>
           <Text className="text-center text-sm text-muted-foreground">
             {/* {loginType === "student" */}
-            "Sign in with your admission number"
+            Sign in with your admission number
             {/* : "Sign in with your email to view your child's details"} */}
           </Text>
         </View>

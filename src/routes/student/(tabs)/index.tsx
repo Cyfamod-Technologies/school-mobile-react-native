@@ -142,7 +142,7 @@ export default function DashboardScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
       className="bg-muted"
       header={
-        <View className="border-b border-border pb-4">
+        <View className="pb-4">
           <SchoolBrandingBar
             name={dashboard.profile.schoolName}
             logoUrl={dashboard.profile.schoolLogoUrl}
@@ -171,7 +171,7 @@ export default function DashboardScreen() {
                 />
               </View>
             </View>
-            <Button
+            {/* <Button
               variant="ghost"
               size="sm"
               className="bg-muted rounded-full"
@@ -179,7 +179,7 @@ export default function DashboardScreen() {
               onPress={() => router.push("./profile")}
             >
               Edit Bio
-            </Button>
+            </Button> */}
           </View>
         </View>
       }
@@ -215,7 +215,7 @@ export default function DashboardScreen() {
       </View>
 
       {/* Quick actions */}
-      <View className="gap-3">
+      {/* <View className="gap-3">
         <Text className="text-sm font-semibold text-muted-foreground">
           Quick actions
         </Text>
@@ -224,7 +224,7 @@ export default function DashboardScreen() {
             <QuickAction key={action.label} {...action} />
           ))}
         </View>
-      </View>
+      </View> */}
 
       {/* Assigned subjects */}
       <Card className="gap-4 rounded-[28px] p-5">

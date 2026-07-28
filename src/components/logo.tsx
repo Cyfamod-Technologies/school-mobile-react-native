@@ -53,14 +53,14 @@ export function Logo({
           color={colors["primary-foreground"]}
         />
       </View>
-      {!isIconOnly && (
+      {/* {!isIconOnly && (
         <Text
           className={cn("font-bold text-secondary", textSize, textClassName)}
           accessibilityElementsHidden
         >
           {APP_NAME}
         </Text>
-      )}
+      )} */}
     </View>
   );
 }

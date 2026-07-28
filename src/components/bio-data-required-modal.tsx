@@ -40,11 +40,7 @@ export function BioDataRequiredModal({
         <View className="w-full max-w-sm rounded-2xl border border-border bg-card p-7">
           <View className="mb-5 items-center">
             <View className="h-16 w-16 items-center justify-center rounded-full bg-muted">
-              <Ionicons
-                name="person-add-outline"
-                size={32}
-                color={colors.primary}
-              />
+              <Ionicons name="person-add" size={24} color={colors.primary} />
             </View>
           </View>
 
@@ -54,8 +50,7 @@ export function BioDataRequiredModal({
 
           <Text className="mb-7 text-center text-sm leading-5 text-muted-foreground">
             Please complete your bio-data (date of birth, gender, nationality,
-            state/LGA of origin, and blood group) before viewing your
-            results.
+            state/LGA of origin, and blood group) before viewing your results.
           </Text>
 
           <TouchableOpacity

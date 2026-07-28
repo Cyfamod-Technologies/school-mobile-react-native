@@ -67,23 +67,6 @@ export function useParentChildren() {
   return { children, activeChildAdmissionNumber, setActiveChild };
 }
 
-export function useValidateStudentResult() {
-  const role = useAuthStore((s) => s.role);
-
-  return useMutation({
-    mutationFn: (
-      params: Parameters<typeof StudentService.validateResult>[0],
-    ) => {
-      if (role === "parent" && !isDemoModeEnabled) {
-        throw new Error(
-          "Parent result access is not available on the server yet.",
-        );
-      }
-      return StudentService.validateResult(params);
-    },
-  });
-}
-
 export function useStudentSessions() {
   const role = useAuthStore((s) => s.role);
   const admissionNumber = useActiveChildAdmissionNumber();
