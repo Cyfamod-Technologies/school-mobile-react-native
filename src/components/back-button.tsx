@@ -5,16 +5,21 @@ import { useThemeColors } from "~/lib/colors";
 
 export interface BackButtonProps {
   returnTo?: string;
+  /** Called before navigating away; return `false` to cancel the navigation
+   * (e.g. to show a confirmation modal instead of leaving immediately). */
+  onBeforeBack?: () => boolean;
 }
 
 /**
  * Shared application back control. Keep navigation behavior and visual styling
  * here so every screen using it stays consistent as the design evolves.
  */
-export function BackButton({ returnTo }: BackButtonProps) {
+export function BackButton({ returnTo, onBeforeBack }: BackButtonProps) {
   const colors = useThemeColors();
 
   const handleBack = () => {
+    if (onBeforeBack && !onBeforeBack()) return;
+
     if (returnTo === "dashboard") {
       router.replace("/" as Parameters<typeof router.replace>[0]);
     } else {

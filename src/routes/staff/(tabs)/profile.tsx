@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -18,12 +19,14 @@ import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { DateField } from "~/components/forms/date-field";
+import { AlertModal } from "~/components/ui/alert-modal";
 import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
+import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { getInitials } from "~/lib/utils/helpers";
 import {
   useGetStaffDashboard,
@@ -165,7 +168,7 @@ function AdminSchoolProfileCard() {
     reset,
     watch,
     setValue,
-    formState: { isValid },
+    formState: { isValid, isDirty },
   } = useForm<AdminSchoolProfileFormValues>({
     resolver: zodResolver(adminSchoolProfileSchema),
     mode: "onChange",
@@ -182,7 +185,7 @@ function AdminSchoolProfileCard() {
     },
   });
 
-  useEffect(() => {
+  const resetToProfile = () => {
     reset({
       name: profile.name,
       schoolName: profile.schoolName || profile.name,
@@ -195,7 +198,35 @@ function AdminSchoolProfileCard() {
         profile.separateSkillCategoriesByClass ?? false,
       separateSkillsByClass: profile.separateSkillsByClass ?? false,
     });
-  }, [profile, reset]);
+  };
+
+  useEffect(() => {
+    resetToProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile]);
+
+  const setHasUnsavedChanges = useProfileEditStore(
+    (s) => s.setHasUnsavedChanges,
+  );
+  const discardSignal = useProfileEditStore((s) => s.discardSignal);
+  const discardSignalRef = useRef(discardSignal);
+
+  useEffect(() => {
+    setHasUnsavedChanges(isDirty);
+  }, [isDirty, setHasUnsavedChanges]);
+
+  useEffect(() => {
+    return () => setHasUnsavedChanges(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (discardSignal !== discardSignalRef.current) {
+      discardSignalRef.current = discardSignal;
+      resetToProfile();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discardSignal]);
 
   const onSave = (values: AdminSchoolProfileFormValues) => {
     updateProfile({
@@ -380,6 +411,12 @@ function PersonalInfoCard() {
   const { mutate: updateProfile, isPending } = useUpdateStaffProfile();
   const [isEditing, setIsEditing] = useState(false);
 
+  const setHasUnsavedChanges = useProfileEditStore(
+    (s) => s.setHasUnsavedChanges,
+  );
+  const discardSignal = useProfileEditStore((s) => s.discardSignal);
+  const discardSignalRef = useRef(discardSignal);
+
   const {
     control,
     handleSubmit,
@@ -411,13 +448,30 @@ function PersonalInfoCard() {
     });
   }, [profile, reset]);
 
-  const onSave = (values: StaffProfileFormValues) => {
-    updateProfile({ ...values, role: profile.role });
-    setIsEditing(false);
-  };
+  useEffect(() => {
+    setHasUnsavedChanges(isEditing);
+  }, [isEditing, setHasUnsavedChanges]);
+
+  useEffect(() => {
+    return () => setHasUnsavedChanges(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleCancel = () => {
     reset();
+    setIsEditing(false);
+  };
+
+  useEffect(() => {
+    if (discardSignal !== discardSignalRef.current) {
+      discardSignalRef.current = discardSignal;
+      handleCancel();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discardSignal]);
+
+  const onSave = (values: StaffProfileFormValues) => {
+    updateProfile({ ...values, role: profile.role });
     setIsEditing(false);
   };
 
@@ -668,12 +722,23 @@ export default function StaffProfileScreen() {
   const admin = isAdminRole(profile.role);
   const [changePasswordVisible, setChangePasswordVisible] = useState(false);
 
+  const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
+  const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+
   return (
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
-      <BackButton returnTo="dashboard" />
+      <BackButton
+        returnTo="dashboard"
+        onBeforeBack={() => {
+          if (!hasUnsavedChanges) return true;
+          setShowDiscardModal(true);
+          return false;
+        }}
+      />
 
       <View className="items-center gap-4">
         <ProfileAvatar fullName={profile.name} />
@@ -693,6 +758,21 @@ export default function StaffProfileScreen() {
       <ChangePasswordSheet
         visible={changePasswordVisible}
         onClose={() => setChangePasswordVisible(false)}
+      />
+
+      <AlertModal
+        visible={showDiscardModal}
+        icon="warning-outline"
+        title="Discard changes?"
+        description="You have unsaved changes. Leaving now will discard them."
+        actionLabel="Discard"
+        onAction={() => {
+          requestDiscard();
+          setShowDiscardModal(false);
+          router.replace("/" as Parameters<typeof router.replace>[0]);
+        }}
+        secondaryLabel="Keep editing"
+        onSecondary={() => setShowDiscardModal(false)}
       />
     </Screen>
   );

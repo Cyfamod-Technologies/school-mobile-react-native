@@ -1,8 +1,11 @@
+import { useRef, useState } from "react";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeStore } from "~/lib/stores/theme-store";
+import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { darkColors, lightColors } from "~/lib/colors";
+import { AlertModal } from "~/components/ui/alert-modal";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -45,7 +48,13 @@ export default function TabLayout() {
   const palette = theme === "dark" ? darkColors : lightColors;
   const insets = useSafeAreaInsets();
 
+  const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
+  const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const pendingNavigation = useRef<(() => void) | null>(null);
+
   return (
+    <>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -94,11 +103,25 @@ export default function TabLayout() {
           listeners={({ navigation }) => ({
             tabPress: (e) => {
               e.preventDefault();
-              if (name === "index") {
-                navigation.navigate("index");
-              } else {
-                navigation.navigate(name, { screen: "index" });
+
+              const navigateToTab = () => {
+                if (name === "index") {
+                  navigation.navigate("index");
+                } else {
+                  navigation.navigate(name, { screen: "index" });
+                }
+              };
+
+              const state = navigation.getState();
+              const currentRouteName = state?.routes[state.index]?.name;
+
+              if (currentRouteName === "profile" && hasUnsavedChanges) {
+                pendingNavigation.current = navigateToTab;
+                setShowDiscardModal(true);
+                return;
               }
+
+              navigateToTab();
             },
           })}
         />
@@ -106,5 +129,25 @@ export default function TabLayout() {
 
       <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
+
+      <AlertModal
+        visible={showDiscardModal}
+        icon="warning-outline"
+        title="Discard changes?"
+        description="You have unsaved changes. Leaving now will discard them."
+        actionLabel="Discard"
+        onAction={() => {
+          requestDiscard();
+          setShowDiscardModal(false);
+          pendingNavigation.current?.();
+          pendingNavigation.current = null;
+        }}
+        secondaryLabel="Keep editing"
+        onSecondary={() => {
+          setShowDiscardModal(false);
+          pendingNavigation.current = null;
+        }}
+      />
+    </>
   );
 }
