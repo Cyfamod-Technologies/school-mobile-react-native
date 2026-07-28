@@ -1,10 +1,8 @@
 import { isAxiosError } from "axios";
 import { axiosPrivate } from "~/lib/config/axios";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
-import { useAuthStore } from "~/hooks/use-auth-store";
 import { DEMO_STAFF_DASHBOARD } from "./demo-data";
 import {
-  isAdminRole,
   type StaffDashboard,
   type StaffProfile,
   type UpdateSchoolMediaParams,

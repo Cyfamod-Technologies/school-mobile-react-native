@@ -1,20 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { notifySuccess } from "~/lib/utils/toast";
+import { useAuthStore } from "~/hooks/use-auth-store";
 import StaffService from "./api";
 import {
-  isAdminRole,
   type StaffDashboard,
   type StaffProfile,
   type UpdateSchoolMediaParams,
 } from "./types";
 
-export { isAdminRole };
+/** Whether the signed-in staff account is an admin (from the login role). */
+export function useIsAdmin() {
+  const staffRole = useAuthStore((state) => state.staffRole);
+  return staffRole?.toLowerCase().includes("admin") ?? false;
+}
 
 export function useGetStaffDashboard() {
+  // const isAdmin = useIsAdmin();
   return useQuery<StaffDashboard, Error>({
     queryKey: QUERY_KEYS.staffDashboard.root,
     queryFn: StaffService.getDashboard,
+    // enabled: !isAdmin,
   });
 }
 

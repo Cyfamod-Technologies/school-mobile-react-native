@@ -12,7 +12,7 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
-import { isAdminRole, useGetStaffDashboard } from "~/features/staff/hooks";
+import { useIsAdmin, useGetStaffDashboard } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
 import { useGetSchoolBranding } from "~/features/school/hooks";
@@ -33,13 +33,13 @@ export default function DashboardScreen() {
   const { data: schoolBranding } = useGetSchoolBranding();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
-  const admin = isAdminRole(dashboard.profile.role);
+  const isAdmin = useIsAdmin();
   const {
     data: activeAssignments,
     isLoading: isLoadingAssignments,
     isError: isAssignmentsError,
-  } = useTeacherAssignments("active", !isLoading && !admin);
-  const isLoadingSummary = isLoading || (!admin && isLoadingAssignments);
+  } = useTeacherAssignments("active", !isLoading && !isAdmin);
+  const isLoadingSummary = isLoading || (!isAdmin && isLoadingAssignments);
   const adminTotalStudents = dashboard.adminStats?.totalStudents;
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
   const adminTotalParents = dashboard.adminStats?.totalParents;
@@ -124,7 +124,7 @@ export default function DashboardScreen() {
           <View className="bg-secondary-foreground/10 h-px" />
 
           <View className="flex-row gap-4">
-            {admin ? (
+            {isAdmin ? (
               <>
                 <HeroStat label="Students" value={dash(adminTotalStudents)} />
                 <HeroStat label="Staff" value={dash(adminTotalStaff)} />
@@ -159,7 +159,7 @@ export default function DashboardScreen() {
         </View>
       </View>
 
-      {!admin && (
+      {!isAdmin && (
         <Card className="gap-4 rounded-[28px] p-5">
           <View className="flex-row items-start justify-between gap-4">
             <View className="flex-1 gap-1">

@@ -1,7 +1,3 @@
-export function isAdminRole(role: string) {
-  return role.toLowerCase().includes("admin");
-}
-
 export interface StaffProfile {
   name: string;
   email: string;

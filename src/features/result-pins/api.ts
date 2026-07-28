@@ -5,10 +5,10 @@ import type { GenerateResultPinPayload, ResultPin } from "./types";
 
 interface BackendResultPin {
   id: string;
-  pin: string;
+  pin_code: string;
   status?: string | null;
   max_usage?: number | null;
-  usage_count?: number | null;
+  use_count?: number | null;
   expires_at?: string | null;
   updated_at?: string | null;
   session?: { id: string; name?: string | null } | null;
@@ -18,10 +18,10 @@ interface BackendResultPin {
 function mapResultPin(pin: BackendResultPin): ResultPin {
   return {
     id: pin.id,
-    pin: pin.pin,
+    pin: pin.pin_code ?? "",
     status: pin.status ?? "active",
     maxUsage: pin.max_usage ?? 1,
-    usageCount: pin.usage_count ?? 0,
+    usageCount: pin.use_count ?? 0,
     expiresAt: pin.expires_at ?? undefined,
     updatedAt: pin.updated_at ?? undefined,
     session: { id: pin.session?.id ?? "", name: pin.session?.name ?? "" },

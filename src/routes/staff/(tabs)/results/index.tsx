@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { Alert, View, Text } from "react-native";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
+import { View, Text } from "react-native";
 import { Screen } from "~/components/screen";
 import { Input } from "~/components/ui/input";
 import { Select, type SelectOption } from "~/components/ui/select";
@@ -8,11 +14,15 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
+  useAutosaveResults,
   useGetAssessmentComponents,
   useGetResultEntryRoster,
-  useSubmitResults,
 } from "~/features/assessments/hooks";
-import type { ResultEntryFilters } from "~/features/assessments/types";
+import type {
+  AssessmentComponent,
+  ResultEntryFilters,
+  ResultEntryStudent,
+} from "~/features/assessments/types";
 import {
   useClassArms,
   useClasses,
@@ -27,6 +37,28 @@ const toOptions = (items?: ReferenceOption[]): SelectOption[] =>
 
 type ScoreEntries = Record<string, Record<string, string>>;
 
+/** How long a row stays quiet after the last keystroke before it saves. */
+const AUTOSAVE_DELAY = 800;
+
+type SaveStatus = "pending" | "saved" | "error" | "invalid";
+
+const STATUS_BADGE: Record<
+  SaveStatus,
+  { label: string; variant: ComponentProps<typeof Badge>["variant"] }
+> = {
+  pending: { label: "Pending", variant: "warning" },
+  saved: { label: "Saved", variant: "success" },
+  error: { label: "Not saved", variant: "destructive" },
+  invalid: { label: "Check scores", variant: "destructive" },
+};
+
+/** Empty is allowed (not yet scored); anything present must be a real score. */
+const isValidScore = (value: string | undefined, maxScore: number) => {
+  if (value == null || value === "") return true;
+  const score = Number(value);
+  return Number.isFinite(score) && score >= 0 && score <= maxScore;
+};
+
 export default function ResultEntryScreen() {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
@@ -37,6 +69,13 @@ export default function ResultEntryScreen() {
     null,
   );
   const [scores, setScores] = useState<ScoreEntries>({});
+  const [saveStatus, setSaveStatus] = useState<Record<string, SaveStatus>>({});
+
+  // Debounced saves fire outside React's render cycle, so they read the latest
+  // scores from a ref rather than a captured `scores` snapshot.
+  const scoresRef = useRef<ScoreEntries>({});
+  const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const seededContextRef = useRef<string | null>(null);
 
   const { data: sessions } = useSessions();
   const { data: terms } = useTerms(sessionId);
@@ -54,13 +93,19 @@ export default function ResultEntryScreen() {
     },
     !!activeFilters,
   );
-  const { mutate: submitResults, isPending: isSaving } = useSubmitResults();
+  const { mutate: autosaveResults } = useAutosaveResults();
 
   const canLoad =
     !!sessionId && !!termId && !!classId && !!classArmId && !!subjectId;
 
   useEffect(() => {
-    if (!roster) return;
+    if (!roster || !activeFilters) return;
+    // Seed once per filter context. A background refetch landing mid-entry must
+    // not overwrite scores the teacher is still typing.
+    const contextKey = JSON.stringify(activeFilters);
+    if (seededContextRef.current === contextKey) return;
+    seededContextRef.current = contextKey;
+
     const next: ScoreEntries = {};
     for (const student of roster) {
       next[student.admissionNumber] = {};
@@ -70,8 +115,18 @@ export default function ResultEntryScreen() {
         }
       }
     }
+    scoresRef.current = next;
     setScores(next);
-  }, [roster]);
+    setSaveStatus({});
+  }, [roster, activeFilters]);
+
+  // Timers outlive the rows that scheduled them, so drop any still armed.
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const timer of Object.values(timers)) clearTimeout(timer);
+    };
+  }, []);
 
   const handleLoadStudents = () => {
     setActiveFilters({
@@ -83,46 +138,70 @@ export default function ResultEntryScreen() {
     });
   };
 
+  const saveStudent = (
+    student: ResultEntryStudent,
+    filters: ResultEntryFilters,
+    entryComponents: AssessmentComponent[],
+  ) => {
+    const key = student.admissionNumber;
+    const entered = scoresRef.current[key] ?? {};
+    const parsed: Record<string, number> = {};
+
+    for (const component of entryComponents) {
+      const value = entered[component.id];
+      if (!isValidScore(value, component.maxScore)) {
+        setSaveStatus((prev) => ({ ...prev, [key]: "invalid" }));
+        return;
+      }
+      if (value == null || value === "") continue;
+      parsed[component.id] = Number(value);
+    }
+
+    // Everything cleared — nothing to send, and the API has no delete semantics.
+    if (Object.keys(parsed).length === 0) {
+      setSaveStatus((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      return;
+    }
+
+    autosaveResults(
+      { ...filters, results: [{ studentId: student.id, scores: parsed }] },
+      {
+        onSuccess: () => setSaveStatus((prev) => ({ ...prev, [key]: "saved" })),
+        onError: () => setSaveStatus((prev) => ({ ...prev, [key]: "error" })),
+      },
+    );
+  };
+
   const handleScoreChange = (
-    admissionNumber: string,
+    student: ResultEntryStudent,
     componentId: string,
     value: string,
   ) => {
-    setScores((prev) => ({
-      ...prev,
-      [admissionNumber]: { ...prev[admissionNumber], [componentId]: value },
-    }));
-  };
+    const key = student.admissionNumber;
+    const next: ScoreEntries = {
+      ...scoresRef.current,
+      [key]: { ...scoresRef.current[key], [componentId]: value },
+    };
+    scoresRef.current = next;
+    setScores(next);
 
-  const handleSave = () => {
-    if (!activeFilters || !roster) return;
+    if (!activeFilters) return;
+    setSaveStatus((prev) => ({ ...prev, [key]: "pending" }));
 
-    for (const student of roster) {
-      for (const component of components ?? []) {
-        const value = scores[student.admissionNumber]?.[component.id];
-        if (value == null || value === "") continue;
-        const score = Number(value);
-        if (Number.isNaN(score) || score < 0 || score > component.maxScore) {
-          Alert.alert(
-            "Invalid score",
-            `${student.fullName}'s ${component.label} score must be between 0 and ${component.maxScore}.`,
-          );
-          return;
-        }
-      }
-    }
+    // Capture the context this score was typed in — the teacher may switch
+    // subject or class before the timer fires, and the row belongs to the old one.
+    const filters = activeFilters;
+    const entryComponents = components ?? [];
 
-    const results = roster.map((student) => {
-      const studentScores = scores[student.admissionNumber] ?? {};
-      const parsed: Record<string, number> = {};
-      for (const [componentId, value] of Object.entries(studentScores)) {
-        const num = Number(value);
-        if (value !== "" && !Number.isNaN(num)) parsed[componentId] = num;
-      }
-      return { studentId: student.id, scores: parsed };
-    });
-
-    submitResults({ ...activeFilters, results });
+    clearTimeout(timersRef.current[key]);
+    timersRef.current[key] = setTimeout(() => {
+      delete timersRef.current[key];
+      saveStudent(student, filters, entryComponents);
+    }, AUTOSAVE_DELAY);
   };
 
   const totalForStudent = useMemo(
@@ -144,7 +223,8 @@ export default function ResultEntryScreen() {
       <View className="gap-1">
         <Text className="text-3xl font-bold text-foreground">Result Entry</Text>
         <Text className="text-sm text-muted-foreground">
-          Load students for the selected context, enter scores, and save.
+          Load students for the selected context and enter scores — each row
+          saves on its own as you type.
         </Text>
       </View>
 
@@ -225,63 +305,65 @@ export default function ResultEntryScreen() {
             </Card>
           ) : (
             <>
-              {roster.map((student) => (
-                <View
-                  key={student.admissionNumber}
-                  className="gap-3 rounded-2xl bg-card p-4"
-                  style={cardShadow}
-                >
-                  <View className="flex-row items-center justify-between">
-                    <View className="gap-0.5">
-                      <Text className="text-sm font-semibold text-foreground">
-                        {student.fullName}
-                      </Text>
-                      <Text className="text-xs text-muted-foreground">
-                        {student.admissionNumber}
-                      </Text>
-                    </View>
-                    <Badge
-                      label={student.status}
-                      variant={
-                        student.status === "Active" ? "success" : "outline"
-                      }
-                    />
-                  </View>
-
-                  <View className="flex-col gap-3">
-                    {(components ?? []).map((component) => (
-                      <View key={component.id} className="flex-1 gap-1">
-                        <Text className="text-xs text-muted-foreground">
-                          {component.label} (/{component.maxScore})
+              {roster.map((student) => {
+                const status = saveStatus[student.admissionNumber];
+                return (
+                  <View
+                    key={student.admissionNumber}
+                    className="gap-3 rounded-2xl bg-card p-4"
+                    style={cardShadow}
+                  >
+                    <View className="flex-row items-center justify-between">
+                      <View className="gap-0.5">
+                        <Text className="text-sm font-semibold text-foreground">
+                          {student.fullName}
                         </Text>
-                        <Input
-                          keyboardType="numeric"
-                          placeholder="0"
-                          value={
-                            scores[student.admissionNumber]?.[component.id] ??
-                            ""
-                          }
-                          onChangeText={(value) =>
-                            handleScoreChange(
-                              student.admissionNumber,
-                              component.id,
-                              value,
-                            )
-                          }
-                        />
+                        <Text className="text-xs text-muted-foreground">
+                          {student.admissionNumber}
+                        </Text>
                       </View>
-                    ))}
+                      {status ? (
+                        <Badge
+                          dot
+                          label={STATUS_BADGE[status].label}
+                          variant={STATUS_BADGE[status].variant}
+                        />
+                      ) : null}
+                    </View>
+
+                    <View className="flex-col gap-3">
+                      {(components ?? []).map((component) => {
+                        const value =
+                          scores[student.admissionNumber]?.[component.id] ?? "";
+                        return (
+                          <View key={component.id} className="flex-1 gap-1">
+                            <Text className="text-xs text-muted-foreground">
+                              {component.label} (/{component.maxScore})
+                            </Text>
+                            <Input
+                              keyboardType="numeric"
+                              placeholder="0"
+                              value={value}
+                              error={
+                                isValidScore(value, component.maxScore)
+                                  ? undefined
+                                  : `Enter a score between 0 and ${component.maxScore}`
+                              }
+                              onChangeText={(next) =>
+                                handleScoreChange(student, component.id, next)
+                              }
+                            />
+                          </View>
+                        );
+                      })}
+                    </View>
+
+                    <Text className="text-xs font-semibold text-foreground">
+                      Total: {totalForStudent(student.admissionNumber)}
+                    </Text>
                   </View>
-
-                  <Text className="text-xs font-semibold text-foreground">
-                    Total: {totalForStudent(student.admissionNumber)}
-                  </Text>
-                </View>
-              ))}
-
-              <Button loading={isSaving} onPress={handleSave}>
-                Save Results
-              </Button>
+                );
+              })}
             </>
           )}
         </View>
