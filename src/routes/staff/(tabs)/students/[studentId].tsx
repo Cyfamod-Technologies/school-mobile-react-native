@@ -18,10 +18,13 @@ import {
   useGetStaffStudentDetail,
   useGetStudentSkillRatings,
   useGetStudentSkillTypes,
+  useGetTermSummary,
   useSubmitStudentSkillRatings,
+  useUpdateTermSummary,
 } from "~/features/staff-students/hooks";
 import { useSessions, useTerms } from "~/features/reference-data/hooks";
 import { isAdminRole, useGetStaffDashboard } from "~/features/staff/hooks";
+import { useGetResultPageSettings } from "~/features/school/hooks";
 import type { StaffStudentDetail } from "~/features/staff-students/types";
 
 const RATING_OPTIONS: SelectOption[] = [1, 2, 3, 4, 5].map((rating) => ({
@@ -438,21 +441,118 @@ function AttendanceSheet({
 
 function TermCommentsSheet({
   visible,
+  studentId,
+  currentSessionId,
+  currentTermId,
   onClose,
 }: {
   visible: boolean;
+  studentId: string;
+  currentSessionId?: string;
+  currentTermId?: string;
   onClose: () => void;
 }) {
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
   const [classTeacherComment, setClassTeacherComment] = useState("");
   const [principalComment, setPrincipalComment] = useState("");
 
+  const { data: sessions } = useSessions();
+  const { data: terms } = useTerms(sessionId);
+  // `comment_mode` is a school-wide toggle (`/settings/result-page`): "range"
+  // means comments are auto-derived from the grading scale and read-only
+  // here; "manual" means staff type them directly.
+  const { data: resultPageSettings } = useGetResultPageSettings(visible);
+  const isAutomaticMode = resultPageSettings?.commentMode === "range";
+
+  const { data: termSummary, isLoading: isLoadingSummary } = useGetTermSummary(
+    { studentId, sessionId, termId },
+    visible && !!sessionId && !!termId,
+  );
+  const { mutate: saveTermSummary, isPending: isSaving } =
+    useUpdateTermSummary();
+
+  // Default to the student's current session/term whenever the sheet opens.
+  useEffect(() => {
+    if (!visible) return;
+    setSessionId(currentSessionId ?? "");
+    setTermId(currentTermId ?? "");
+  }, [visible, currentSessionId, currentTermId]);
+
+  // Sync local draft state whenever a (session, term) pair's summary loads.
+  useEffect(() => {
+    if (!termSummary) return;
+    setClassTeacherComment(termSummary.classTeacherComment);
+    setPrincipalComment(termSummary.principalComment);
+  }, [termSummary]);
+
+  const handleClose = () => {
+    setSessionId("");
+    setTermId("");
+    onClose();
+  };
+
+  const canSave = !isAutomaticMode && !!sessionId && !!termId;
+
+  const handleSave = () => {
+    if (!canSave) return;
+    saveTermSummary({
+      studentId,
+      sessionId,
+      termId,
+      classTeacherComment,
+      principalComment,
+    });
+  };
+
   return (
-    <EditableSheet
+    <BottomSheetModal
       visible={visible}
       title="Term comments"
       description="Class teacher and principal comments for the selected term."
-      onClose={onClose}
-      editChildren={
+      onClose={handleClose}
+      footer={
+        isAutomaticMode ? undefined : (
+          <Button disabled={!canSave} loading={isSaving} onPress={handleSave}>
+            Save comments
+          </Button>
+        )
+      }
+    >
+      <View className="gap-3">
+        <Select
+          label="Session"
+          value={sessionId}
+          onValueChange={(value) => {
+            setSessionId(value);
+            setTermId("");
+          }}
+          options={toOptions(sessions)}
+          placeholder="Select session"
+        />
+        <Select
+          label="Term"
+          value={termId}
+          onValueChange={setTermId}
+          options={toOptions(terms)}
+          placeholder="Select term"
+          disabled={!sessionId}
+        />
+      </View>
+
+      {!sessionId || !termId ? (
+        <ProfileInfoRow
+          label="Term comments"
+          value=""
+          icon="chatbubbles-outline"
+          emptyLabel="Select a session and term to view comments"
+        />
+      ) : isLoadingSummary ? (
+        <View className="gap-3">
+          <Skeleton className="h-24 rounded-3xl" />
+          <Skeleton className="h-24 rounded-3xl" />
+        </View>
+      ) : (
         <View className="gap-3">
           <Input
             label="Class teacher's comment"
@@ -460,6 +560,7 @@ function TermCommentsSheet({
             onChangeText={setClassTeacherComment}
             placeholder="Add class teacher comment"
             multiline
+            editable={!isAutomaticMode}
           />
           <Input
             label="Principal's comment"
@@ -467,21 +568,19 @@ function TermCommentsSheet({
             onChangeText={setPrincipalComment}
             placeholder="Add principal comment"
             multiline
+            editable={!isAutomaticMode}
           />
+          {isAutomaticMode && (
+            <View className="bg-primary/10 rounded-2xl px-4 py-3">
+              <Text className="text-xs text-primary">
+                Automatic comment mode is active. These comments are generated
+                from the student&apos;s average score and cannot be edited here.
+              </Text>
+            </View>
+          )}
         </View>
-      }
-    >
-      <ProfileInfoRow
-        label="Class teacher's comment"
-        value={classTeacherComment}
-        icon="chatbubble-ellipses-outline"
-      />
-      <ProfileInfoRow
-        label="Principal's comment"
-        value={principalComment}
-        icon="chatbox-outline"
-      />
-    </EditableSheet>
+      )}
+    </BottomSheetModal>
   );
 }
 
@@ -598,6 +697,9 @@ export default function StudentDetailScreen() {
         onClose={() => setOpenSection(null)}
       />
       <TermCommentsSheet
+        studentId={student.id}
+        currentSessionId={student.currentSessionId}
+        currentTermId={student.currentTermId}
         visible={openSection === "term-comments"}
         onClose={() => setOpenSection(null)}
       />
