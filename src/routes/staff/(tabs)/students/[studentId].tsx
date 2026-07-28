@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
@@ -8,11 +8,11 @@ import { SectionCard } from "~/components/ui/section-card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Select, type SelectOption } from "~/components/ui/select";
-import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
+import { Modal } from "~/components/ui/modal";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Card } from "~/components/ui/card";
 import { useThemeColors } from "~/lib/colors";
-import { getInitials } from "~/lib/utils/helpers";
+import { cn, getInitials } from "~/lib/utils/helpers";
 import { StudentInfoSheet } from "~/features/staff-students/components/student-detail/student-info-sheet";
 import { GuardianSheet } from "~/features/staff-students/components/student-detail/guardian-sheet";
 import { ResultPinSheet } from "~/features/staff-students/components/student-detail/result-pin-sheet";
@@ -108,7 +108,7 @@ function EditableSheet({
   };
 
   return (
-    <BottomSheetModal
+    <Modal
       visible={visible}
       title={title}
       description={description}
@@ -133,7 +133,7 @@ function EditableSheet({
       }
     >
       {isEditing ? editChildren : children}
-    </BottomSheetModal>
+    </Modal>
   );
 }
 
@@ -247,7 +247,7 @@ function SkillsBehaviorSheet({
   };
 
   return (
-    <BottomSheetModal
+    <Modal
       visible={visible}
       title="Skills & behaviour"
       description="Session and term skill ratings for this student."
@@ -357,7 +357,7 @@ function SkillsBehaviorSheet({
           ))}
         </View>
       )}
-    </BottomSheetModal>
+    </Modal>
   );
 }
 
@@ -483,7 +483,7 @@ function TermCommentsSheet({
   };
 
   return (
-    <BottomSheetModal
+    <Modal
       visible={visible}
       title="Term comments"
       description="Class teacher and principal comments for the selected term."
@@ -557,7 +557,74 @@ function TermCommentsSheet({
           )}
         </View>
       )}
-    </BottomSheetModal>
+    </Modal>
+  );
+}
+
+function StudentNavStep({
+  direction,
+  student,
+  onPress,
+}: {
+  direction: "previous" | "next";
+  student?: { id: string; fullName: string };
+  onPress: (id: string) => void;
+}) {
+  const colors = useThemeColors();
+  const isNext = direction === "next";
+  // The next step is the primary action, so it only gets the filled amber
+  // treatment while there is somewhere to go — the disabled end of the list
+  // stays outlined instead of a washed-out primary slab.
+  const isFilled = isNext && !!student;
+
+  const chevron = (
+    <Ionicons
+      name={isNext ? "chevron-forward" : "chevron-back"}
+      size={18}
+      color={isFilled ? colors["primary-foreground"] : colors.foreground}
+    />
+  );
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        student
+          ? `${isNext ? "Next" : "Previous"} student, ${student.fullName}`
+          : `No ${direction} student`
+      }
+      disabled={!student}
+      onPress={() => student && onPress(student.id)}
+      className={cn(
+        "flex-row items-center gap-3 rounded-[20px] px-4 py-3",
+        isFilled ? "bg-primary" : "border border-border",
+        !student && "opacity-50",
+      )}
+    >
+      {!isNext && chevron}
+      <View className={cn("flex-1 gap-0.5", isNext && "items-end")}>
+        <Text
+          className={cn(
+            "text-[11px] font-semibold uppercase tracking-wide",
+            isFilled
+              ? "text-primary-foreground opacity-70"
+              : "text-muted-foreground",
+          )}
+        >
+          {isNext ? "Next" : "Previous"}
+        </Text>
+        <Text
+          className={cn(
+            "text-sm font-semibold",
+            isFilled ? "text-primary-foreground" : "text-foreground",
+          )}
+          numberOfLines={1}
+        >
+          {student?.fullName ?? (isNext ? "End of list" : "Start of list")}
+        </Text>
+      </View>
+      {isNext && chevron}
+    </Pressable>
   );
 }
 
@@ -568,7 +635,6 @@ function StudentNavigationCard({
   filters: StaffStudentFilters;
   currentStudentId: string;
 }) {
-  const colors = useThemeColors();
   const { data: students } = useGetStaffStudents(filters);
 
   const currentIndex = (students ?? []).findIndex(
@@ -580,9 +646,7 @@ function StudentNavigationCard({
   const previousStudent =
     currentIndex > 0 ? students[currentIndex - 1] : undefined;
   const nextStudent =
-    currentIndex < students.length - 1
-      ? students[currentIndex + 1]
-      : undefined;
+    currentIndex < students.length - 1 ? students[currentIndex + 1] : undefined;
 
   const goToStudent = (id: string) => {
     router.replace({
@@ -600,43 +664,32 @@ function StudentNavigationCard({
   return (
     <Card className="gap-4 rounded-[28px] p-5">
       <View className="gap-1">
-        <Text className="text-xl font-bold text-foreground">
-          Student Navigation
-        </Text>
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className="text-lg font-bold text-foreground">
+            Student navigation
+          </Text>
+          <View className="rounded-full bg-muted px-2.5 py-1">
+            <Text className="text-[11px] font-semibold text-muted-foreground">
+              {currentIndex + 1} of {students.length}
+            </Text>
+          </View>
+        </View>
         <Text className="text-sm text-muted-foreground">
-          Move through the current filtered student list without going back
-          to the directory.
+          Move through your filtered list.
         </Text>
       </View>
 
       <View className="gap-3">
-        <Button
-          variant="outline"
-          disabled={!previousStudent}
-          onPress={() => previousStudent && goToStudent(previousStudent.id)}
-          icon={
-            <Ionicons
-              name="chevron-back"
-              size={18}
-              color={colors.foreground}
-            />
-          }
-        >
-          Previous Student
-        </Button>
-        <Button
-          disabled={!nextStudent}
-          onPress={() => nextStudent && goToStudent(nextStudent.id)}
-          icon={
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={colors["primary-foreground"]}
-            />
-          }
-        >
-          {nextStudent ? `Next (${nextStudent.fullName})` : "Next Student"}
-        </Button>
+        <StudentNavStep
+          direction="previous"
+          student={previousStudent}
+          onPress={goToStudent}
+        />
+        <StudentNavStep
+          direction="next"
+          student={nextStudent}
+          onPress={goToStudent}
+        />
       </View>
     </Card>
   );

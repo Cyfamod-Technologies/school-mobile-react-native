@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Platform } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -78,11 +79,17 @@ export default function TabLayout() {
             borderTopWidth: 0,
             borderRadius: 28,
             backgroundColor: palette.card,
-            shadowColor: "#0F172A",
-            shadowOffset: { width: 0, height: 10 },
-            shadowOpacity: 0.1,
-            shadowRadius: 24,
-            elevation: 12,
+            ...Platform.select({
+              ios: {
+                shadowColor: "#0F172A",
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: 0.1,
+                shadowRadius: 24,
+              },
+              android: {
+                elevation: 4,
+              },
+            }),
           },
           tabBarItemStyle: {
             borderRadius: 22,

@@ -20,7 +20,7 @@ import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { DateField } from "~/components/forms/date-field";
 import { AlertModal } from "~/components/ui/alert-modal";
-import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
+import { Modal } from "~/components/ui/modal";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -637,7 +637,7 @@ function ChangePasswordSheet({
   };
 
   return (
-    <BottomSheetModal
+    <Modal
       visible={visible}
       title="Change password"
       description="Enter your current password and choose a new one."
@@ -671,7 +671,7 @@ function ChangePasswordSheet({
           Update Password
         </Button>
       </View>
-    </BottomSheetModal>
+    </Modal>
   );
 }
 

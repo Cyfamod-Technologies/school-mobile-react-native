@@ -9,7 +9,7 @@ import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { DateField } from "~/components/forms/date-field";
 import { ProfileInfoRow } from "~/components/profile-info-row";
-import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
+import { Modal } from "~/components/ui/modal";
 import { useUpdateStaffStudent } from "~/features/staff-students/hooks";
 import {
   studentInfoSchema,
@@ -168,7 +168,7 @@ export function StudentInfoSheet({
   });
 
   return (
-    <BottomSheetModal
+    <Modal
       visible={visible}
       title="Student information"
       description={`Profile and school information for ${student.fullName}`}
@@ -411,6 +411,6 @@ export function StudentInfoSheet({
           </>
         )}
       </InformationSection>
-    </BottomSheetModal>
+    </Modal>
   );
 }

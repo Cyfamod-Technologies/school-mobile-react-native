@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import { format, parseISO } from "date-fns";
-import { BottomSheetModal } from "~/components/ui/bottom-sheet-modal";
+import { Modal } from "~/components/ui/modal";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Select, type SelectOption } from "~/components/ui/select";
@@ -77,7 +77,10 @@ function ResultPinRow({
         <Text className="text-base font-bold text-foreground">
           {resultPin.session.name} · {resultPin.term.name} term
         </Text>
-        <Badge label={resultPin.status} variant={statusVariant(resultPin.status)} />
+        <Badge
+          label={resultPin.status}
+          variant={statusVariant(resultPin.status)}
+        />
       </View>
       <Text className="text-sm font-semibold tracking-wide text-foreground">
         {revealed ? resultPin.pin : maskPin(resultPin.pin)}
@@ -123,10 +126,7 @@ export function ResultPinSheet({
 
   const { data: sessions } = useSessions();
   const { data: terms } = useTerms(sessionId);
-  const { data: resultPins, isLoading } = useGetResultPins(
-    studentId,
-    visible,
-  );
+  const { data: resultPins, isLoading } = useGetResultPins(studentId, visible);
   const { mutate: generatePin, isPending: isGenerating } =
     useGenerateResultPin(studentId);
   const { mutate: invalidatePin, isPending: isInvalidating } =
@@ -154,7 +154,7 @@ export function ResultPinSheet({
   };
 
   return (
-    <BottomSheetModal
+    <Modal
       visible={visible}
       title="Result PIN"
       description="Linked to the selected session and term."
@@ -228,6 +228,6 @@ export function ResultPinSheet({
           ))}
         </View>
       )}
-    </BottomSheetModal>
+    </Modal>
   );
 }

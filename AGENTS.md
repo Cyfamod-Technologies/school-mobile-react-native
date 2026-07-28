@@ -44,7 +44,7 @@ an authenticated mode within the student app, not a separate build target.
 | Add a query key           | Extend `QUERY_KEYS` in `src/lib/utils/query-keys.ts` — never inline arrays                                                                     |
 | Build a form              | React Hook Form + Zod schema in the feature's `schemas.ts`; use `FormField` from `src/components/forms/form-field.tsx`                         |
 | A scrollable screen       | Wrap content in `<Screen>` (`src/components/screen.tsx`), don't re-implement insets                                                            |
-| Handle the keyboard       | Nothing — `Screen` and `BottomSheetModal` already avoid it. Elsewhere use `src/components/ui/keyboard.tsx`, never RN's `KeyboardAvoidingView`  |
+| Handle the keyboard       | Nothing — `Screen` and `Modal` already avoid it. Elsewhere use `src/components/ui/keyboard.tsx`, never RN's `KeyboardAvoidingView`             |
 | Style something           | NativeWind `className` + `cn()`; runtime colors via `useThemeColors()`                                                                         |
 | New shared UI primitive   | Add to `src/components/ui`, following the existing `cva` variant pattern                                                                       |
 
