@@ -6,7 +6,14 @@ import {
   demoRoute,
   demoError,
 } from "~/lib/config/demo";
-import type { Token, LoginDTO, StudentLoginDTO, User } from "./types";
+import type {
+  FindAccountDTO,
+  FindAccountResponse,
+  Token,
+  LoginDTO,
+  StudentLoginDTO,
+  User,
+} from "./types";
 import { DEMO_CREDENTIALS, DEMO_USERS, DEMO_TOKEN } from "./demo-data";
 
 interface LoginResponse {
@@ -51,6 +58,48 @@ function systemRoleOf(user: LoginResponse["user"]): string | undefined {
 }
 
 const AuthService = {
+  findAccount: async (
+    payload: FindAccountDTO,
+  ): Promise<FindAccountResponse> => {
+    const identifier =
+      payload.accountType === "staff"
+        ? payload.identifier.trim().toLowerCase()
+        : payload.identifier.trim();
+
+    if (isDemoModeEnabled) {
+      await demoDelay();
+      const found =
+        payload.accountType === "staff"
+          ? identifier === DEMO_CREDENTIALS.staff.email.toLowerCase()
+          : identifier === DEMO_CREDENTIALS.student.admissionNumber;
+      return { found };
+    }
+
+    const lookupKey = process.env.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY;
+    if (!lookupKey) {
+      throw new Error("Account lookup is not configured.");
+    }
+
+    const { data: response } = await axiosInstance.post<FindAccountResponse>(
+      "/find-account",
+      {
+        account_type: payload.accountType,
+        identifier,
+      },
+      {
+        headers: {
+          "X-Account-Lookup-Key": lookupKey,
+        },
+      },
+    );
+
+    if (typeof response.found !== "boolean") {
+      throw new Error("Account lookup returned an invalid response.");
+    }
+
+    return response;
+  },
+
   // `role` overrides the build-time route for demo creds — the student app
   // hosts the parent flow too, so its build route ("student") can't be used
   // to pick demo credentials the way a dedicated audience build would.

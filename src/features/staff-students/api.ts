@@ -417,15 +417,19 @@ const StaffStudentService = {
   ): Promise<TermSummary> => {
     if (isDemoModeEnabled) {
       await demoDelay();
+      const key = termSummaryKey(payload);
+      const existing = demoTermSummaries.get(key);
       const summary: TermSummary = {
-        classTeacherComment: payload.classTeacherComment,
-        principalComment: payload.principalComment,
-        classTeacherCommentOptions: [],
-        principalCommentOptions: [],
-        daysPresent: payload.daysPresent,
-        daysAbsent: payload.daysAbsent,
+        classTeacherComment:
+          payload.classTeacherComment ?? existing?.classTeacherComment ?? "",
+        principalComment:
+          payload.principalComment ?? existing?.principalComment ?? "",
+        classTeacherCommentOptions: existing?.classTeacherCommentOptions ?? [],
+        principalCommentOptions: existing?.principalCommentOptions ?? [],
+        daysPresent: payload.daysPresent ?? existing?.daysPresent,
+        daysAbsent: payload.daysAbsent ?? existing?.daysAbsent,
       };
-      demoTermSummaries.set(termSummaryKey(payload), summary);
+      demoTermSummaries.set(key, summary);
       return summary;
     }
 
@@ -434,8 +438,12 @@ const StaffStudentService = {
       {
         session_id: payload.sessionId,
         term_id: payload.termId,
-        class_teacher_comment: payload.classTeacherComment,
-        principal_comment: payload.principalComment,
+        ...(payload.classTeacherComment !== undefined
+          ? { class_teacher_comment: payload.classTeacherComment }
+          : {}),
+        ...(payload.principalComment !== undefined
+          ? { principal_comment: payload.principalComment }
+          : {}),
         ...(payload.daysPresent !== undefined &&
         payload.daysAbsent !== undefined
           ? {

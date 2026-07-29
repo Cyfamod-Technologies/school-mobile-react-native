@@ -30,7 +30,12 @@ export default function TermCommentsSheet({
 }) {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
-  const { control, watch, reset } = useForm<TermCommentsFormValues>({
+  const {
+    control,
+    watch,
+    reset,
+    formState: { isDirty },
+  } = useForm<TermCommentsFormValues>({
     resolver: zodResolver(termCommentsSchema),
     defaultValues: { classTeacherComment: "", principalComment: "" },
   });
@@ -75,7 +80,7 @@ export default function TermCommentsSheet({
     onClose();
   };
 
-  const canSave = !isAutomaticMode && !!sessionId && !!termId;
+  const canSave = !isAutomaticMode && !!sessionId && !!termId && isDirty;
 
   const handleSave = () => {
     if (!canSave) return;

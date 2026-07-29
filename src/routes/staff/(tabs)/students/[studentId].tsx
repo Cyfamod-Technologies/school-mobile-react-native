@@ -7,6 +7,7 @@ import { Avatar } from "~/components/ui/avatar";
 import { SectionCard } from "~/components/ui/section-card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Card } from "~/components/ui/card";
+import { AlertModal } from "~/components/ui/alert-modal";
 import { useThemeColors } from "~/lib/colors";
 import { cn } from "~/lib/utils/helpers";
 import {
@@ -21,7 +22,11 @@ import {
   useGetStaffStudentDetail,
   useGetStaffStudents,
 } from "~/features/staff-students/hooks";
-import { useIsAdmin } from "~/features/staff/hooks";
+import {
+  CLASS_TEACHER_ONLY_NOTICE,
+  useCanAccessStudentDetails,
+  useIsAdmin,
+} from "~/features/staff/hooks";
 import type { StaffStudentFilters } from "~/features/staff-students/types";
 
 function LoadingState() {
@@ -124,6 +129,8 @@ function StudentNavigationCard({
   currentStudentId: string;
 }) {
   const { data: students } = useGetStaffStudents(filters);
+  const { canAccess } = useCanAccessStudentDetails();
+  const [blocked, setBlocked] = useState(false);
 
   const currentIndex = (students ?? []).findIndex(
     (student) => student.id === currentStudentId,
@@ -137,6 +144,11 @@ function StudentNavigationCard({
     currentIndex < students.length - 1 ? students[currentIndex + 1] : undefined;
 
   const goToStudent = (id: string) => {
+    const target = students.find((student) => student.id === id);
+    if (target && !canAccess(target)) {
+      setBlocked(true);
+      return;
+    }
     // setParams (not push/replace) updates the current screen's params in
     // place — no new stack entry, so no slide transition. The studentId
     // change alone is enough to re-trigger the detail query and fall back
@@ -180,6 +192,16 @@ function StudentNavigationCard({
           onPress={goToStudent}
         />
       </View>
+
+      <AlertModal
+        visible={blocked}
+        icon={CLASS_TEACHER_ONLY_NOTICE.icon}
+        title={CLASS_TEACHER_ONLY_NOTICE.title}
+        description={CLASS_TEACHER_ONLY_NOTICE.description}
+        actionLabel="OK"
+        onAction={() => setBlocked(false)}
+        onClose={() => setBlocked(false)}
+      />
     </Card>
   );
 }
@@ -206,6 +228,7 @@ export default function StudentDetailScreen() {
     studentId ?? "",
   );
   const isAdmin = useIsAdmin();
+  const { canAccess, isCheckReady } = useCanAccessStudentDetails();
 
   const filters: StaffStudentFilters = useMemo(
     () => ({
@@ -217,8 +240,27 @@ export default function StudentDetailScreen() {
     [search, sessionId, classId, classArmId],
   );
 
-  if (isLoading || !student) {
+  if (isLoading || !student || !isCheckReady) {
     return <LoadingState />;
+  }
+
+  if (!canAccess(student)) {
+    return (
+      <Screen
+        variant="detail"
+        contentContainerStyle={{ gap: 22 }}
+        className="bg-muted"
+      >
+        <AlertModal
+          visible
+          icon={CLASS_TEACHER_ONLY_NOTICE.icon}
+          title={CLASS_TEACHER_ONLY_NOTICE.title}
+          description={CLASS_TEACHER_ONLY_NOTICE.description}
+          actionLabel="Go back"
+          onAction={() => router.back()}
+        />
+      </Screen>
+    );
   }
 
   return (
@@ -309,7 +351,9 @@ export default function StudentDetailScreen() {
         onClose={() => setOpenSection(null)}
       />
       <AttendanceSheet
-        summary={student.attendanceSummary}
+        studentId={student.id}
+        currentSessionId={student.currentSessionId}
+        currentTermId={student.currentTermId}
         visible={openSection === "attendance"}
         onClose={() => setOpenSection(null)}
       />

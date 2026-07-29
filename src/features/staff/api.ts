@@ -43,6 +43,7 @@ interface BackendAssignment {
   session?: { id: string; name?: string | null } | null;
   term?: { id: string; name?: string | null } | null;
   subjects?: { id: string; name?: string | null }[];
+  is_class_teacher?: boolean | null;
 }
 
 interface DashboardStats {
@@ -154,6 +155,9 @@ const buildTeacherDashboard = (data: DashboardResponse): StaffDashboard => {
       subjects: (assignment.subjects ?? [])
         .map((subject) => subject.name ?? "")
         .filter(Boolean),
+      classId: assignment.class?.id ?? "",
+      classArmId: assignment.class_arm?.id ?? "",
+      isClassTeacher: assignment.is_class_teacher ?? false,
     })),
   };
 };
@@ -287,6 +291,9 @@ const StaffService = {
         subjects: (assignment.subjects ?? [])
           .map((subject) => subject.name ?? "")
           .filter(Boolean),
+        classId: assignment.class?.id ?? "",
+        classArmId: assignment.class_arm?.id ?? "",
+        isClassTeacher: assignment.is_class_teacher ?? false,
       })),
     };
   },

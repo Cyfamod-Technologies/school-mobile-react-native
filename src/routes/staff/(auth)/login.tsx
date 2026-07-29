@@ -6,13 +6,15 @@ import { AuthShell } from "~/components/auth-shell";
 import { Logo } from "~/components/logo";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
-import { useLogin } from "~/features/auth/hooks";
+import { useFindAccount, useLogin } from "~/features/auth/hooks";
 import { loginSchema, type LoginFormValues } from "~/features/auth/schemas";
 import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
 import { isDemoModeEnabled } from "~/lib/config/demo";
+import { notifyError } from "~/lib/utils/toast";
 
 export default function LoginScreen() {
   const { mutate: login, isPending } = useLogin();
+  const { mutate: findAccount, isPending: isLookupPending } = useFindAccount();
 
   const {
     control,
@@ -25,7 +27,21 @@ export default function LoginScreen() {
   });
 
   const onSubmit = (values: LoginFormValues) => {
-    login(values);
+    findAccount(
+      { accountType: "staff", identifier: values.email },
+      {
+        onSuccess: ({ found }) => {
+          if (!found) {
+            notifyError({
+              message: "No staff account was found with this email address.",
+            });
+            return;
+          }
+
+          login(values);
+        },
+      },
+    );
   };
 
   const fillDemoCredentials = () => {
@@ -74,7 +90,7 @@ export default function LoginScreen() {
 
         <Button
           onPress={handleSubmit(onSubmit)}
-          loading={isPending || isSubmitting}
+          loading={isLookupPending || isPending || isSubmitting}
           size="lg"
         >
           Login

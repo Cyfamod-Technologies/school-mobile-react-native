@@ -18,6 +18,17 @@ export interface StudentLoginDTO {
   password: string;
 }
 
+export type AccountType = "staff" | "student";
+
+export interface FindAccountDTO {
+  accountType: AccountType;
+  identifier: string;
+}
+
+export interface FindAccountResponse {
+  found: boolean;
+}
+
 /** Staff-app account roles — determined from the signed-in user's details,
  * not from a login screen switch. */
 export type StaffAccountRole = "staff" | "admin";

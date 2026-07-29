@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO } from "date-fns";
+import { Ionicons } from "@expo/vector-icons";
+import { useThemeColors } from "~/lib/colors";
 import { Modal } from "~/components/ui/modal";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -33,18 +35,9 @@ function formatDate(value?: string) {
   }
 }
 
-function formatDateTime(value?: string) {
-  if (!value) return "—";
-  try {
-    return format(parseISO(value), "M/d/yyyy, h:mm:ss a");
-  } catch {
-    return value;
-  }
-}
-
 function maskPin(pin: string) {
   if (pin.length <= 4) return pin;
-  return `${pin.slice(0, 2)}${"*".repeat(pin.length - 4)}${pin.slice(-2)}`;
+  return `${pin.slice(0, 2)}${"•".repeat(pin.length - 4)}${pin.slice(-2)}`;
 }
 
 function statusVariant(status: string) {
@@ -64,6 +57,7 @@ function ResultPinRow({
   onInvalidate: () => void;
   isInvalidating: boolean;
 }) {
+  const colors = useThemeColors();
   const [revealed, setRevealed] = useState(false);
 
   const confirmInvalidate = () => {
@@ -88,29 +82,49 @@ function ResultPinRow({
           variant={statusVariant(resultPin.status)}
         />
       </View>
-      <Text className="text-sm font-semibold tracking-wide text-foreground">
+      <Text className="text-base font-bold tracking-widest text-foreground">
         {revealed ? resultPin.pin : maskPin(resultPin.pin)}
       </Text>
-      <View className="flex-col gap-y-1">
-        <Text className="text-xs text-muted-foreground">
-          Updated {formatDateTime(resultPin.updatedAt)}
-        </Text>
-        <Text className="text-xs text-muted-foreground">
-          Expires {formatDate(resultPin.expiresAt)}
-        </Text>
-      </View>
-      <View className="flex-row gap-4">
-        <Pressable onPress={() => setRevealed((value) => !value)}>
-          <Text className="text-sm font-semibold text-primary">
-            {revealed ? "Hide" : "Show"}
-          </Text>
-        </Pressable>
+      <Text className="text-xs text-muted-foreground">
+        Updated {formatDate(resultPin.updatedAt)} ·{" "}
+        {resultPin.expiresAt
+          ? `Expires ${formatDate(resultPin.expiresAt)}`
+          : "No expiry"}
+      </Text>
+      <View className="flex-row gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1 bg-card"
+          onPress={() => setRevealed((value) => !value)}
+          icon={
+            <Ionicons
+              name={revealed ? "eye-off-outline" : "eye-outline"}
+              size={16}
+              color={colors.foreground}
+            />
+          }
+        >
+          {revealed ? "Hide" : "Show"}
+        </Button>
         {resultPin.status === "active" && (
-          <Pressable onPress={confirmInvalidate} disabled={isInvalidating}>
-            <Text className="text-sm font-semibold text-destructive">
-              Invalidate
-            </Text>
-          </Pressable>
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1 border-destructive"
+            textClassName="text-destructive"
+            loading={isInvalidating}
+            onPress={confirmInvalidate}
+            icon={
+              <Ionicons
+                name="ban-outline"
+                size={16}
+                color={colors.destructive}
+              />
+            }
+          >
+            Invalidate
+          </Button>
         )}
       </View>
     </View>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AxiosError } from "axios";
+import { isAxiosError, type AxiosError } from "axios";
 import { router } from "expo-router";
 import { axiosPrivate } from "~/lib/config/axios";
 import { saveToken, deleteToken } from "~/lib/secure-storage";
@@ -18,6 +18,33 @@ export function useGetProfile(enabled = true) {
     queryFn: () => AuthService.getProfile(role ?? undefined),
     retry: false,
     enabled,
+  });
+}
+
+export function useFindAccount() {
+  return useMutation({
+    mutationFn: AuthService.findAccount,
+    meta: { suppressGlobalError: true },
+    onError: (error) => {
+      if (!isAxiosError(error)) {
+        notifyError({
+          message: "Unable to verify your account. Please try again.",
+        });
+        return;
+      }
+
+      handleApiError(error, {
+        401: () =>
+          notifyError({
+            message:
+              "Account verification is unavailable. Please try again later.",
+          }),
+        422: () =>
+          notifyError({
+            message: "Check your account details and try again.",
+          }),
+      });
+    },
   });
 }
 
