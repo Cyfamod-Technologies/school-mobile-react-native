@@ -10,6 +10,7 @@ import { useFindAccount, useLogin } from "~/features/auth/hooks";
 import { loginSchema, type LoginFormValues } from "~/features/auth/schemas";
 import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
 import { isDemoModeEnabled } from "~/lib/config/demo";
+import { isAccountLookupEnabled } from "~/lib/config/features";
 import { notifyError } from "~/lib/utils/toast";
 
 export default function LoginScreen() {
@@ -27,6 +28,11 @@ export default function LoginScreen() {
   });
 
   const onSubmit = (values: LoginFormValues) => {
+    if (!isAccountLookupEnabled) {
+      login(values);
+      return;
+    }
+
     findAccount(
       { accountType: "staff", identifier: values.email },
       {
