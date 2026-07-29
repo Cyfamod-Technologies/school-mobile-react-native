@@ -351,7 +351,9 @@ export default function StudentDetailScreen() {
         onClose={() => setOpenSection(null)}
       />
       <AttendanceSheet
-        summary={student.attendanceSummary}
+        studentId={student.id}
+        currentSessionId={student.currentSessionId}
+        currentTermId={student.currentTermId}
         visible={openSection === "attendance"}
         onClose={() => setOpenSection(null)}
       />

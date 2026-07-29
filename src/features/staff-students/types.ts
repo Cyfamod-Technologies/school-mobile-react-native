@@ -47,13 +47,6 @@ export interface UpdateParentPayload {
   email: string;
 }
 
-export interface StudentAttendanceSummary {
-  percentage: number;
-  presentCount: number;
-  absentCount: number;
-  lastMarkedAt?: string;
-}
-
 export interface StudentNote {
   label: string;
   value: string;
@@ -111,8 +104,8 @@ export interface TermSummary {
 }
 
 export interface UpdateTermSummaryPayload extends TermSummaryFilters {
-  classTeacherComment: string;
-  principalComment: string;
+  classTeacherComment?: string;
+  principalComment?: string;
   daysPresent?: number;
   daysAbsent?: number;
 }
@@ -141,7 +134,6 @@ export interface StaffStudentDetail extends StaffStudentSummary {
   club?: string;
   profileImageUrl?: string;
   subjects?: string[];
-  attendanceSummary?: StudentAttendanceSummary;
   notes?: StudentNote[];
   // Fields the update endpoint requires but the sheet doesn't edit — kept so an
   // update can preserve them (a full PUT). See updateStudent in api.ts.
