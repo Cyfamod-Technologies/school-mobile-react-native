@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { notifySuccess } from "~/lib/utils/toast";
+import { handleApiError } from "~/lib/utils/error-handler";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import StaffService from "./api";
@@ -57,7 +58,10 @@ export function useCanAccessStudentDetails() {
     );
   };
 
-  return { canAccess, isCheckReady: isAdmin || isDemoModeEnabled || !isLoading };
+  return {
+    canAccess,
+    isCheckReady: isAdmin || isDemoModeEnabled || !isLoading,
+  };
 }
 
 export function useUpdateStaffProfile() {
@@ -70,6 +74,9 @@ export function useUpdateStaffProfile() {
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.staffDashboard.root,
       });
+    },
+    onError: (error) => {
+      handleApiError(error);
     },
   });
 }

@@ -468,8 +468,10 @@ function PersonalInfoCard() {
   }, [discardSignal]);
 
   const onSave = (values: StaffProfileFormValues) => {
-    updateProfile({ ...values, role: profile.role });
-    setIsEditing(false);
+    updateProfile(
+      { ...values, role: profile.role },
+      { onSuccess: () => setIsEditing(false) },
+    );
   };
 
   if (isLoading) {

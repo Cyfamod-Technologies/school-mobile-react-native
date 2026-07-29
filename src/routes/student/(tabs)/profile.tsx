@@ -20,9 +20,12 @@ import {
   useGetStudentDashboard,
   useStudentBloodGroups,
   useStudentCountries,
+  useStudentLgas,
   useStudentStates,
+  useUpdateStudentParent,
   useUpdateStudentProfile,
 } from "~/features/student/hooks";
+import { splitName } from "~/features/student/api";
 import { useGetProfile } from "~/features/auth/hooks";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import type { StudentProfile } from "~/features/student/types";
@@ -141,8 +144,9 @@ export default function ProfileScreen() {
     useSubmitEditRequest();
   const { mutate: updateProfile, isPending: isUpdatingProfile } =
     useUpdateStudentProfile();
+  const { mutate: updateParent, isPending: isUpdatingParent } =
+    useUpdateStudentParent();
   const { data: countries } = useStudentCountries();
-  const { data: states } = useStudentStates();
   const { data: bloodGroups } = useStudentBloodGroups();
 
   const form = useForm<EditablePersonalInfoFormValues>({
@@ -160,6 +164,22 @@ export default function ProfileScreen() {
   const formValues = form.watch();
   const visibleProfile = isEditingPersonal ? formValues : currentProfile;
 
+  // `nationality` is stored as a plain display name (matching the backend's
+  // free-text column), so the selected country's id has to be looked up
+  // separately just to scope the state-of-origin list to it.
+  const selectedCountryId = (countries ?? []).find(
+    (country) => country.name === visibleProfile.nationality,
+  )?.id;
+  const { data: states } = useStudentStates(selectedCountryId);
+
+  // Same reasoning as `selectedCountryId` — `lga_of_origin` is also a plain
+  // free-text backend column, so the id is only needed to scope the LGA
+  // lookup to the selected state.
+  const selectedStateId = (states ?? []).find(
+    (state) => state.name === visibleProfile.stateOfOrigin,
+  )?.id;
+  const { data: lgas } = useStudentLgas(selectedStateId);
+
   const nationalityOptions = (countries ?? []).map((country) => ({
     label: country.name,
     value: country.name,
@@ -167,6 +187,10 @@ export default function ProfileScreen() {
   const stateOptions = (states ?? []).map((state) => ({
     label: state.name,
     value: state.name,
+  }));
+  const lgaOptions = (lgas ?? []).map((lga) => ({
+    label: lga.name,
+    value: lga.name,
   }));
   const bloodGroupOptions = (bloodGroups ?? []).map((group) => ({
     label: group.name,
@@ -297,14 +321,20 @@ export default function ProfileScreen() {
       return;
     }
 
-    updateProfile(
-      { current: currentProfile, changes },
+    // Guardian details live on the parent record, not the student record —
+    // `updateProfile`/`POST /student/profile/update` silently ignores these
+    // fields, so this must go through the dedicated parent endpoint instead.
+    const name = splitName(values.guardianName);
+    updateParent(
       {
-        onSuccess: (dashboard) => {
-          setCurrentProfile(dashboard.profile);
-          guardianForm.reset(pick(dashboard.profile, GUARDIAN_INFO_KEYS));
-          setIsEditingGuardian(false);
-        },
+        firstName: name.firstName,
+        middleName: name.middleName || undefined,
+        lastName: name.lastName,
+        phone: values.guardianPhone,
+        email: values.email || undefined,
+      },
+      {
+        onSuccess: () => setIsEditingGuardian(false),
       },
     );
   };
@@ -520,11 +550,17 @@ export default function ProfileScreen() {
               options={stateOptions}
               placeholder="Select state of origin"
             />
-            <FormField
+            <SelectField
               control={form.control}
               name="lgaOfOrigin"
               label="LGA of origin"
-              type="text"
+              options={lgaOptions}
+              placeholder={
+                selectedStateId
+                  ? "Select LGA of origin"
+                  : "Select a state first"
+              }
+              disabled={!selectedStateId}
             />
             <SelectField
               control={form.control}
@@ -629,7 +665,7 @@ export default function ProfileScreen() {
             <Button
               onPress={guardianForm.handleSubmit(handleSaveGuardian)}
               disabled={!guardianForm.formState.isValid}
-              loading={isSubmittingEdit || isUpdatingProfile}
+              loading={isSubmittingEdit || isUpdatingParent}
             >
               {isDemoModeEnabled ? "Submit for Approval" : "Save Changes"}
             </Button>

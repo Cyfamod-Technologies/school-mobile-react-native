@@ -4,7 +4,8 @@ import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { useGetProfile } from "~/features/auth/hooks";
-import { notifyError, notifySuccess } from "~/lib/utils/toast";
+import { notifySuccess } from "~/lib/utils/toast";
+import { handleApiError } from "~/lib/utils/error-handler";
 import StudentService from "./api";
 import type { StudentDashboard } from "./types";
 
@@ -95,9 +96,7 @@ export function useDownloadStudentResult() {
       return StudentService.downloadResult(result);
     },
     onError: (error) => {
-      notifyError({
-        message: error.message || "Could not download your result.",
-      });
+      handleApiError(error);
     },
   });
 }
@@ -130,9 +129,7 @@ export function useUpdateStudentParent() {
       notifySuccess({ message: "Guardian details updated successfully." });
     },
     onError: (error) => {
-      notifyError({
-        message: error.message || "Could not update guardian details.",
-      });
+      handleApiError(error);
     },
   });
 }
@@ -156,7 +153,7 @@ export function useUpdateStudentProfile() {
       notifySuccess({ message: "Profile updated successfully." });
     },
     onError: (error) => {
-      notifyError({ message: error.message || "Could not update profile." });
+      handleApiError(error);
     },
   });
 }

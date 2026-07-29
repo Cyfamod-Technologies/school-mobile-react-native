@@ -103,7 +103,7 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
   };
 }
 
-function splitName(fullName: string) {
+export function splitName(fullName: string) {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   const firstName = parts[0] ?? "";
   const lastName =
@@ -232,7 +232,23 @@ const StudentService = {
     const requests: Promise<unknown>[] = [];
 
     if (studentChanged) {
-      const name = splitName(next.fullName);
+      // Re-splitting a single combined "full name" field is ambiguous when
+      // the edited value collapses to one word — assume the student only
+      // meant to change their first name and keep the previously known
+      // middle/last names instead of silently overwriting the surname with
+      // the first name (see splitName below).
+      const editedWordCount = next.fullName
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length;
+      const name =
+        editedWordCount >= 2
+          ? splitName(next.fullName)
+          : {
+              ...splitName(current.fullName),
+              firstName:
+                next.fullName.trim() || splitName(current.fullName).firstName,
+            };
       const payload = {
         first_name: name.firstName,
         middle_name: name.middleName || null,
@@ -342,6 +358,27 @@ const StudentService = {
     return data.data;
   },
 
+  /**
+   * `GET /student/results/download` (used below) doesn't itself validate
+   * `pin_code` server-side — only `POST /student/results/preview` enforces
+   * the PIN's active/expired/usage-limit rules. Calling this first closes
+   * that gap from the client side until the backend validates the PIN on
+   * the download endpoint directly.
+   */
+  previewResult: async ({
+    session,
+    term,
+    pin,
+  }: ValidateResultParams): Promise<void> => {
+    if (isDemoModeEnabled) return;
+
+    await axiosPrivate.post("/student/results/preview", {
+      session_id: session,
+      term_id: term,
+      pin_code: pin,
+    });
+  },
+
   downloadResult: async ({
     session,
     term,
@@ -358,6 +395,8 @@ const StudentService = {
 
       return { fileName };
     }
+
+    await StudentService.previewResult({ session, term, pin });
 
     const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
     if (!baseUrl || !FileSystem.cacheDirectory) {
@@ -384,6 +423,29 @@ const StudentService = {
         "Sharing downloaded files is not available on this device.",
       );
     }
+
+    // The backend currently renders this as an HTML page (Content-Type:
+    // text/html), not a real PDF, regardless of the `Accept` header above —
+    // sharing it labeled as `application/pdf` produces a file most PDF
+    // viewers can't open. Detect that and share it as what it actually is
+    // instead of trusting the `.pdf` name/extension we requested it under.
+    const contentType = (
+      downloaded.headers?.["Content-Type"] ??
+      downloaded.headers?.["content-type"] ??
+      ""
+    ).toLowerCase();
+
+    if (contentType.includes("text/html")) {
+      const htmlFileName = fileName.replace(/\.pdf$/, ".html");
+      const htmlUri = `${FileSystem.cacheDirectory}${htmlFileName}`;
+      await FileSystem.moveAsync({ from: downloaded.uri, to: htmlUri });
+      await Sharing.shareAsync(htmlUri, {
+        mimeType: "text/html",
+        dialogTitle: "Save or share result slip",
+      });
+      return { fileName: htmlFileName, localUri: htmlUri };
+    }
+
     await Sharing.shareAsync(downloaded.uri, {
       mimeType: "application/pdf",
       dialogTitle: "Save or share result slip",

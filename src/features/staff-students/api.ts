@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { DEMO_STAFF_STUDENTS } from "./demo-data";
@@ -353,7 +354,7 @@ const StaffStudentService = {
       return { saved: payload.ratings.length };
     }
 
-    await Promise.all(
+    const results = await Promise.allSettled(
       payload.ratings.map((rating) => {
         const body = {
           session_id: payload.sessionId,
@@ -376,7 +377,26 @@ const StaffStudentService = {
       }),
     );
 
-    return { saved: payload.ratings.length };
+    const failures = results.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    const saved = results.length - failures.length;
+
+    if (failures.length > 0) {
+      const firstReason = failures[0].reason;
+      const firstMessage = isAxiosError(firstReason)
+        ? ((firstReason.response?.data as { message?: string } | undefined)
+            ?.message ?? firstReason.message)
+        : "One or more skill ratings could not be saved.";
+
+      throw new Error(
+        saved > 0
+          ? `Saved ${saved} of ${results.length} skill ratings. ${firstMessage}`
+          : firstMessage,
+      );
+    }
+
+    return { saved };
   },
 
   getTermSummary: async (filters: TermSummaryFilters): Promise<TermSummary> => {

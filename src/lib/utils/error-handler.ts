@@ -18,6 +18,8 @@ export const handleApiError = (
   if (!isAxiosError(error)) {
     if (typeof error === "string") {
       notifyError({ message: error });
+    } else if (error instanceof Error && error.message) {
+      notifyError({ message: error.message });
     } else {
       notifyError({
         message: "An unexpected error occurred. Please try again.",
