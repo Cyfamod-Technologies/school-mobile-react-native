@@ -78,11 +78,9 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
       email: parent?.email ?? "",
       phone: "",
       address: student.address ?? "",
-      guardianName:
-        parent?.name ??
-        [parent?.first_name, parent?.middle_name, parent?.last_name]
-          .filter(Boolean)
-          .join(" "),
+      guardianFirstName: parent?.first_name ?? "",
+      guardianMiddleName: parent?.middle_name ?? "",
+      guardianLastName: parent?.last_name ?? "",
       guardianPhone: parent?.phone ?? "",
       profileImageUrl: student.photo_url ?? undefined,
       session: student.current_session?.name ?? "",
@@ -104,7 +102,7 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
   };
 }
 
-export function splitName(fullName: string) {
+function splitName(fullName: string) {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   const firstName = parts[0] ?? "";
   const lastName =
@@ -159,12 +157,11 @@ const StudentService = {
     if (isDemoModeEnabled) {
       await demoDelay(150);
       const profile = DEMO_STUDENT_DASHBOARD.profile;
-      const name = splitName(profile.guardianName);
       return {
         id: "demo-parent",
-        firstName: name.firstName,
-        middleName: name.middleName || undefined,
-        lastName: name.lastName,
+        firstName: profile.guardianFirstName,
+        middleName: profile.guardianMiddleName || undefined,
+        lastName: profile.guardianLastName,
         phone: profile.guardianPhone,
         email: profile.email,
       };

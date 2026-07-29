@@ -3,7 +3,8 @@ import type { StudentProfile } from "./types";
 const REQUIRED_BIODATA_FIELDS = [
   "email",
   "address",
-  "guardianName",
+  "guardianFirstName",
+  "guardianLastName",
   "guardianPhone",
 ] as const satisfies (keyof StudentProfile)[];
 

@@ -25,7 +25,6 @@ import {
   useUpdateStudentParent,
   useUpdateStudentProfile,
 } from "~/features/student/hooks";
-import { splitName } from "~/features/student/api";
 import { useGetProfile } from "~/features/auth/hooks";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import type { StudentProfile } from "~/features/student/types";
@@ -52,7 +51,9 @@ const EMPTY_PROFILE: StudentProfile = {
   email: "",
   phone: "",
   address: "",
-  guardianName: "",
+  guardianFirstName: "",
+  guardianMiddleName: "",
+  guardianLastName: "",
   guardianPhone: "",
   session: "",
   term: "",
@@ -326,12 +327,11 @@ export default function ProfileScreen() {
     // Guardian details live on the parent record, not the student record —
     // `updateProfile`/`POST /student/profile/update` silently ignores these
     // fields, so this must go through the dedicated parent endpoint instead.
-    const name = splitName(values.guardianName);
     updateParent(
       {
-        firstName: name.firstName,
-        middleName: name.middleName || undefined,
-        lastName: name.lastName,
+        firstName: values.guardianFirstName,
+        middleName: values.guardianMiddleName || undefined,
+        lastName: values.guardianLastName,
         phone: values.guardianPhone,
         email: values.email || undefined,
       },
@@ -652,8 +652,21 @@ export default function ProfileScreen() {
           <View className="gap-4">
             <FormField
               control={guardianForm.control}
-              name="guardianName"
-              label="Guardian name"
+              name="guardianFirstName"
+              label="Guardian first name"
+              type="text"
+            />
+            <FormField
+              control={guardianForm.control}
+              name="guardianMiddleName"
+              label="Guardian middle name"
+              type="text"
+              hint="Optional."
+            />
+            <FormField
+              control={guardianForm.control}
+              name="guardianLastName"
+              label="Guardian last name"
               type="text"
             />
             <FormField
@@ -679,8 +692,20 @@ export default function ProfileScreen() {
         ) : (
           <View className="gap-3">
             <ProfileInfoRow
-              label="Guardian name"
-              value={currentProfile.guardianName}
+              label="Guardian first name"
+              value={currentProfile.guardianFirstName}
+              icon="people-outline"
+            />
+            {!!currentProfile.guardianMiddleName && (
+              <ProfileInfoRow
+                label="Guardian middle name"
+                value={currentProfile.guardianMiddleName}
+                icon="people-outline"
+              />
+            )}
+            <ProfileInfoRow
+              label="Guardian last name"
+              value={currentProfile.guardianLastName}
               icon="people-outline"
             />
             <ProfileInfoRow

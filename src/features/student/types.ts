@@ -13,7 +13,12 @@ export interface StudentProfile {
   email: string;
   phone: string;
   address: string;
-  guardianName: string;
+  // Guardian names are stored as separate columns on the backend's parent
+  // record, so they're kept separate here too rather than joined into one
+  // display string and re-split on save.
+  guardianFirstName: string;
+  guardianMiddleName: string;
+  guardianLastName: string;
   guardianPhone: string;
   profileImageUrl?: string;
   session: string;
