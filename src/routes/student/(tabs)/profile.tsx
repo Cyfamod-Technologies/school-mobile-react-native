@@ -122,10 +122,13 @@ export default function ProfileScreen() {
   const colors = useThemeColors();
   const { data, isLoading, error, refetch } = useGetStudentDashboard();
   const profile = data?.profile;
+  // Derived straight from the query cache rather than mirrored into local
+  // state — a mutation's onSuccess only needs to write the confirmed result
+  // into the cache (see useUpdateStudentParent/useUpdateStudentProfile) and
+  // this updates on its own, with no separate copy that can fall out of sync.
+  const currentProfile: StudentProfileFormValues = profile ?? EMPTY_PROFILE;
   const [isEditingPersonal, setIsEditingPersonal] = useState(false);
   const [isEditingGuardian, setIsEditingGuardian] = useState(false);
-  const [currentProfile, setCurrentProfile] =
-    useState<StudentProfileFormValues>(EMPTY_PROFILE);
 
   const setHasUnsavedChanges = useProfileEditStore(
     (s) => s.setHasUnsavedChanges,
@@ -203,7 +206,6 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     if (!profile) return;
-    setCurrentProfile(profile);
     form.reset(pick(profile, PERSONAL_INFO_KEYS));
     guardianForm.reset(pick(profile, GUARDIAN_INFO_KEYS));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -289,11 +291,11 @@ export default function ProfileScreen() {
     updateProfile(
       { current: currentProfile, changes },
       {
-        onSuccess: (dashboard) => {
-          setCurrentProfile(dashboard.profile);
-          form.reset(pick(dashboard.profile, PERSONAL_INFO_KEYS));
-          setIsEditingPersonal(false);
-        },
+        // `useUpdateStudentProfile`'s own onSuccess already writes the
+        // confirmed dashboard into the query cache, and the `[profile]`
+        // effect above resets both forms once that lands — nothing left to
+        // do here but close edit mode.
+        onSuccess: () => setIsEditingPersonal(false),
       },
     );
   };
@@ -334,6 +336,10 @@ export default function ProfileScreen() {
         email: values.email || undefined,
       },
       {
+        // `useUpdateStudentParent`'s own onSuccess already writes the
+        // confirmed guardian details into the dashboard query cache, and the
+        // `[profile]` effect above resets the form once that lands —
+        // nothing left to do here but close edit mode.
         onSuccess: () => setIsEditingGuardian(false),
       },
     );

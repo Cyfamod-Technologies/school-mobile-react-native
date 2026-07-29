@@ -116,15 +116,40 @@ export function useUpdateStudentParent() {
 
   return useMutation({
     mutationFn: StudentService.updateParent,
-    onSuccess: () => {
+    // Not an optimistic update (see docs/optimistic-updates.md — account
+    // changes like this are explicitly the kind of high-stakes, non-idempotent
+    // action that should wait for the server response rather than guess at
+    // it). This still writes the *confirmed* response straight into the
+    // dashboard cache — the same pattern `useUpdateStudentProfile` below
+    // already uses — so callers reading from the query don't have to wait
+    // out an extra invalidate-triggered refetch to see their own change.
+    onSuccess: (parent) => {
+      queryClient.setQueryData<StudentDashboard>(
+        QUERY_KEYS.studentDashboard.byChild(undefined),
+        (old) =>
+          old
+            ? {
+                ...old,
+                profile: {
+                  ...old.profile,
+                  guardianName: [
+                    parent.firstName,
+                    parent.middleName,
+                    parent.lastName,
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                  guardianPhone: parent.phone,
+                  email: parent.email ?? "",
+                },
+              }
+            : old,
+      );
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.studentParent.root,
       });
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.users.me("student"),
-      });
-      queryClient.invalidateQueries({
-        queryKey: QUERY_KEYS.studentDashboard.root,
       });
       notifySuccess({ message: "Guardian details updated successfully." });
     },
