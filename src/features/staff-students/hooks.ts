@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { notifySuccess } from "~/lib/utils/toast";
+import { handleApiError } from "~/lib/utils/error-handler";
 import StaffStudentService from "./api";
 import type {
   StaffStudentDetail,
@@ -72,6 +73,9 @@ export function useSubmitStudentSkillRatings() {
         }),
       });
     },
+    onError: (error) => {
+      handleApiError(error);
+    },
   });
 }
 
@@ -105,6 +109,9 @@ export function useUpdateTermSummary() {
         }),
       });
     },
+    onError: (error) => {
+      handleApiError(error);
+    },
   });
 }
 
@@ -122,6 +129,9 @@ export function useUpdateStaffStudent(studentId: string) {
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.staffStudents.all,
       });
+    },
+    onError: (error) => {
+      handleApiError(error);
     },
   });
 }
@@ -146,6 +156,9 @@ export function useUpdateParent(studentId: string, parentId?: string) {
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.staffStudents.all,
       });
+    },
+    onError: (error) => {
+      handleApiError(error);
     },
   });
 }

@@ -170,7 +170,7 @@ const AssessmentService = {
     if (entries.length === 0) return { saved: 0 };
 
     const { data } = await axiosPrivate.post<{
-      meta?: { processed?: number };
+      meta?: { created?: number; updated?: number; total?: number };
       data?: unknown[];
     }>("/results/batch", {
       session_id: payload.sessionId,
@@ -178,7 +178,7 @@ const AssessmentService = {
       entries,
     });
     return {
-      saved: data.meta?.processed ?? data.data?.length ?? entries.length,
+      saved: data.meta?.total ?? data.data?.length ?? entries.length,
     };
   },
 };

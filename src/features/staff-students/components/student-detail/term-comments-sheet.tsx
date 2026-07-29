@@ -84,13 +84,16 @@ export default function TermCommentsSheet({
 
   const handleSave = () => {
     if (!canSave) return;
+    // `useUpdateTermSummary`'s own onError already surfaces failures via
+    // toast — this catch only exists to prevent an unhandled promise
+    // rejection since mutateAsync rethrows after that.
     saveTermSummary({
       studentId,
       sessionId,
       termId,
       classTeacherComment,
       principalComment,
-    });
+    }).catch(() => {});
   };
 
   return (
