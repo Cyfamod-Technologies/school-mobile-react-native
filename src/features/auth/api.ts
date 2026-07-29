@@ -6,6 +6,11 @@ import {
   demoRoute,
   demoError,
 } from "~/lib/config/demo";
+import {
+  getSchoolApiEndpoints,
+  saveSelectedApiBaseUrl,
+  type SchoolApiEndpoint,
+} from "~/lib/config/api-base-url";
 import type {
   FindAccountDTO,
   FindAccountResponse,
@@ -57,6 +62,37 @@ function systemRoleOf(user: LoginResponse["user"]): string | undefined {
   return user.role ?? user.roles?.[0]?.name ?? undefined;
 }
 
+export class AccountLookupConfigurationError extends Error {}
+export class AccountLookupAmbiguousError extends Error {}
+export class AccountLookupUnavailableError extends Error {}
+
+interface AccountLookupResult {
+  endpoint: SchoolApiEndpoint;
+  found: boolean;
+}
+
+async function findAccountAtEndpoint(
+  endpoint: SchoolApiEndpoint,
+  payload: { account_type: FindAccountDTO["accountType"]; identifier: string },
+  lookupKey: string,
+): Promise<AccountLookupResult> {
+  const { data } = await axiosInstance.post<FindAccountResponse>(
+    `${endpoint.baseUrl}/find-account`,
+    payload,
+    {
+      headers: {
+        "X-Account-Lookup-Key": lookupKey,
+      },
+    },
+  );
+
+  if (typeof data.found !== "boolean") {
+    throw new Error("Account lookup returned an invalid response.");
+  }
+
+  return { endpoint, found: data.found };
+}
+
 const AuthService = {
   findAccount: async (
     payload: FindAccountDTO,
@@ -77,27 +113,58 @@ const AuthService = {
 
     const lookupKey = process.env.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY;
     if (!lookupKey) {
-      throw new Error("Account lookup is not configured.");
+      throw new AccountLookupConfigurationError(
+        "Account lookup is not configured.",
+      );
     }
 
-    const { data: response } = await axiosInstance.post<FindAccountResponse>(
-      "/find-account",
-      {
-        account_type: payload.accountType,
-        identifier,
-      },
-      {
-        headers: {
-          "X-Account-Lookup-Key": lookupKey,
-        },
-      },
+    let endpoints: SchoolApiEndpoint[];
+    try {
+      endpoints = getSchoolApiEndpoints();
+    } catch {
+      throw new AccountLookupConfigurationError(
+        "School API endpoints are not configured.",
+      );
+    }
+
+    const results = await Promise.allSettled(
+      endpoints.map((endpoint) =>
+        findAccountAtEndpoint(
+          endpoint,
+          {
+            account_type: payload.accountType,
+            identifier,
+          },
+          lookupKey,
+        ),
+      ),
     );
 
-    if (typeof response.found !== "boolean") {
-      throw new Error("Account lookup returned an invalid response.");
+    const matches = results
+      .filter(
+        (result): result is PromiseFulfilledResult<AccountLookupResult> =>
+          result.status === "fulfilled" && result.value.found,
+      )
+      .map((result) => result.value);
+
+    if (matches.length > 1) {
+      throw new AccountLookupAmbiguousError(
+        "Account exists on more than one school API.",
+      );
     }
 
-    return response;
+    if (matches.length === 1) {
+      await saveSelectedApiBaseUrl(matches[0].endpoint.baseUrl);
+      return { found: true };
+    }
+
+    if (results.some((result) => result.status === "rejected")) {
+      throw new AccountLookupUnavailableError(
+        "One or more school APIs could not be reached.",
+      );
+    }
+
+    return { found: false };
   },
 
   // `role` overrides the build-time route for demo creds — the student app

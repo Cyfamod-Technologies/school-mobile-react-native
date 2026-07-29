@@ -75,6 +75,13 @@ Two Axios instances are created from the same base config (`baseURL` =
 - **`axiosInstance`** (default export) — public/unauthenticated requests.
 - **`axiosPrivate`** — authenticated requests.
 
+When `EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY` is present, staff and student login sends
+`POST /find-account` to both the configured public-school and private-school API
+base URLs. When exactly one service returns `found: true`, that base URL is
+persisted in AsyncStorage and applied to both Axios clients on every subsequent
+request, including after an app restart. When the key is absent,
+`EXPO_PUBLIC_API_BASE_URL` is used directly.
+
 Behavior:
 
 - **Token injection** — `axiosPrivate`'s request interceptor attaches

@@ -1,6 +1,7 @@
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
+import { getApiBaseUrl } from "~/lib/config/api-base-url";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { DEMO_CHILD_DASHBOARDS, DEMO_STUDENT_DASHBOARD } from "./demo-data";
@@ -398,7 +399,7 @@ const StudentService = {
 
     await StudentService.previewResult({ session, term, pin });
 
-    const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+    const baseUrl = await getApiBaseUrl();
     if (!baseUrl || !FileSystem.cacheDirectory) {
       throw new Error("The API URL or device cache is unavailable.");
     }
