@@ -15,7 +15,11 @@ export const studentProfileSchema = z.object({
   ]),
   phone: z.string(),
   address: z.string(),
-  guardianName: z.string(),
+  // `first_name`/`last_name` are required by POST /student/parent;
+  // `middle_name` is nullable there, so it stays optional here.
+  guardianFirstName: z.string().min(1, "Guardian first name is required"),
+  guardianMiddleName: z.string(),
+  guardianLastName: z.string().min(1, "Guardian last name is required"),
   guardianPhone: z.union([
     z.literal(""),
     z.string().min(7, "Enter a valid guardian phone number"),
@@ -50,7 +54,9 @@ export const editablePersonalInfoSchema = studentProfileSchema.pick({
 // Guardian contact details are edited in their own form, submitted
 // separately from personal info even though both post to the same API.
 export const editableGuardianInfoSchema = studentProfileSchema.pick({
-  guardianName: true,
+  guardianFirstName: true,
+  guardianMiddleName: true,
+  guardianLastName: true,
   email: true,
   guardianPhone: true,
 });

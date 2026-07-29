@@ -132,13 +132,9 @@ export function useUpdateStudentParent() {
                 ...old,
                 profile: {
                   ...old.profile,
-                  guardianName: [
-                    parent.firstName,
-                    parent.middleName,
-                    parent.lastName,
-                  ]
-                    .filter(Boolean)
-                    .join(" "),
+                  guardianFirstName: parent.firstName,
+                  guardianMiddleName: parent.middleName ?? "",
+                  guardianLastName: parent.lastName,
                   guardianPhone: parent.phone,
                   email: parent.email ?? "",
                 },
