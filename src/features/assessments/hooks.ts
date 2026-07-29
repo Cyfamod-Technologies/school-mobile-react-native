@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import AssessmentService from "./api";
 import type {
@@ -7,6 +7,25 @@ import type {
   ResultEntryStudent,
   SubmitResultsPayload,
 } from "./types";
+
+/**
+ * The mutation payload carries the roster filters plus the rows being saved.
+ * Only the filters form the roster's query key, so `results` has to be
+ * dropped or the key won't match the cache entry the screen reads from.
+ */
+const rosterFiltersOf = ({
+  sessionId,
+  termId,
+  classId,
+  classArmId,
+  subjectId,
+}: ResultEntryFilters) => ({
+  sessionId,
+  termId,
+  classId,
+  classArmId,
+  subjectId,
+});
 
 export function useGetAssessmentComponents(subjectId?: string) {
   return useQuery<AssessmentComponent[], Error>({
@@ -30,12 +49,19 @@ export function useGetResultEntryRoster(
 
 /**
  * Saves a single roster row while the teacher types, so it deliberately stays
- * silent: no success toast (it would fire on every debounce) and no roster
- * invalidation (the refetch would overwrite scores still being edited). The
- * screen reports per-row outcome with a status badge instead, which is also
- * why the global error handler is suppressed.
+ * silent: no success toast, since it would fire on every debounce. The screen
+ * reports per-row outcome with a status badge instead, which is also why the
+ * global error handler is suppressed.
+ *
+ * Writes optimistically into the roster cache. The screen seeds its inputs
+ * from that cache once per filter context, so without this a teacher who
+ * leaves the context and comes back within the 5-minute `staleTime` re-seeds
+ * from the pre-save roster and sees their score vanish despite a "Saved"
+ * badge.
  */
 export function useAutosaveResults() {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: (payload: SubmitResultsPayload) =>
       AssessmentService.submitResults(payload),
@@ -44,5 +70,66 @@ export function useAutosaveResults() {
     // rather than stranding the row on "Not saved".
     retry: 2,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
+
+    onMutate: async (payload) => {
+      const rosterKey = QUERY_KEYS.resultEntry.roster(rosterFiltersOf(payload));
+
+      // Stop an in-flight roster refetch from landing on top of this write.
+      await queryClient.cancelQueries({ queryKey: rosterKey });
+
+      const previous =
+        queryClient.getQueryData<ResultEntryStudent[]>(rosterKey);
+
+      queryClient.setQueryData<ResultEntryStudent[]>(rosterKey, (old) =>
+        old?.map((student) => {
+          const row = payload.results.find(
+            (result) => result.studentId === student.id,
+          );
+          return row
+            ? { ...student, scores: { ...student.scores, ...row.scores } }
+            : student;
+        }),
+      );
+
+      return { rosterKey, previous };
+    },
+
+    onError: (_error, payload, context) => {
+      if (!context?.previous) return;
+
+      // Restore only the components this save touched. Autosave rows overlap,
+      // so restoring the whole snapshot would also revert a different row that
+      // saved successfully while this one was still in flight.
+      queryClient.setQueryData<ResultEntryStudent[]>(context.rosterKey, (old) =>
+        old?.map((student) => {
+          const row = payload.results.find(
+            (result) => result.studentId === student.id,
+          );
+          if (!row) return student;
+
+          const before = context.previous?.find(
+            (snapshot) => snapshot.id === student.id,
+          );
+          const scores = { ...student.scores };
+          for (const componentId of Object.keys(row.scores)) {
+            scores[componentId] = before?.scores[componentId];
+          }
+          return { ...student, scores };
+        }),
+      );
+    },
+
+    onSettled: (_data, _error, _payload, context) => {
+      if (!context) return;
+
+      // Mark stale without refetching now — an immediate refetch would
+      // overwrite scores the teacher is still typing. The roster refetches the
+      // next time this context is opened, which is exactly the case that was
+      // showing pre-save values.
+      queryClient.invalidateQueries({
+        queryKey: context.rosterKey,
+        refetchType: "none",
+      });
+    },
   });
 }
