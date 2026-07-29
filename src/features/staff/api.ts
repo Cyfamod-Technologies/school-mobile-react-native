@@ -40,6 +40,7 @@ interface BackendStaff {
 interface BackendAssignment {
   class?: { id: string; name?: string | null } | null;
   class_arm?: { id: string; name?: string | null } | null;
+  class_section?: { id: string; name?: string | null } | null;
   session?: { id: string; name?: string | null } | null;
   term?: { id: string; name?: string | null } | null;
   subjects?: { id: string; name?: string | null }[];
@@ -157,6 +158,7 @@ const buildTeacherDashboard = (data: DashboardResponse): StaffDashboard => {
         .filter(Boolean),
       classId: assignment.class?.id ?? "",
       classArmId: assignment.class_arm?.id ?? "",
+      classSection: assignment.class_section?.name ?? undefined,
       isClassTeacher: assignment.is_class_teacher ?? false,
     })),
   };
@@ -293,6 +295,7 @@ const StaffService = {
           .filter(Boolean),
         classId: assignment.class?.id ?? "",
         classArmId: assignment.class_arm?.id ?? "",
+        classSection: assignment.class_section?.name ?? undefined,
         isClassTeacher: assignment.is_class_teacher ?? false,
       })),
     };

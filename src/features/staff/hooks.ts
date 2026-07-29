@@ -37,8 +37,10 @@ export const CLASS_TEACHER_ONLY_NOTICE = {
 /**
  * Gates access to a student's details page/data to admins and the student's
  * class teacher — a staff member only assigned as a subject teacher for that
- * class/arm can't open it. Fails closed if the student's class/arm isn't
- * known yet, or the dashboard hasn't finished loading.
+ * class/arm can't open it. Mirrors the backend's own rule in
+ * `TeacherAssignmentScope::matchesContext`: the class must match, but the arm
+ * only narrows the match when the *assignment* specifies one. An assignment
+ * with no arm covers every arm of that class.
  */
 export function useCanAccessStudentDetails() {
   const isAdmin = useIsAdmin();
@@ -49,12 +51,13 @@ export function useCanAccessStudentDetails() {
     classArmId?: string;
   }) => {
     if (isAdmin || isDemoModeEnabled) return true;
-    if (!student.schoolClassId || !student.classArmId) return false;
+    if (!student.schoolClassId) return false;
     return (dashboard?.classes ?? []).some(
       (staffClass) =>
         staffClass.isClassTeacher &&
         staffClass.classId === student.schoolClassId &&
-        staffClass.classArmId === student.classArmId,
+        (!staffClass.classArmId ||
+          staffClass.classArmId === student.classArmId),
     );
   };
 

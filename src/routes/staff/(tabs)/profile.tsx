@@ -405,6 +405,16 @@ function PersonalInfoCard() {
   const { data, isLoading } = useGetStaffDashboard();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const profile = dashboard.profile;
+  const classTeacherClasses = dashboard.classes.filter(
+    (staffClass) => staffClass.isClassTeacher,
+  );
+  const classTeacherClassLabel = classTeacherClasses
+    .map((staffClass) =>
+      [staffClass.className, staffClass.arm, staffClass.classSection]
+        .filter(Boolean)
+        .join(" "),
+    )
+    .join(", ");
   const { mutate: updateProfile, isPending } = useUpdateStaffProfile();
   const [isEditing, setIsEditing] = useState(false);
 
@@ -592,6 +602,16 @@ function PersonalInfoCard() {
             label="Role"
             value={profile.role}
             icon="briefcase-outline"
+          />
+          <ProfileInfoRow
+            label={
+              classTeacherClasses.length > 1
+                ? "Class teacher classes"
+                : "Class teacher class"
+            }
+            value={classTeacherClassLabel}
+            icon="people-outline"
+            emptyLabel="Not assigned as class teacher"
           />
         </View>
       )}
