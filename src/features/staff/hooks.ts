@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { notifySuccess } from "~/lib/utils/toast";
 import { useAuthStore } from "~/hooks/use-auth-store";
+import { isDemoModeEnabled } from "~/lib/config/demo";
 import StaffService from "./api";
 import {
   type StaffDashboard,
@@ -22,6 +23,41 @@ export function useGetStaffDashboard() {
     queryFn: StaffService.getDashboard,
     // enabled: !isAdmin,
   });
+}
+
+/** Copy shown when a subject-only teacher tries to open a student's details. */
+export const CLASS_TEACHER_ONLY_NOTICE = {
+  icon: "lock-closed-outline" as const,
+  title: "Class teacher access only",
+  description:
+    "You're assigned to this class as a subject teacher. Only the class teacher can view a student's full profile.",
+};
+
+/**
+ * Gates access to a student's details page/data to admins and the student's
+ * class teacher — a staff member only assigned as a subject teacher for that
+ * class/arm can't open it. Fails closed if the student's class/arm isn't
+ * known yet, or the dashboard hasn't finished loading.
+ */
+export function useCanAccessStudentDetails() {
+  const isAdmin = useIsAdmin();
+  const { data: dashboard, isLoading } = useGetStaffDashboard();
+
+  const canAccess = (student: {
+    schoolClassId?: string;
+    classArmId?: string;
+  }) => {
+    if (isAdmin || isDemoModeEnabled) return true;
+    if (!student.schoolClassId || !student.classArmId) return false;
+    return (dashboard?.classes ?? []).some(
+      (staffClass) =>
+        staffClass.isClassTeacher &&
+        staffClass.classId === student.schoolClassId &&
+        staffClass.classArmId === student.classArmId,
+    );
+  };
+
+  return { canAccess, isCheckReady: isAdmin || isDemoModeEnabled || !isLoading };
 }
 
 export function useUpdateStaffProfile() {

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { View, Text, Pressable, FlatList } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,10 +8,15 @@ import { Select, type SelectOption } from "~/components/ui/select";
 import { Badge } from "~/components/ui/badge";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
+import { AlertModal } from "~/components/ui/alert-modal";
 import { useDebouncedValue } from "~/hooks/use-debounced-value";
 import { useThemeColors } from "~/lib/colors";
 import { getInitials } from "~/lib/utils/helpers";
 import { useGetStaffStudents } from "~/features/staff-students/hooks";
+import {
+  CLASS_TEACHER_ONLY_NOTICE,
+  useCanAccessStudentDetails,
+} from "~/features/staff/hooks";
 import {
   useClassArms,
   useClasses,
@@ -33,26 +38,36 @@ const toOptions = (
 function StudentRow({
   student,
   filters,
+  canAccess,
+  onBlocked,
 }: {
   student: StaffStudentDetail;
   filters: StaffStudentFilters;
+  canAccess: (student: StaffStudentDetail) => boolean;
+  onBlocked: (student: StaffStudentDetail) => void;
 }) {
   const colors = useThemeColors();
 
+  const handlePress = () => {
+    if (!canAccess(student)) {
+      onBlocked(student);
+      return;
+    }
+    router.push({
+      pathname: "/students/[studentId]",
+      params: {
+        studentId: student.id,
+        search: filters.search ?? "",
+        sessionId: filters.sessionId ?? "",
+        classId: filters.classId ?? "",
+        classArmId: filters.classArmId ?? "",
+      },
+    } as unknown as Parameters<typeof router.push>[0]);
+  };
+
   return (
     <Pressable
-      onPress={() =>
-        router.push({
-          pathname: "/students/[studentId]",
-          params: {
-            studentId: student.id,
-            search: filters.search ?? "",
-            sessionId: filters.sessionId ?? "",
-            classId: filters.classId ?? "",
-            classArmId: filters.classArmId ?? "",
-          },
-        } as unknown as Parameters<typeof router.push>[0])
-      }
+      onPress={handlePress}
       className="flex-row items-center gap-3 rounded-[24px] bg-card p-4 active:opacity-70"
       style={cardShadow}
     >
@@ -119,6 +134,9 @@ export default function StudentsListScreen() {
   );
 
   const { data, isLoading } = useGetStaffStudents(filters);
+  const { canAccess } = useCanAccessStudentDetails();
+  const [blockedStudent, setBlockedStudent] =
+    useState<StaffStudentDetail | null>(null);
 
   return (
     <Screen
@@ -193,11 +211,26 @@ export default function StudentsListScreen() {
             scrollEnabled={false}
             ItemSeparatorComponent={() => <View className="h-3" />}
             renderItem={({ item }) => (
-              <StudentRow student={item} filters={filters} />
+              <StudentRow
+                student={item}
+                filters={filters}
+                canAccess={canAccess}
+                onBlocked={setBlockedStudent}
+              />
             )}
           />
         </View>
       )}
+
+      <AlertModal
+        visible={!!blockedStudent}
+        icon={CLASS_TEACHER_ONLY_NOTICE.icon}
+        title={CLASS_TEACHER_ONLY_NOTICE.title}
+        description={CLASS_TEACHER_ONLY_NOTICE.description}
+        actionLabel="OK"
+        onAction={() => setBlockedStudent(null)}
+        onClose={() => setBlockedStudent(null)}
+      />
     </Screen>
   );
 }
