@@ -4,6 +4,7 @@ import { getToken, deleteToken } from "~/lib/secure-storage";
 import { router } from "expo-router";
 import { logger } from "~/lib/utils/logger";
 import { useUnauthorizedStore } from "~/hooks/use-unauthorized-store";
+import { getApiBaseUrl } from "~/lib/config/api-base-url";
 import {
   createLogId,
   debugStore,
@@ -27,6 +28,14 @@ function createAxiosInstance() {
 export const axiosInstance = createAxiosInstance();
 export const axiosPrivate = createAxiosInstance();
 
+axiosInstance.interceptors.request.use(
+  async (request) => {
+    request.baseURL = await getApiBaseUrl();
+    return request;
+  },
+  (error) => Promise.reject(error),
+);
+
 async function logout() {
   await deleteToken();
   router.replace("/(auth)/login");
@@ -34,6 +43,7 @@ async function logout() {
 
 axiosPrivate.interceptors.request.use(
   async (request) => {
+    request.baseURL = await getApiBaseUrl();
     const token = await getToken();
     if (token) {
       request.headers.Authorization = `Bearer ${token}`;
@@ -154,7 +164,8 @@ const headersToRecord = (
 const requestBodyToRecord = (url: string | undefined, data: unknown) => {
   const body = safeParseRequestBody(data);
   if (
-    url !== "/find-account" ||
+    !url ||
+    !/\/find-account(?:\?|$)/.test(url) ||
     !body ||
     typeof body !== "object" ||
     Array.isArray(body)

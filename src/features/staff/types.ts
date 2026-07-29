@@ -30,6 +30,7 @@ export interface StaffClass {
   subjects: string[];
   classId: string;
   classArmId: string;
+  classSection?: string;
   /** Whether this staff member is the class teacher (not just a subject
    * teacher) for this class/arm — controls access to class-teacher-only
    * features. */

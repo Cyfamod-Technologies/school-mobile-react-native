@@ -8,7 +8,11 @@ import { notifyError, notifySuccess } from "~/lib/utils/toast";
 import { useAuthStore, type UserRole } from "~/hooks/use-auth-store";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import type { ApiErrorResponse } from "~/types/api";
-import AuthService from "./api";
+import AuthService, {
+  AccountLookupAmbiguousError,
+  AccountLookupConfigurationError,
+  AccountLookupUnavailableError,
+} from "./api";
 
 export function useGetProfile(enabled = true) {
   const role = useAuthStore((s) => s.role);
@@ -26,6 +30,30 @@ export function useFindAccount() {
     mutationFn: AuthService.findAccount,
     meta: { suppressGlobalError: true },
     onError: (error) => {
+      if (error instanceof AccountLookupConfigurationError) {
+        notifyError({
+          message:
+            "Account verification is not configured. Please try again later.",
+        });
+        return;
+      }
+
+      if (error instanceof AccountLookupAmbiguousError) {
+        notifyError({
+          message:
+            "This account exists on more than one school service. Please contact support.",
+        });
+        return;
+      }
+
+      if (error instanceof AccountLookupUnavailableError) {
+        notifyError({
+          message:
+            "Not all school services could be reached. Please try again.",
+        });
+        return;
+      }
+
       if (!isAxiosError(error)) {
         notifyError({
           message: "Unable to verify your account. Please try again.",

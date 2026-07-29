@@ -4,6 +4,16 @@
  */
 
 /**
+ * Whether login should verify the account through POST /find-account first.
+ *
+ * The key is the switch in every environment: when present, use dual-server
+ * account discovery; when absent, login uses EXPO_PUBLIC_API_BASE_URL directly.
+ */
+export const isAccountLookupEnabled = Boolean(
+  process.env.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY?.trim(),
+);
+
+/**
  * Whether the light/dark theme switch (`ThemeToggle`) is shown.
  *
  * The app is light-mode only for now, so this is hidden by default; set

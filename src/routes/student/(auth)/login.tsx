@@ -21,6 +21,7 @@ import {
 } from "~/features/auth/schemas";
 import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
 import { isDemoModeEnabled } from "~/lib/config/demo";
+import { isAccountLookupEnabled } from "~/lib/config/features";
 import { notifyError } from "~/lib/utils/toast";
 
 type LoginType = "student" | "parent";
@@ -50,6 +51,11 @@ function StudentLoginForm() {
   };
 
   const onSubmit = (values: StudentLoginFormValues) => {
+    if (!isAccountLookupEnabled) {
+      login(values);
+      return;
+    }
+
     findAccount(
       { accountType: "student", identifier: values.admissionNumber },
       {

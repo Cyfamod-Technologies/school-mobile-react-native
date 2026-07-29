@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { getApiBaseUrl } from "~/lib/config/api-base-url";
 import { formatDistanceToNow, parseISO } from "date-fns";
 
 export function cn(...inputs: ClassValue[]) {
@@ -47,15 +48,17 @@ export function formatFileSize(bytes: number) {
 }
 
 /**
- * Prepend EXPO_PUBLIC_API_BASE_URL to server-relative paths (those starting with "/").
+ * Prepend the selected school API base URL to server-relative paths.
  * Absolute URLs (https://, s3://, etc.) are returned unchanged.
  */
-const _apiBase = process.env.EXPO_PUBLIC_API_BASE_URL ?? "";
-export function withApiBase(
+export async function withApiBase(
   url: string | null | undefined,
-): string | undefined {
+): Promise<string | undefined> {
   if (!url) return undefined;
-  return url.startsWith("/") ? `${_apiBase}${url}` : url;
+  if (!url.startsWith("/")) return url;
+
+  const apiBase = await getApiBaseUrl();
+  return apiBase ? `${apiBase}${url}` : url;
 }
 
 /**
@@ -73,7 +76,7 @@ export async function downloadFile(
 
   if (!rawUrl || rawUrl.startsWith("s3://")) return;
 
-  const url = withApiBase(rawUrl) ?? rawUrl;
+  const url = (await withApiBase(rawUrl)) ?? rawUrl;
 
   try {
     const canOpen = await Linking.canOpenURL(url);
