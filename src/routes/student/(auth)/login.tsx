@@ -8,7 +8,11 @@ import { Logo } from "~/components/logo";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { useLogin, useStudentLogin } from "~/features/auth/hooks";
+import {
+  useFindAccount,
+  useLogin,
+  useStudentLogin,
+} from "~/features/auth/hooks";
 import {
   studentLoginSchema,
   parentLoginSchema,
@@ -17,6 +21,7 @@ import {
 } from "~/features/auth/schemas";
 import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
 import { isDemoModeEnabled } from "~/lib/config/demo";
+import { notifyError } from "~/lib/utils/toast";
 
 type LoginType = "student" | "parent";
 
@@ -27,6 +32,7 @@ const LOGIN_TYPE_OPTIONS = [
 
 function StudentLoginForm() {
   const { mutate: login, isPending } = useStudentLogin();
+  const { mutate: findAccount, isPending: isLookupPending } = useFindAccount();
 
   const {
     control,
@@ -41,6 +47,25 @@ function StudentLoginForm() {
   const fillDemoCredentials = () => {
     setValue("admissionNumber", DEMO_CREDENTIALS.student.admissionNumber);
     setValue("password", DEMO_CREDENTIALS.student.password);
+  };
+
+  const onSubmit = (values: StudentLoginFormValues) => {
+    findAccount(
+      { accountType: "student", identifier: values.admissionNumber },
+      {
+        onSuccess: ({ found }) => {
+          if (!found) {
+            notifyError({
+              message:
+                "No student account was found with this admission number.",
+            });
+            return;
+          }
+
+          login(values);
+        },
+      },
+    );
   };
 
   return (
@@ -67,8 +92,8 @@ function StudentLoginForm() {
       <LoginOptionsRow />
 
       <Button
-        onPress={handleSubmit((values) => login(values))}
-        loading={isPending || isSubmitting}
+        onPress={handleSubmit(onSubmit)}
+        loading={isLookupPending || isPending || isSubmitting}
         size="lg"
       >
         Login

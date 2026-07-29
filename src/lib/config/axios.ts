@@ -126,7 +126,12 @@ const safeParseRequestBody = (data: unknown) => {
 
 // Header names redacted from debug logs so bearer tokens / cookies are never
 // surfaced in the in-app DebugOverlay (which is enabled on preview builds too).
-const REDACTED_HEADERS = new Set(["authorization", "cookie", "set-cookie"]);
+const REDACTED_HEADERS = new Set([
+  "authorization",
+  "cookie",
+  "set-cookie",
+  "x-account-lookup-key",
+]);
 
 const headersToRecord = (
   headers: unknown,
@@ -144,6 +149,23 @@ const headersToRecord = (
         : String(value);
   }
   return out;
+};
+
+const requestBodyToRecord = (url: string | undefined, data: unknown) => {
+  const body = safeParseRequestBody(data);
+  if (
+    url !== "/find-account" ||
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body)
+  ) {
+    return body;
+  }
+
+  return {
+    ...(body as Record<string, unknown>),
+    identifier: "[redacted]",
+  };
 };
 
 const attachDebugLogger = (
@@ -171,7 +193,10 @@ const attachDebugLogger = (
         url: response.config.url ?? "",
         baseURL: response.config.baseURL,
         status: response.status,
-        requestBody: safeParseRequestBody(response.config.data),
+        requestBody: requestBodyToRecord(
+          response.config.url,
+          response.config.data,
+        ),
         requestHeaders: headersToRecord(response.config.headers),
         responseBody: response.data,
         responseHeaders: headersToRecord(response.headers),
@@ -194,7 +219,10 @@ const attachDebugLogger = (
         url: error?.config?.url ?? "",
         baseURL: error?.config?.baseURL,
         status: error?.response?.status,
-        requestBody: safeParseRequestBody(error?.config?.data),
+        requestBody: requestBodyToRecord(
+          error?.config?.url,
+          error?.config?.data,
+        ),
         requestHeaders: headersToRecord(error?.config?.headers),
         responseBody: error?.response?.data,
         responseHeaders: headersToRecord(error?.response?.headers),
