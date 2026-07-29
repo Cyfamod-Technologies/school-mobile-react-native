@@ -94,7 +94,9 @@ export function useUpdateTermSummary() {
     mutationFn: (payload: UpdateTermSummaryPayload) =>
       StaffStudentService.updateTermSummary(payload),
     onSuccess: (_, variables) => {
-      notifySuccess({ message: "Term comments saved." });
+      // Shared by TermCommentsSheet and AttendanceSheet — both save through
+      // this same TermSummary record, just different fields on it.
+      notifySuccess({ message: "Saved successfully." });
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.staffStudents.termSummary({
           studentId: variables.studentId,

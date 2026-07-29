@@ -215,9 +215,9 @@ export default function SkillsBehaviorSheet({
         <View className="gap-5">
           {groupedSkillTypes.map(([category, skills]) => (
             <View key={category} className="gap-3">
-              <Text className="text-lg font-bold text-foreground">
+              {/* <Text className="text-lg font-bold text-foreground">
                 {category}
-              </Text>
+              </Text> */}
               <View className="gap-2">
                 {skills.map((skill) => (
                   <View
