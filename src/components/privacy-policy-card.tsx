@@ -26,7 +26,9 @@ export function PrivacyPolicyCard() {
   return (
     <Card className="gap-3 rounded-[28px] p-5">
       <View className="gap-1">
-        <Text className="text-lg font-bold text-foreground">Privacy policy</Text>
+        <Text className="text-lg font-bold text-foreground">
+          Privacy policy
+        </Text>
         <Text className="text-sm text-muted-foreground">
           See how Cyfamod-SMS Staff and Cyfamod-SMS Student handle information.
         </Text>
@@ -35,11 +37,7 @@ export function PrivacyPolicyCard() {
         variant="outline"
         onPress={openPrivacyPolicy}
         icon={
-          <Ionicons
-            name="open-outline"
-            size={18}
-            color={colors.foreground}
-          />
+          <Ionicons name="open-outline" size={18} color={colors.foreground} />
         }
       >
         Read privacy policy
