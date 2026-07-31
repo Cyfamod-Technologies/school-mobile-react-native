@@ -7,7 +7,7 @@ import { useGetProfile } from "~/features/auth/hooks";
 import { notifySuccess } from "~/lib/utils/toast";
 import { handleApiError } from "~/lib/utils/error-handler";
 import StudentService from "./api";
-import type { StudentDashboard } from "./types";
+import type { StudentDashboard, StudentSessionsResult } from "./types";
 
 /**
  * A parent's active child, or `undefined` for the student role (self).
@@ -72,7 +72,7 @@ export function useStudentSessions() {
   const role = useAuthStore((s) => s.role);
   const admissionNumber = useActiveChildAdmissionNumber();
 
-  return useQuery({
+  return useQuery<StudentSessionsResult, Error>({
     queryKey: QUERY_KEYS.studentSessions.root,
     queryFn: StudentService.getSessions,
     enabled:

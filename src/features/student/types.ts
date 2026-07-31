@@ -64,6 +64,16 @@ export interface StudentSession {
   terms: { id: string; name: string }[];
 }
 
+/**
+ * `GET /student/sessions` bundles a school-wide setting into its `meta` —
+ * whether a result PIN is required to download the result PDF (schools can
+ * turn this off from the admin/staff app's result settings).
+ */
+export interface StudentSessionsResult {
+  sessions: StudentSession[];
+  requirePinForPdfDownload: boolean;
+}
+
 export interface StudentParent {
   id: string;
   firstName: string;
