@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
 import { LogoutCard } from "~/components/logout-card";
+import { PrivacyPolicyCard } from "~/components/privacy-policy-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
@@ -390,6 +391,7 @@ export default function ProfileScreen() {
             provide a parent-scoped list of linked children or their profiles.
           </Text>
         </Card>
+        <PrivacyPolicyCard />
         <LogoutCard />
       </Screen>
     );
@@ -414,6 +416,7 @@ export default function ProfileScreen() {
             </>
           )}
         </Card>
+        {!isLoading && <PrivacyPolicyCard />}
         {!isLoading && <LogoutCard />}
       </Screen>
     );
@@ -747,6 +750,7 @@ export default function ProfileScreen() {
           />
         </View>
       </Card>
+      <PrivacyPolicyCard />
       <LogoutCard />
     </Screen>
   );
