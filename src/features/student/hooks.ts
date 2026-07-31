@@ -106,6 +106,36 @@ export function useDownloadStudentResult() {
   });
 }
 
+/**
+ * Persists a PDF already fetched by `useDownloadStudentResult` to a location
+ * the student can find again later. A separate, explicit action so a fetch
+ * doesn't imply a save — the student chooses this from the post-download
+ * "Save to Phone / Share" prompt.
+ */
+export function useSaveResultToDevice() {
+  return useMutation({
+    mutationFn: (result: Parameters<typeof StudentService.saveToDevice>[0]) =>
+      StudentService.saveToDevice(result),
+    onError: (error) => {
+      handleApiError(error);
+    },
+  });
+}
+
+/**
+ * Opens the share sheet for a PDF already fetched by `useDownloadStudentResult`
+ * — a separate, explicit action so sharing never happens as a side effect
+ * of saving.
+ */
+export function useShareResult() {
+  return useMutation({
+    mutationFn: (localUri: string) => StudentService.shareResult(localUri),
+    onError: (error) => {
+      handleApiError(error);
+    },
+  });
+}
+
 export function useGetStudentParent() {
   const role = useAuthStore((s) => s.role);
 

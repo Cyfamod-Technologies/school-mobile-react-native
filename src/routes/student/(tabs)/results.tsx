@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,12 +9,16 @@ import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { AlertModal } from "~/components/ui/alert-modal";
 import { BioDataRequiredModal } from "~/components/bio-data-required-modal";
 import { useThemeColors } from "~/lib/colors";
 import { getApiErrorMessage } from "~/lib/utils/error-handler";
+import { notifySuccess } from "~/lib/utils/toast";
 import {
   useDownloadStudentResult,
   useGetStudentDashboard,
+  useSaveResultToDevice,
+  useShareResult,
   useStudentSessions,
 } from "~/features/student/hooks";
 import {
@@ -29,7 +33,10 @@ export default function ResultsScreen() {
   const colors = useThemeColors();
   const role = useAuthStore((state) => state.role);
   const [bioDataModalDismissed, setBioDataModalDismissed] = useState(false);
+  const [showDownloadOptions, setShowDownloadOptions] = useState(false);
   const downloadResult = useDownloadStudentResult();
+  const saveResultToDevice = useSaveResultToDevice();
+  const shareResult = useShareResult();
   const { data: sessionsResult, refetch: refetchSessions } =
     useStudentSessions();
   const sessions = sessionsResult?.sessions;
@@ -87,8 +94,32 @@ export default function ResultsScreen() {
     trigger("pin");
   }, [requirePin, trigger]);
 
+  const savedMessage =
+    Platform.OS === "ios"
+      ? "Saved. Find it in the Files app under On My iPhone."
+      : "Saved to your Downloads folder.";
+
+  // "Download" fetches the result; the student then picks what to do with
+  // that one fetch — neither choice re-hits the backend, since the backend
+  // counts each download as one use of the PIN.
   const handleDownload = (values: ResultRequestFormValues) => {
-    downloadResult.mutate(values);
+    downloadResult.mutate(values, {
+      onSuccess: () => setShowDownloadOptions(true),
+    });
+  };
+
+  const handleSaveToPhone = () => {
+    setShowDownloadOptions(false);
+    if (!downloadResult.data) return;
+    saveResultToDevice.mutate(downloadResult.data, {
+      onSuccess: () => notifySuccess({ message: savedMessage }),
+    });
+  };
+
+  const handleShare = () => {
+    setShowDownloadOptions(false);
+    if (!downloadResult.data?.localUri) return;
+    shareResult.mutate(downloadResult.data.localUri);
   };
 
   if (!role) {
@@ -183,11 +214,15 @@ export default function ResultsScreen() {
           )}
         </View>
 
-        {downloadResult.error && (
+        {(downloadResult.error ||
+          saveResultToDevice.error ||
+          shareResult.error) && (
           <Text className="text-sm text-destructive">
             {getApiErrorMessage(
-              downloadResult.error,
-              "Could not download your result. Please try again.",
+              downloadResult.error ??
+                saveResultToDevice.error ??
+                shareResult.error,
+              "Could not process your result. Please try again.",
             )}
           </Text>
         )}
@@ -204,9 +239,21 @@ export default function ResultsScreen() {
             />
           }
         >
-          Download Result
+          Download
         </Button>
       </Card>
+
+      <AlertModal
+        visible={showDownloadOptions}
+        icon="checkmark-circle-outline"
+        title="Result ready"
+        description="What would you like to do with it?"
+        actionLabel="Save to Phone"
+        onAction={handleSaveToPhone}
+        secondaryLabel="Share"
+        onSecondary={handleShare}
+        onClose={() => setShowDownloadOptions(false)}
+      />
     </Screen>
   );
 }

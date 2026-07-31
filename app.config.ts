@@ -117,6 +117,13 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       infoPlist: {
         CFBundleDisplayName: getAppName(),
         ITSAppUsesNonExemptEncryption: false,
+        // iOS has no shared "Downloads" folder a third-party app can write
+        // into — these two flags are what expose the app's own Documents
+        // folder under Files → On My iPhone, so a silently-saved result PDF
+        // (see saveToDeviceSilently in features/student/api.ts) is actually
+        // findable afterward instead of being invisible inside the sandbox.
+        UIFileSharingEnabled: true,
+        LSSupportsOpeningDocumentsInPlace: true,
       },
     },
     android: {
