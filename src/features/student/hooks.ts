@@ -78,6 +78,11 @@ export function useStudentSessions() {
     enabled:
       role === "student" ||
       (role === "parent" && isDemoModeEnabled && Boolean(admissionNumber)),
+    // `requirePinForPdfDownload` is a school-wide admin toggle — a student
+    // sitting on a stale copy for up to 5 minutes (the default staleTime)
+    // could see the wrong PIN requirement. `"always"` (vs. `true`) forces a
+    // refetch on app-foreground regardless of staleness.
+    refetchOnWindowFocus: "always",
   });
 }
 

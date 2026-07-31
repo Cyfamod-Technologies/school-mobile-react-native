@@ -3,9 +3,11 @@ import {
   QueryClient,
   QueryClientProvider,
   MutationCache,
+  focusManager,
 } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import * as Sentry from "@sentry/react-native";
 import { handleApiError } from "~/lib/utils/error-handler";
 
@@ -61,16 +63,31 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 1000 * 60 * 5,
       retry: 1,
+      // "Focus" on React Native means the app coming back to the
+      // foreground, not a browser window event — TanStack Query doesn't
+      // know that on its own until `focusManager` is wired to `AppState`
+      // below. This default stays off; queries that need to reflect
+      // changes another user made elsewhere (e.g. an admin toggling a
+      // setting) opt in per-query with `refetchOnWindowFocus: "always"`.
       refetchOnWindowFocus: false,
     },
   },
 });
+
+function onAppStateChange(status: AppStateStatus) {
+  focusManager.setFocused(status === "active");
+}
 
 export default function ReactQueryProvider({
   children,
 }: {
   children: ReactNode;
 }) {
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", onAppStateChange);
+    return () => subscription.remove();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
