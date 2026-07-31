@@ -153,6 +153,12 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             compileSdkVersion: 35,
             targetSdkVersion: 35,
             newArchEnabled: true,
+            // Off by default in the Expo/RN template — R8 shrinks + obfuscates
+            // the ~45MB of unshrunk dex, resource shrinking drops unused
+            // Android resources. Requires a real release build to confirm
+            // nothing needs an extra proguard-rules.pro entry.
+            enableMinifyInReleaseBuilds: true,
+            enableShrinkResourcesInReleaseBuilds: true,
           },
         },
       ],
