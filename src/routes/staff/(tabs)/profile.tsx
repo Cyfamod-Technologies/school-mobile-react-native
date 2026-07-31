@@ -15,6 +15,7 @@ import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
 import { LogoutCard } from "~/components/logout-card";
+import { PrivacyPolicyCard } from "~/components/privacy-policy-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
@@ -773,6 +774,7 @@ export default function StaffProfileScreen() {
 
       {isAdmin ? <AdminSchoolProfileCard /> : <PersonalInfoCard />}
       <SecurityCard onChangePassword={() => setChangePasswordVisible(true)} />
+      <PrivacyPolicyCard />
       <LogoutCard />
       <ChangePasswordSheet
         visible={changePasswordVisible}

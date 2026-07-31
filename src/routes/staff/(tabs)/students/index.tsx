@@ -150,7 +150,7 @@ export default function StudentsListScreen() {
         </Text>
       </View>
 
-      <Card className="rounded-28 gap-4 p-5">
+      <Card className="gap-4 rounded-28 p-5">
         <Input
           placeholder="Search students..."
           value={search}
