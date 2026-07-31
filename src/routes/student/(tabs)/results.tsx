@@ -10,6 +10,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { BioDataRequiredModal } from "~/components/bio-data-required-modal";
 import { useThemeColors } from "~/lib/colors";
+import { getApiErrorMessage } from "~/lib/utils/error-handler";
 import {
   useDownloadStudentResult,
   useGetStudentDashboard,
@@ -65,14 +66,7 @@ export default function ResultsScreen() {
   }, [watchedValues.session, setValue]);
 
   const handleDownload = (values: ResultRequestFormValues) => {
-    downloadResult.mutate(values, {
-      onSuccess: (result) => {
-        Alert.alert(
-          "Download ready",
-          `${result.fileName} is ready to download.`,
-        );
-      },
-    });
+    downloadResult.mutate(values);
   };
 
   if (!role) {
@@ -165,7 +159,10 @@ export default function ResultsScreen() {
 
         {downloadResult.error && (
           <Text className="text-sm text-destructive">
-            {downloadResult.error.message}
+            {getApiErrorMessage(
+              downloadResult.error,
+              "Could not download your result. Please try again.",
+            )}
           </Text>
         )}
 

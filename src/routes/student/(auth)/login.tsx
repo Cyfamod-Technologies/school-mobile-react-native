@@ -1,6 +1,6 @@
 import { View, Text } from "react-native";
 import { useState } from "react";
-import { Link } from "expo-router";
+// import { Link } from "expo-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell } from "~/components/auth-shell";
@@ -184,9 +184,9 @@ function ParentLoginForm() {
 function LoginOptionsRow() {
   return (
     <View className="flex-row items-center justify-end">
-      <Link href="/(auth)/forgot-password">
+      {/* <Link href="/(auth)/forgot-password">
         <Text className="text-sm text-primary">Forgot password?</Text>
-      </Link>
+      </Link> */}
     </View>
   );
 }
