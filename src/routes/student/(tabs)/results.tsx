@@ -159,19 +159,17 @@ export default function ResultsScreen() {
             placeholder="Select term"
             disabled={!watchedValues.session}
           />
-          <FormField
-            control={control}
-            name="pin"
-            type="text"
-            label={requirePin ? "Result PIN" : "Result PIN (optional)"}
-            placeholder="Enter result PIN"
-            autoCapitalize="characters"
-            hint={
-              requirePin
-                ? "Get your PIN from the school or portal admin before checking your result."
-                : "This school doesn't require a PIN to download results."
-            }
-          />
+          {requirePin && (
+            <FormField
+              control={control}
+              name="pin"
+              type="text"
+              label="Result PIN"
+              placeholder="Enter result PIN"
+              autoCapitalize="characters"
+              hint="Get your PIN from the school or portal admin before checking your result."
+            />
+          )}
         </View>
 
         {downloadResult.error && (
