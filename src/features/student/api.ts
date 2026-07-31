@@ -13,6 +13,7 @@ import type {
   StudentParent,
   StudentResultDownload,
   StudentSession,
+  StudentSessionsResult,
   StudentState,
   UpdateStudentProfileParams,
 } from "./types";
@@ -287,25 +288,32 @@ const StudentService = {
     return StudentService.getDashboard();
   },
 
-  getSessions: async (): Promise<StudentSession[]> => {
+  getSessions: async (): Promise<StudentSessionsResult> => {
     if (isDemoModeEnabled) {
       await demoDelay(150);
-      return [
-        {
-          id: "demo-session-2024",
-          name: "2024/2025",
-          terms: [
-            { id: "demo-term-1", name: "1st" },
-            { id: "demo-term-2", name: "2nd" },
-            { id: "demo-term-3", name: "3rd" },
-          ],
-        },
-      ];
+      return {
+        sessions: [
+          {
+            id: "demo-session-2024",
+            name: "2024/2025",
+            terms: [
+              { id: "demo-term-1", name: "1st" },
+              { id: "demo-term-2", name: "2nd" },
+              { id: "demo-term-3", name: "3rd" },
+            ],
+          },
+        ],
+        requirePinForPdfDownload: true,
+      };
     }
-    const { data } = await axiosPrivate.get<{ data: StudentSession[] }>(
-      "/student/sessions",
-    );
-    return data.data;
+    const { data } = await axiosPrivate.get<{
+      data: StudentSession[];
+      meta?: { require_pin_for_pdf_download?: boolean };
+    }>("/student/sessions");
+    return {
+      sessions: data.data,
+      requirePinForPdfDownload: data.meta?.require_pin_for_pdf_download ?? true,
+    };
   },
 
   getCountries: async (): Promise<StudentCountry[]> => {
@@ -357,26 +365,12 @@ const StudentService = {
   },
 
   /**
-   * `GET /student/results/download` (used below) doesn't itself validate
-   * `pin_code` server-side — only `POST /student/results/preview` enforces
-   * the PIN's active/expired/usage-limit rules. Calling this first closes
-   * that gap from the client side until the backend validates the PIN on
-   * the download endpoint directly.
+   * `GET /student/results/download.pdf` now validates `pin_code` itself
+   * (active/expired/usage-limit) whenever the school requires one — see
+   * `require_pin_for_pdf_download` in `GET /student/sessions`'s `meta` and
+   * `GET /settings/result-page`. When a school has turned that requirement
+   * off, `pin_code` is accepted but optional.
    */
-  previewResult: async ({
-    session,
-    term,
-    pin,
-  }: ValidateResultParams): Promise<void> => {
-    if (isDemoModeEnabled) return;
-
-    await axiosPrivate.post("/student/results/preview", {
-      session_id: session,
-      term_id: term,
-      pin_code: pin,
-    });
-  },
-
   downloadResult: async ({
     session,
     term,
@@ -386,15 +380,8 @@ const StudentService = {
 
     if (isDemoModeEnabled) {
       await demoDelay(450);
-
-      if (!session || !term || pin.trim().length < 4) {
-        throw new Error("Enter a valid session, term, and result PIN.");
-      }
-
       return { fileName };
     }
-
-    await StudentService.previewResult({ session, term, pin });
 
     const baseUrl = await getApiBaseUrl();
     if (!baseUrl || !FileSystem.cacheDirectory) {
@@ -403,12 +390,10 @@ const StudentService = {
     const token = await getToken();
     if (!token) throw new Error("You must sign in before downloading results.");
 
-    const query = new URLSearchParams({
-      session_id: session,
-      term_id: term,
-      pin_code: pin,
-    });
-    const remoteUrl = `${baseUrl.replace(/\/$/, "")}/student/results/download?${query}`;
+    const query = new URLSearchParams({ session_id: session, term_id: term });
+    if (pin.trim()) query.set("pin_code", pin.trim());
+
+    const remoteUrl = `${baseUrl.replace(/\/$/, "")}/student/results/download.pdf?${query}`;
     const localUri = `${FileSystem.cacheDirectory}${fileName}`;
     const downloaded = await FileSystem.downloadAsync(remoteUrl, localUri, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/pdf" },
@@ -420,28 +405,6 @@ const StudentService = {
       throw new Error(
         "Sharing downloaded files is not available on this device.",
       );
-    }
-
-    // The backend currently renders this as an HTML page (Content-Type:
-    // text/html), not a real PDF, regardless of the `Accept` header above —
-    // sharing it labeled as `application/pdf` produces a file most PDF
-    // viewers can't open. Detect that and share it as what it actually is
-    // instead of trusting the `.pdf` name/extension we requested it under.
-    const contentType = (
-      downloaded.headers?.["Content-Type"] ??
-      downloaded.headers?.["content-type"] ??
-      ""
-    ).toLowerCase();
-
-    if (contentType.includes("text/html")) {
-      const htmlFileName = fileName.replace(/\.pdf$/, ".html");
-      const htmlUri = `${FileSystem.cacheDirectory}${htmlFileName}`;
-      await FileSystem.moveAsync({ from: downloaded.uri, to: htmlUri });
-      await Sharing.shareAsync(htmlUri, {
-        mimeType: "text/html",
-        dialogTitle: "Save or share result slip",
-      });
-      return { fileName: htmlFileName, localUri: htmlUri };
     }
 
     await Sharing.shareAsync(downloaded.uri, {

@@ -11,6 +11,31 @@ export function isApiUnreachableError(error: AxiosError): boolean {
   return false;
 }
 
+/**
+ * Extracts a user-facing message from a thrown error, for callers that need
+ * the string itself (e.g. to render inline) rather than firing a toast.
+ * `AxiosError.message` is always a generic string like "Request failed with
+ * status code 422" — the backend's actual message lives in
+ * `error.response.data.message`, which this reads instead.
+ */
+export function getApiErrorMessage(
+  error: unknown,
+  fallback = "An unexpected error occurred. Please try again.",
+): string {
+  if (!isAxiosError(error)) {
+    if (typeof error === "string") return error;
+    if (error instanceof Error && error.message) return error.message;
+    return fallback;
+  }
+
+  if (isApiUnreachableError(error)) {
+    return "The service is currently unavailable. Please check back later.";
+  }
+
+  const errorData = error.response?.data as ApiErrorResponse;
+  return errorData?.detail || errorData?.message || fallback;
+}
+
 export const handleApiError = (
   error: unknown,
   customHandlers?: Record<number, () => void>,

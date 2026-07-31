@@ -10,13 +10,14 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { BioDataRequiredModal } from "~/components/bio-data-required-modal";
 import { useThemeColors } from "~/lib/colors";
+import { getApiErrorMessage } from "~/lib/utils/error-handler";
 import {
   useDownloadStudentResult,
   useGetStudentDashboard,
   useStudentSessions,
 } from "~/features/student/hooks";
 import {
-  resultRequestSchema,
+  createResultRequestSchema,
   type ResultRequestFormValues,
 } from "~/features/student/schemas";
 import { isBioDataComplete } from "~/features/student/types";
@@ -28,7 +29,11 @@ export default function ResultsScreen() {
   const role = useAuthStore((state) => state.role);
   const [bioDataModalDismissed, setBioDataModalDismissed] = useState(false);
   const downloadResult = useDownloadStudentResult();
-  const { data: sessions } = useStudentSessions();
+  const { data: sessionsResult } = useStudentSessions();
+  const sessions = sessionsResult?.sessions;
+  // Default to `true` (the backend's own default) until the setting loads,
+  // so the PIN is never treated as optional before we actually know that.
+  const requirePin = sessionsResult?.requirePinForPdfDownload ?? true;
   const { data: dashboard } = useGetStudentDashboard();
   const bioDataComplete = dashboard
     ? isBioDataComplete(dashboard.profile)
@@ -39,9 +44,10 @@ export default function ResultsScreen() {
     handleSubmit,
     setValue,
     watch,
+    trigger,
     formState: { isValid },
   } = useForm<ResultRequestFormValues>({
-    resolver: zodResolver(resultRequestSchema),
+    resolver: zodResolver(createResultRequestSchema(requirePin)),
     mode: "onChange",
     defaultValues: {
       session: "",
@@ -64,15 +70,14 @@ export default function ResultsScreen() {
     setValue("term", "", { shouldValidate: true });
   }, [watchedValues.session, setValue]);
 
+  // Re-validate once the real setting arrives — it may replace the
+  // conservative "PIN required" default the form started with.
+  useEffect(() => {
+    trigger("pin");
+  }, [requirePin, trigger]);
+
   const handleDownload = (values: ResultRequestFormValues) => {
-    downloadResult.mutate(values, {
-      onSuccess: (result) => {
-        Alert.alert(
-          "Download ready",
-          `${result.fileName} is ready to download.`,
-        );
-      },
-    });
+    downloadResult.mutate(values);
   };
 
   if (!role) {
@@ -131,7 +136,9 @@ export default function ResultsScreen() {
       <View className="gap-1">
         <Text className="text-3xl font-bold text-foreground">Results</Text>
         <Text className="text-sm text-muted-foreground">
-          Enter your result PIN to download your result.
+          {requirePin
+            ? "Enter your result PIN to download your result."
+            : "Select a session and term to download your result."}
         </Text>
       </View>
 
@@ -156,16 +163,23 @@ export default function ResultsScreen() {
             control={control}
             name="pin"
             type="text"
-            label="Result PIN"
+            label={requirePin ? "Result PIN" : "Result PIN (optional)"}
             placeholder="Enter result PIN"
             autoCapitalize="characters"
-            hint="Get your PIN from the school or portal admin before checking your result."
+            hint={
+              requirePin
+                ? "Get your PIN from the school or portal admin before checking your result."
+                : "This school doesn't require a PIN to download results."
+            }
           />
         </View>
 
         {downloadResult.error && (
           <Text className="text-sm text-destructive">
-            {downloadResult.error.message}
+            {getApiErrorMessage(
+              downloadResult.error,
+              "Could not download your result. Please try again.",
+            )}
           </Text>
         )}
 

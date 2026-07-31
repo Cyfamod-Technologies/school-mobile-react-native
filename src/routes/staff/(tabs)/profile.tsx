@@ -43,6 +43,10 @@ import {
   type StaffProfileFormValues,
 } from "~/features/staff/schemas";
 import type { SchoolMediaKind } from "~/features/staff/types";
+import {
+  useGetResultPageSettings,
+  useUpdateResultPageSettings,
+} from "~/features/school/hooks";
 import { useChangePassword } from "~/features/auth/hooks";
 import {
   changePasswordSchema,
@@ -126,23 +130,70 @@ function SkillScopeRow({
   label,
   checked,
   onCheckedChange,
+  disabled,
 }: {
   label: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
-      className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3 active:opacity-70"
+      className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3 active:opacity-70 disabled:opacity-50"
       onPress={() => onCheckedChange(!checked)}
+      disabled={disabled}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
     >
       <Checkbox checked={checked} onCheckedChange={onCheckedChange} />
       <Text className="flex-1 text-sm font-semibold text-foreground">
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+/**
+ * Admin-only toggle for whether students must enter a result PIN to
+ * download their result PDF (`GET/PUT /settings/result-page`'s
+ * `require_pin_for_pdf_download`). Saves immediately on toggle — this is a
+ * standalone school setting, not part of the "Edit School Profile" form
+ * above, which posts to a different endpoint (`PUT /staff/me`).
+ */
+function ResultSettingsCard() {
+  const { data: settings, isLoading } = useGetResultPageSettings();
+  const { mutate: updateSettings, isPending } = useUpdateResultPageSettings();
+
+  if (isLoading) {
+    return (
+      <Card className="gap-3 rounded-[28px] p-5">
+        <Skeleton className="h-6 rounded-lg" />
+        <Skeleton className="h-12 rounded-lg" />
+      </Card>
+    );
+  }
+
+  const requirePin = settings?.requirePinForPdfDownload ?? true;
+
+  return (
+    <Card className="gap-4 rounded-[28px] p-5">
+      <View className="gap-1">
+        <Text className="text-xl font-bold text-foreground">
+          Result settings
+        </Text>
+        <Text className="text-sm text-muted-foreground">
+          Controls how students access their result PDFs from the app.
+        </Text>
+      </View>
+      <SkillScopeRow
+        label="Require PIN to download result PDF"
+        checked={requirePin}
+        disabled={isPending}
+        onCheckedChange={(checked) =>
+          updateSettings({ requirePinForPdfDownload: checked })
+        }
+      />
+    </Card>
   );
 }
 
@@ -773,6 +824,7 @@ export default function StaffProfileScreen() {
       </View>
 
       {isAdmin ? <AdminSchoolProfileCard /> : <PersonalInfoCard />}
+      {isAdmin && <ResultSettingsCard />}
       <SecurityCard onChangePassword={() => setChangePasswordVisible(true)} />
       <PrivacyPolicyCard />
       <LogoutCard />

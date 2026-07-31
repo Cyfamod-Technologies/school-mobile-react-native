@@ -1,10 +1,19 @@
 import { z } from "zod";
 
-export const resultRequestSchema = z.object({
-  session: z.string().min(1, "Select a session"),
-  term: z.string().min(1, "Select a term"),
-  pin: z.string().trim().min(4, "Result PIN must be at least 4 characters"),
-});
+/**
+ * Whether `pin` is required depends on the school's `require_pin_for_pdf_download`
+ * setting (`GET /student/sessions`'s `meta`, toggled from the staff app's
+ * result settings) — when a school has turned it off, the PIN is optional.
+ */
+export function createResultRequestSchema(requirePin: boolean) {
+  return z.object({
+    session: z.string().min(1, "Select a session"),
+    term: z.string().min(1, "Select a term"),
+    pin: requirePin
+      ? z.string().trim().min(4, "Result PIN must be at least 4 characters")
+      : z.string().trim(),
+  });
+}
 
 export const studentProfileSchema = z.object({
   admissionNumber: z.string().min(1, "Admission number is required"),
@@ -61,7 +70,9 @@ export const editableGuardianInfoSchema = studentProfileSchema.pick({
   guardianPhone: true,
 });
 
-export type ResultRequestFormValues = z.infer<typeof resultRequestSchema>;
+export type ResultRequestFormValues = z.infer<
+  ReturnType<typeof createResultRequestSchema>
+>;
 export type StudentProfileFormValues = z.infer<typeof studentProfileSchema>;
 export type EditablePersonalInfoFormValues = z.infer<
   typeof editablePersonalInfoSchema
