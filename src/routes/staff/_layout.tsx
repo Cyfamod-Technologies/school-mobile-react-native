@@ -16,7 +16,11 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import "react-native-reanimated";
 import TanstackQueryProvider from "~/providers/tanstack-query";
 import * as Sentry from "@sentry/react-native";
-import { initSentry, sentryNavigationIntegration } from "~/lib/config/sentry";
+import {
+  initSentry,
+  sentryNavigationIntegration,
+  shouldWrapWithSentry,
+} from "~/lib/config/sentry";
 import { DebugOverlay } from "~/components/debug-overlay";
 import { OfflineBanner } from "~/components/offline-banner";
 import { OTAUpdateHandler } from "~/components/ota-update-handler";
@@ -92,5 +96,7 @@ function RootLayout() {
 }
 
 // Wrapping the root adds the crash/error boundary, touch breadcrumbs, and
-// app-start performance instrumentation on top of Sentry.init().
-export default Sentry.wrap(RootLayout);
+// app-start performance instrumentation on top of Sentry.init() — but only
+// when init actually ran, otherwise Sentry.wrap logs "Sentry.wrap was called
+// before Sentry.init" trying to start a span with no client to attach it to.
+export default shouldWrapWithSentry() ? Sentry.wrap(RootLayout) : RootLayout;
