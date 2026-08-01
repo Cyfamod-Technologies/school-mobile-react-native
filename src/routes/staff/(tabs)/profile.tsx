@@ -802,14 +802,14 @@ export default function StaffProfileScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
     >
-      <BackButton
+      {/* <BackButton
         returnTo="dashboard"
         onBeforeBack={() => {
           if (!hasUnsavedChanges) return true;
           setShowDiscardModal(true);
           return false;
         }}
-      />
+      /> */}
 
       <View className="items-center gap-4">
         <ProfileAvatar fullName={profile.name} />

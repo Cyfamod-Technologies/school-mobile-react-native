@@ -40,6 +40,7 @@ const ROUTE = (process.env.EXPO_PUBLIC_ROUTE ?? "staff") as AppRoute;
 
 // EAS project owner (org) for both apps.
 const EAS_OWNER = "cyfamod-technologies";
+const BRAND_BACKGROUND_COLOR = "#0D1B3D";
 
 // Sentry — staff and student report to separate Sentry projects so issues,
 // alerts, and release health stay per-app. Same slug as the EAS org. The
@@ -57,6 +58,12 @@ const ROUTE_CONFIG: Record<
     scheme: string;
     slug: string;
     projectId: string;
+    brandColor: string;
+    brandForegroundColor: string;
+    icon: string;
+    adaptiveIcon: string;
+    splashIcon: string;
+    favicon: string;
     sentryProject: string | undefined;
     sentryDsn: string | undefined;
   }
@@ -67,6 +74,12 @@ const ROUTE_CONFIG: Record<
     scheme: "cyfamod-staff",
     slug: "cyfamod-staff-app",
     projectId: "58789254-f87a-476b-954b-ca6e24e4a096",
+    brandColor: "#4C3FBF",
+    brandForegroundColor: "#FFFFFF",
+    icon: "./assets/brand/staff/app-icon-1024.png",
+    adaptiveIcon: "./assets/brand/staff/adaptive-icon-foreground-1024.png",
+    splashIcon: "./assets/brand/staff/splash-icon-1024.png",
+    favicon: "./assets/brand/staff/icon-32.png",
     sentryProject: process.env.SENTRY_PROJECT_STAFF,
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN_STAFF,
   },
@@ -76,6 +89,12 @@ const ROUTE_CONFIG: Record<
     scheme: "cyfamod-student",
     slug: "cyfamod-student-app",
     projectId: "3ca20a91-9a31-4ae2-b01a-b7a3eea54586",
+    brandColor: "#FF9D01",
+    brandForegroundColor: BRAND_BACKGROUND_COLOR,
+    icon: "./assets/brand/student/app-icon-1024.png",
+    adaptiveIcon: "./assets/brand/student/adaptive-icon-foreground-1024.png",
+    splashIcon: "./assets/brand/student/splash-icon-1024.png",
+    favicon: "./assets/brand/student/icon-32.png",
     sentryProject: process.env.SENTRY_PROJECT_STUDENT,
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN_STUDENT,
   },
@@ -93,6 +112,12 @@ const {
   scheme: BASE_SCHEME,
   slug: SLUG,
   projectId: PROJECT_ID,
+  brandColor: BRAND_COLOR,
+  brandForegroundColor: BRAND_FOREGROUND_COLOR,
+  icon: APP_ICON,
+  adaptiveIcon: ADAPTIVE_ICON,
+  splashIcon: SPLASH_ICON,
+  favicon: FAVICON,
   sentryProject: SENTRY_PROJECT,
   sentryDsn: SENTRY_DSN,
 } = ROUTE_CONFIG[ROUTE];
@@ -160,7 +185,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     userInterfaceStyle: "light",
     newArchEnabled: true,
     scheme: getAppScheme(),
-    icon: "./assets/icon.png",
+    icon: APP_ICON,
     ios: {
       supportsTablet: true,
       bundleIdentifier: getUniqueIdentifier(),
@@ -180,14 +205,13 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     android: {
       package: getUniqueIdentifier(),
       versionCode: APP_BUILD_NUMBER,
-      // TODO: Replace with each app's real brand icon once available.
       adaptiveIcon: {
-        foregroundImage: "./assets/adaptive-icon.png",
-        backgroundColor: "#0B2A4A",
+        foregroundImage: ADAPTIVE_ICON,
+        backgroundColor: BRAND_BACKGROUND_COLOR,
       },
     },
     web: {
-      favicon: "./assets/favicon.png",
+      favicon: FAVICON,
     },
     plugins: [
       "expo-router",
@@ -223,8 +247,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       [
         "expo-splash-screen",
         {
-          image: "./assets/splash-icon.png",
-          backgroundColor: "#0B2A4A",
+          image: SPLASH_ICON,
+          backgroundColor: BRAND_BACKGROUND_COLOR,
           resizeMode: "contain",
         },
       ],
@@ -239,6 +263,11 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       router: { root: `./src/routes/${ROUTE}` },
       appVariant: APP_VARIANT,
       route: ROUTE,
+      brand: {
+        primary: BRAND_COLOR,
+        primaryForeground: BRAND_FOREGROUND_COLOR,
+        background: BRAND_BACKGROUND_COLOR,
+      },
       // Resolved here rather than read from process.env in the app so the
       // per-route project selection lives in one place.
       sentryDsn: SENTRY_DSN,

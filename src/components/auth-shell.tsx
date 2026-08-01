@@ -19,7 +19,7 @@ interface AuthShellProps {
 
 /**
  * Shared shell for every auth screen (login, forgot-password,
- * reset-password) across both apps: a full-bleed purple gradient with a
+ * reset-password) across both apps: a full-bleed brand gradient with a
  * centered white rounded card. `card={false}` skips the card for screens
  * that sit directly on the gradient (e.g. the splash screen).
  */

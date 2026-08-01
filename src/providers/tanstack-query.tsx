@@ -9,7 +9,10 @@ import { isAxiosError } from "axios";
 import { useEffect, type ReactNode } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import * as Sentry from "@sentry/react-native";
-import { handleApiError } from "~/lib/utils/error-handler";
+import {
+  handleApiError,
+  isApiUnreachableError,
+} from "~/lib/utils/error-handler";
 
 // Extend TanStack Query meta to support the suppressGlobalError flag.
 // Set meta: { suppressGlobalError: true } on any query/mutation that handles
@@ -34,6 +37,11 @@ export const queryClient = new QueryClient({
         return;
       }
 
+      // Connectivity failures (no response reached the device at all) are the
+      // user's network, not an app or server bug — the offline banner already
+      // surfaces this, so logging it to Sentry is just noise.
+      if (isAxiosError(error) && isApiUnreachableError(error)) return;
+
       if (!__DEV__) {
         Sentry.captureException(error, {
           tags: {
@@ -49,6 +57,8 @@ export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
       if (mutation.meta?.suppressGlobalError) return;
+
+      if (isAxiosError(error) && isApiUnreachableError(error)) return;
 
       if (!__DEV__) {
         Sentry.captureException(error, {

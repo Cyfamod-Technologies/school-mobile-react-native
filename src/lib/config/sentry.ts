@@ -34,13 +34,23 @@ export const sentryNavigationIntegration = Sentry.reactNavigationIntegration({
   enableTimeToInitialDisplay: Platform.OS !== "web",
 });
 
-export function initSentry() {
-  const dsn = getDsn();
+/**
+ * Whether `initSentry()` actually called `Sentry.init`. `Sentry.wrap` starts
+ * an "App Start" span that expects a client to exist — wrapping the root
+ * component when this is false logs "Sentry.wrap was called before
+ * Sentry.init" for no benefit, since dev builds intentionally skip init.
+ */
+export function shouldWrapWithSentry(): boolean {
   const variant = getAppVariant();
   const shouldSend = variant === "preview" || variant === "production";
+  return Boolean(getDsn()) && shouldSend && !__DEV__;
+}
 
-  // Only initialize for preview/production builds when a DSN is configured
-  if (!dsn || !shouldSend || __DEV__) return;
+export function initSentry() {
+  if (!shouldWrapWithSentry()) return;
+
+  const dsn = getDsn() as string;
+  const variant = getAppVariant();
 
   Sentry.init({
     dsn,

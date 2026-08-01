@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1450" height="420" viewBox="0 0 1450 420" role="img" aria-label="cyfamod-sms staff horizontal lockup">
+  <title>cyfamod-sms staff horizontal lockup</title>
+  <defs>
+    <style>
+      .brand-word { font-family: Poppins, Noto Sans, DejaVu Sans, Arial, sans-serif; font-weight: 700; letter-spacing: -2px; }
+      .role-word { font-family: Poppins, Noto Sans, DejaVu Sans, Arial, sans-serif; font-weight: 600; letter-spacing: -0.5px; }
+    </style>
+  </defs>
+  
+  
+    <g transform="translate(58 40) scale(0.64)">
+        <g id="crest-full">
+          <path d="M94 150 L256 78 L418 150 V306 C418 394 340 438 256 482 C172 438 94 394 94 306 Z" fill="#0D1B3D"/>
+          <path d="M112 200 V315 C112 383 184 428 256 465 C328 428 400 383 400 315 V200" fill="none" stroke="#4C3FBF" stroke-width="26" stroke-linejoin="round" stroke-linecap="square"/>
+          <path d="M130 182 V306 C130 372 198 413 256 444 C314 413 382 372 382 306 V182" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round" stroke-linecap="square" opacity="0.96"/>
+          <polygon points="142,126 256,72 370,126 256,180" fill="#FFFFFF"/>
+          <polygon points="166,126 256,166 346,126 256,94" fill="#FFFFFF" opacity="0.98"/>
+          <path d="M190 157 L256 190 L322 157 V206 L256 232 L190 206 Z" fill="#FFFFFF"/>
+          <line x1="348" y1="126" x2="348" y2="194" stroke="#4C3FBF" stroke-width="12" stroke-linecap="round"/>
+          <circle cx="348" cy="204" r="20" fill="#4C3FBF"/>
+          <rect x="146" y="260" width="220" height="104" rx="28" fill="#FFFFFF"/>
+          <circle cx="213" cy="307" r="24" fill="#0D1B3D"/>
+          <path d="M176 347 C182 322 244 322 250 347 V356 H176 Z" fill="#0D1B3D"/>
+          <rect x="272" y="295" width="70" height="15" rx="7.5" fill="#0D1B3D"/>
+          <rect x="272" y="322" width="78" height="15" rx="7.5" fill="#0D1B3D"/>
+          <rect x="272" y="349" width="55" height="15" rx="7.5" fill="#0D1B3D"/>
+        </g></g>
+    <text x="430" y="184" class="brand-word" font-size="122" fill="#FFFFFF">cyfamod-sms</text>
+    <text x="434" y="272" class="role-word" font-size="72" fill="#4C3FBF">staff</text>
+    
+</svg>
