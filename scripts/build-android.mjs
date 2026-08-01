@@ -168,8 +168,42 @@ for (const [path, label] of requiredPaths) {
   }
 }
 
+// The Expo CLI loads `.env.local` for its own subprocesses, but Gradle is
+// spawned straight from this script — and the Sentry Gradle plugin reads the
+// auth token from the environment (it is deliberately never written into
+// sentry.properties). Without this, local release builds upload no source maps
+// and the crashes they produce stay minified.
+function readEnvLocal(keys) {
+  const envPath = join(projectRoot, ".env.local");
+  if (!existsSync(envPath)) return {};
+
+  const values = {};
+  for (const line of readFileSync(envPath, "utf8").split("\n")) {
+    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
+    if (!match) continue;
+    const [, key, rawValue] = match;
+    if (!keys.includes(key) || process.env[key]) continue;
+    const value = rawValue.trim().replace(/^["']|["']$/g, "");
+    if (value) values[key] = value;
+  }
+  return values;
+}
+
+const sentryEnvironment = readEnvLocal([
+  "SENTRY_AUTH_TOKEN",
+  "SENTRY_ORG",
+  `SENTRY_PROJECT_${route.toUpperCase()}`,
+]);
+
+if (!process.env.SENTRY_AUTH_TOKEN && !sentryEnvironment.SENTRY_AUTH_TOKEN) {
+  console.warn(
+    "SENTRY_AUTH_TOKEN is not set — this build will not upload source maps.",
+  );
+}
+
 const environment = {
   ...process.env,
+  ...sentryEnvironment,
   ANDROID_HOME: androidHome,
   ANDROID_SDK_ROOT: androidHome,
   APP_VARIANT: appVariant,

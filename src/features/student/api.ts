@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
@@ -126,6 +128,76 @@ function toStudentParent(parent: BackendParent): StudentParent {
     phone: parent.phone ?? "",
     email: parent.email ?? undefined,
   };
+}
+
+// Android has no public "Downloads" folder a third-party app can just write
+// into — the Storage Access Framework directory picker is the closest thing,
+// and only needs to run once per device. The granted directory URI is
+// persisted so every later save is silent.
+const ANDROID_DOWNLOADS_DIRECTORY_KEY = "student_result_downloads_directory";
+
+async function getAndroidDownloadsDirectoryUri(): Promise<string> {
+  const stored = await AsyncStorage.getItem(ANDROID_DOWNLOADS_DIRECTORY_KEY);
+  if (stored) return stored;
+
+  const initialUrl =
+    FileSystem.StorageAccessFramework.getUriForDirectoryInRoot("Download");
+  const permission =
+    await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(
+      initialUrl,
+    );
+  if (!permission.granted) {
+    throw new Error(
+      "Storage access is required to save your result to Downloads.",
+    );
+  }
+
+  await AsyncStorage.setItem(
+    ANDROID_DOWNLOADS_DIRECTORY_KEY,
+    permission.directoryUri,
+  );
+  return permission.directoryUri;
+}
+
+/**
+ * Silently persists an already-downloaded PDF (currently sitting in the
+ * cache, which the OS can purge) into a location the student can actually
+ * find again later — no share sheet, no "where do you want this" prompt.
+ *
+ * iOS has no shared "Downloads" folder any third-party app can write into —
+ * that's an Apple sandboxing rule, not something this app can route around —
+ * so the closest equivalent is the app's own Documents folder, made visible
+ * under Files → On My iPhone via `UIFileSharingEnabled` /
+ * `LSSupportsOpeningDocumentsInPlace` in `app.config.ts`.
+ */
+async function saveToDeviceSilently(
+  cacheUri: string,
+  fileName: string,
+): Promise<void> {
+  if (Platform.OS === "ios") {
+    if (!FileSystem.documentDirectory) return;
+    const destination = `${FileSystem.documentDirectory}${fileName}`;
+    await FileSystem.deleteAsync(destination, { idempotent: true });
+    await FileSystem.copyAsync({ from: cacheUri, to: destination });
+    return;
+  }
+
+  const directoryUri = await getAndroidDownloadsDirectoryUri();
+  const base64 = await FileSystem.readAsStringAsync(cacheUri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  const fileBaseName = fileName.replace(/\.pdf$/, "");
+  const destinationUri =
+    await FileSystem.StorageAccessFramework.createFileAsync(
+      directoryUri,
+      fileBaseName,
+      "application/pdf",
+    );
+  await FileSystem.StorageAccessFramework.writeAsStringAsync(
+    destinationUri,
+    base64,
+    { encoding: FileSystem.EncodingType.Base64 },
+  );
 }
 
 const StudentService = {
@@ -401,17 +473,52 @@ const StudentService = {
     if (downloaded.status < 200 || downloaded.status >= 300) {
       throw new Error(`Result download failed (${downloaded.status}).`);
     }
-    if (!(await Sharing.isAvailableAsync())) {
-      throw new Error(
-        "Sharing downloaded files is not available on this device.",
-      );
+
+    // Fetches into the cache only — the cache dir is temporary and the OS can
+    // purge it. Persisting it is a separate, explicit step (`saveToDevice`
+    // below), chosen after the fact rather than assumed, so one fetch can
+    // back either "Save to Phone" or "Share" without hitting the backend
+    // twice — the backend counts each `download.pdf` call as one use of the
+    // PIN, so re-fetching just to switch actions would burn a second use for
+    // what the student experiences as one download.
+    return { fileName, localUri: downloaded.uri };
+  },
+
+  /**
+   * Persists a PDF already fetched by `downloadResult` (still sitting in the
+   * cache) to a location the student can find again later. Only called once
+   * the student explicitly picks "Save to Phone" — never automatically.
+   */
+  saveToDevice: async (result: StudentResultDownload): Promise<void> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return;
+    }
+    if (!result.localUri) {
+      throw new Error("Nothing to save — download the result again.");
+    }
+    await saveToDeviceSilently(result.localUri, result.fileName);
+  },
+
+  /**
+   * Opens the OS share sheet for a PDF already fetched by `downloadResult`.
+   * Deliberately separate from — and never called by — `downloadResult`,
+   * so saving a result never implies sharing it, and vice versa.
+   */
+  shareResult: async (localUri: string): Promise<void> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return;
     }
 
-    await Sharing.shareAsync(downloaded.uri, {
+    if (!(await Sharing.isAvailableAsync())) {
+      throw new Error("Sharing is not available on this device.");
+    }
+
+    await Sharing.shareAsync(localUri, {
       mimeType: "application/pdf",
-      dialogTitle: "Save or share result slip",
+      dialogTitle: "Share result slip",
     });
-    return { fileName, localUri: downloaded.uri };
   },
 };
 
