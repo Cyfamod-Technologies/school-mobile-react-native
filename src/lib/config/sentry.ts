@@ -24,6 +24,45 @@ function getDsn(): string | undefined {
   return typeof dsn === "string" && dsn.length > 0 ? dsn : undefined;
 }
 
+const REDACTED = "<redacted>";
+
+/**
+ * A path segment we are willing to send as-is: a lowercase resource name
+ * (`students`, `skill-ratings`) or an API version (`v1`). Anything else —
+ * numeric ids, UUIDs, admission numbers — is replaced.
+ */
+const SAFE_PATH_SEGMENT = /^(?:[a-z][a-z-]*|v\d+)$/;
+
+/**
+ * Replaces record identifiers in a URL or route path with a placeholder, so
+ * `/students/ADM-2024-017/skill-ratings` is reported as
+ * `/students/<redacted>/skill-ratings`.
+ *
+ * Sentry's default HTTP breadcrumbs record the URL of every request, and this
+ * API puts admission numbers and record ids directly in the path. The query
+ * string is dropped wholesale because search endpoints carry learner names.
+ */
+export function scrubPathIdentifiers(rawPath: string): string {
+  const [beforeHash] = rawPath.split("#");
+  const [path, query] = beforeHash.split("?");
+
+  const segments = path.split("/");
+  // Skip "https:", "" and the host when the path is an absolute URL.
+  const firstPathIndex = /^https?:$/i.test(segments[0]) ? 3 : 0;
+
+  const scrubbed = segments
+    .map((segment, index) =>
+      index < firstPathIndex ||
+      segment === "" ||
+      SAFE_PATH_SEGMENT.test(segment)
+        ? segment
+        : REDACTED,
+    )
+    .join("/");
+
+  return query ? `${scrubbed}?${REDACTED}` : scrubbed;
+}
+
 /**
  * Ties Expo Router screen changes to Sentry transactions and breadcrumbs.
  * Created at module load because `Sentry.init` needs the instance up front —
@@ -73,6 +112,27 @@ export function initSentry() {
     tracesSampleRate: variant === "production" ? 0.2 : 1.0,
     replaysSessionSampleRate: 0.1,
     replaysOnErrorSampleRate: 1,
+    // Breadcrumbs are the one place identifiers still reach Sentry after the
+    // options above: the default HTTP breadcrumb records each request URL, and
+    // this API puts admission numbers and record ids in the path. Navigation
+    // breadcrumbs get the same treatment because a resolved Expo Router path
+    // carries the same ids.
+    beforeBreadcrumb: (breadcrumb) => {
+      if (breadcrumb.category === "http" && breadcrumb.data?.url) {
+        breadcrumb.data.url = scrubPathIdentifiers(String(breadcrumb.data.url));
+      }
+
+      if (breadcrumb.category === "navigation" && breadcrumb.data) {
+        for (const key of ["from", "to"] as const) {
+          const value = breadcrumb.data[key];
+          if (typeof value === "string") {
+            breadcrumb.data[key] = scrubPathIdentifiers(value);
+          }
+        }
+      }
+
+      return breadcrumb;
+    },
     integrations: [
       sentryNavigationIntegration,
       // Session replay masks all text/images by default so password fields,

@@ -24,6 +24,19 @@ declare module "@tanstack/react-query" {
   }
 }
 
+/**
+ * Only the entity name from a query key, never its arguments.
+ *
+ * Keys are `[entity, ...args]` and the arguments routinely hold the very
+ * identifiers we must not send — `["studentDashboard", admissionNumber]`,
+ * `["resultPins", studentId]`. The entity alone is enough to group issues in
+ * Sentry; the stack trace already pinpoints the exact query.
+ */
+function scrubQueryKey(queryKey: readonly unknown[]): string {
+  const [entity] = queryKey;
+  return typeof entity === "string" ? entity : "unknown";
+}
+
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
@@ -46,7 +59,7 @@ export const queryClient = new QueryClient({
         Sentry.captureException(error, {
           tags: {
             type: "query_error",
-            queryKey: JSON.stringify(query.queryKey),
+            queryKey: scrubQueryKey(query.queryKey),
           },
         });
       }
