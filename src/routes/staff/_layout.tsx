@@ -2,7 +2,7 @@ import "./global.css";
 
 import { useEffect } from "react";
 import { View } from "react-native";
-import { Slot } from "expo-router";
+import { Slot, useNavigationContainerRef } from "expo-router";
 import { useFonts } from "expo-font";
 import {
   DMSans_400Regular,
@@ -15,7 +15,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import "react-native-reanimated";
 import TanstackQueryProvider from "~/providers/tanstack-query";
-import { initSentry } from "~/lib/config/sentry";
+import * as Sentry from "@sentry/react-native";
+import { initSentry, sentryNavigationIntegration } from "~/lib/config/sentry";
 import { DebugOverlay } from "~/components/debug-overlay";
 import { OfflineBanner } from "~/components/offline-banner";
 import { OTAUpdateHandler } from "~/components/ota-update-handler";
@@ -29,7 +30,7 @@ import { useAuthStore } from "~/hooks/use-auth-store";
 SplashScreen.preventAutoHideAsync();
 initSentry();
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     "DMSans-Regular": DMSans_400Regular,
     "DMSans-Medium": DMSans_500Medium,
@@ -39,7 +40,17 @@ export default function RootLayout() {
   const { theme, hydrate } = useThemeStore();
   const hydrateAuth = useAuthStore((s) => s.hydrate);
 
+  const navigationRef = useNavigationContainerRef();
+
   const ready = fontsLoaded || fontError != null;
+
+  // Names every screen transition in Sentry (breadcrumbs + navigation spans).
+  // Has to wait for the container to mount, so it cannot go in initSentry().
+  useEffect(() => {
+    if (navigationRef) {
+      sentryNavigationIntegration.registerNavigationContainer(navigationRef);
+    }
+  }, [navigationRef]);
 
   useEffect(() => {
     hydrate();
@@ -79,3 +90,7 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+// Wrapping the root adds the crash/error boundary, touch breadcrumbs, and
+// app-start performance instrumentation on top of Sentry.init().
+export default Sentry.wrap(RootLayout);

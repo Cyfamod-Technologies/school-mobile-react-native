@@ -36,11 +36,40 @@ cp .env.example .env.local
 | `EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY`          | No         | Switches on dual-server staff and student account discovery through `POST /find-account` in any environment. Leave it unset to send login and later requests through `EXPO_PUBLIC_API_BASE_URL`; set it locally to test the production discovery flow.                      |
 | `EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL`  | For lookup | Complete versioned public-school API base URL. Account lookup calls this and the private-school API concurrently. The matching URL is persisted for subsequent requests.                                                                                                    |
 | `EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL` | For lookup | Complete versioned private-school API base URL. Account lookup calls this and the public-school API concurrently. The matching URL is persisted for subsequent requests.                                                                                                    |
-| `EXPO_PUBLIC_SENTRY_DSN`                  | No         | Sentry DSN read by `src/lib/config/sentry.ts`. Sentry only initializes for `preview`/`production` builds when set.                                                                                                                                                          |
+| `EXPO_PUBLIC_SENTRY_DSN_STAFF`            | No         | Sentry DSN for the staff project. Resolved in `app.config.ts` by `EXPO_PUBLIC_ROUTE` and passed to the app as `extra.sentryDsn`. Sentry only initializes for `preview`/`production` builds when set. See [Sentry](#sentry) below.                                           |
+| `EXPO_PUBLIC_SENTRY_DSN_STUDENT`          | No         | Sentry DSN for the student project. Same resolution as above.                                                                                                                                                                                                               |
 | `EXPO_PUBLIC_ENABLE_THEME_SWITCH`         | No         | The app is light-mode only, so the light/dark theme switch is hidden by default. Set to `"true"` to re-enable it. Read in `src/lib/config/features.ts`.                                                                                                                     |
 | `EXPO_PUBLIC_ENABLE_ASSIGNMENTS`          | No         | Keeps the Assignment tab visible but shows a Coming Soon page by default. Set to `"true"` to expose the complete staff and student assignment flows. Read in `src/lib/config/features.ts`.                                                                                  |
 | `EXPO_PUBLIC_ROUTE`                       | No         | Which app to build/run: `staff` \| `student`. Selects the Expo Router root (`src/routes/<route>`), bundle id, app name, and scheme in `app.config.ts`. Defaults to `staff`. Normally set per-command via the `dev:*`/`build:*` npm scripts, not in `.env.local`.            |
 | `EXPO_PUBLIC_DEMO_MODE`                   | No         | Fakes every service response (login, forgot/reset password, dashboards, app-version check) after a simulated delay, instead of calling the real backend. Lets the app be demoed end-to-end with no backend running. Defaults to `false`. See [Demo mode](#demo-mode) below. |
+
+## Sentry
+
+Staff and student report to **separate Sentry projects** under the
+`cyfamod-technologies` org (EU-hosted). Three build-time vars control source
+map upload — they are never inlined into the bundle:
+
+| Variable                 | Required   | Description                                                                                                            |
+| ------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `SENTRY_PROJECT_STAFF`   | For upload | Sentry project slug for the staff app.                                                                                 |
+| `SENTRY_PROJECT_STUDENT` | For upload | Sentry project slug for the student app.                                                                               |
+| `SENTRY_AUTH_TOKEN`      | For upload | Org auth token (Sentry → Settings → Auth Tokens). It embeds its own region URL, so no `SENTRY_URL` override is needed. |
+
+When the project slug is missing, `app.config.ts` skips the
+`@sentry/react-native/expo` plugin and prints a warning: the build still
+reports crashes, but every stack frame stays minified. Sentry is inert in
+development regardless — `initSentry()` returns early for the `development`
+variant and under `__DEV__`.
+
+For EAS builds the token has to live in EAS, not `.env.local`:
+
+```bash
+eas env:create --name SENTRY_AUTH_TOKEN --visibility secret --scope project --environment production --environment preview
+```
+
+Verify a build end to end by triggering a crash in a preview build
+(`Sentry.captureException(new Error("sentry smoke test"))`) and confirming the
+issue arrives with readable file names and line numbers.
 
 > `APP_VARIANT` (separate from the `EXPO_PUBLIC_*` vars) selects the
 > dev/preview/production identity suffix — in `app.config.ts`. It is set per

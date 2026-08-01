@@ -41,6 +41,14 @@ const ROUTE = (process.env.EXPO_PUBLIC_ROUTE ?? "staff") as AppRoute;
 // EAS project owner (org) for both apps.
 const EAS_OWNER = "cyfamod-technologies";
 
+// Sentry — staff and student report to separate Sentry projects so issues,
+// alerts, and release health stay per-app. Same slug as the EAS org. The
+// account is EU-hosted, but `SENTRY_AUTH_TOKEN` carries its own region URL, so
+// sentry-cli routes to de.sentry.io on its own — overriding the URL here only
+// makes it warn and ignore the value.
+const SENTRY_ORG = process.env.SENTRY_ORG ?? "cyfamod-technologies";
+const SENTRY_URL = process.env.SENTRY_URL ?? "https://sentry.io/";
+
 const ROUTE_CONFIG: Record<
   AppRoute,
   {
@@ -49,6 +57,8 @@ const ROUTE_CONFIG: Record<
     scheme: string;
     slug: string;
     projectId: string;
+    sentryProject: string | undefined;
+    sentryDsn: string | undefined;
   }
 > = {
   staff: {
@@ -57,6 +67,8 @@ const ROUTE_CONFIG: Record<
     scheme: "cyfamod-staff",
     slug: "cyfamod-staff-app",
     projectId: "58789254-f87a-476b-954b-ca6e24e4a096",
+    sentryProject: process.env.SENTRY_PROJECT_STAFF,
+    sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN_STAFF,
   },
   student: {
     bundleId: "com.cyfamod.student",
@@ -64,6 +76,8 @@ const ROUTE_CONFIG: Record<
     scheme: "cyfamod-student",
     slug: "cyfamod-student-app",
     projectId: "3ca20a91-9a31-4ae2-b01a-b7a3eea54586",
+    sentryProject: process.env.SENTRY_PROJECT_STUDENT,
+    sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN_STUDENT,
   },
 };
 
@@ -79,7 +93,44 @@ const {
   scheme: BASE_SCHEME,
   slug: SLUG,
   projectId: PROJECT_ID,
+  sentryProject: SENTRY_PROJECT,
+  sentryDsn: SENTRY_DSN,
 } = ROUTE_CONFIG[ROUTE];
+
+// Source maps only upload when the org/project slugs are present. Without the
+// plugin the app still reports crashes, but every stack frame stays minified,
+// so warn loudly on the builds that actually ship.
+const SENTRY_UPLOAD_ENABLED = Boolean(SENTRY_ORG && SENTRY_PROJECT);
+
+if (!IS_DEV && !SENTRY_UPLOAD_ENABLED) {
+  console.warn(
+    `[sentry] SENTRY_PROJECT_${ROUTE.toUpperCase()} not set — building ` +
+      "without source map upload. Stack traces will be minified.",
+  );
+}
+
+if (!IS_DEV && !SENTRY_DSN) {
+  console.warn(
+    `[sentry] EXPO_PUBLIC_SENTRY_DSN_${ROUTE.toUpperCase()} not set — ` +
+      "this build will not report crashes.",
+  );
+}
+
+const sentryPlugin: NonNullable<ExpoConfig["plugins"]> = SENTRY_UPLOAD_ENABLED
+  ? [
+      [
+        "@sentry/react-native/expo",
+        {
+          url: SENTRY_URL,
+          organization: SENTRY_ORG,
+          project: SENTRY_PROJECT,
+          // Dev builds change on every reload; uploading their maps just
+          // burns build time and clutters the release list.
+          ...(IS_DEV ? { enableSourceMaps: false, upload: false } : {}),
+        },
+      ],
+    ]
+  : [];
 
 const getUniqueIdentifier = () => {
   if (IS_DEV) return `${BUNDLE_ID}.dev`;
@@ -178,16 +229,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         },
       ],
       "expo-asset",
-      // TODO: Configure Sentry with your own org/project, then re-enable.
-      // [
-      //   "@sentry/react-native/expo",
-      //   {
-      //     url: "https://sentry.io/",
-      //     project: "your-project",
-      //     organization: "your-org",
-      //     ...(IS_DEV ? { enableSourceMaps: false, upload: false } : {}),
-      //   },
-      // ],
+      ...sentryPlugin,
     ],
     experiments: {
       typedRoutes: true,
@@ -197,6 +239,9 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       router: { root: `./src/routes/${ROUTE}` },
       appVariant: APP_VARIANT,
       route: ROUTE,
+      // Resolved here rather than read from process.env in the app so the
+      // per-route project selection lives in one place.
+      sentryDsn: SENTRY_DSN,
       build: {
         version: APP_VERSION,
         number: APP_BUILD_NUMBER,
