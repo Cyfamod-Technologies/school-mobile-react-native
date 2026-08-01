@@ -48,7 +48,7 @@ export default function SplashIndex() {
       <StatusBar barStyle="light-content" />
 
       <View className="flex-1 items-center justify-center">
-        <Logo size="xl" textClassName="text-white" />
+        <Logo size="xl" reversed />
 
         {showGetStarted && (
           <Animated.View

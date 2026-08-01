@@ -1,8 +1,6 @@
-import { View, Text } from "react-native";
+import { Image, type ImageSourcePropType, View } from "react-native";
 import Constants from "expo-constants";
-import { Ionicons } from "@expo/vector-icons";
 import { cn } from "~/lib/utils/helpers";
-import { useThemeColors } from "~/lib/colors";
 
 export type LogoSize = "xs" | "sm" | "default" | "lg" | "xl";
 export type LogoVariant = "default" | "icon";
@@ -10,57 +8,81 @@ export type LogoVariant = "default" | "icon";
 interface LogoProps {
   size?: LogoSize;
   variant?: LogoVariant;
+  reversed?: boolean;
   className?: string;
-  textClassName?: string;
 }
 
 // Wordmark comes from app.config.ts's per-route `name`, so it's correct for
 // whichever of the staff or student route trees this build targets.
 const APP_NAME = Constants.expoConfig?.name ?? "App";
+const APP_ROUTE =
+  process.env.EXPO_PUBLIC_ROUTE === "student" ? "student" : "staff";
 
-const sizes: Record<LogoSize, { icon: number; badge: number; text: string }> = {
-  xs: { icon: 12, badge: 24, text: "text-base" },
-  sm: { icon: 16, badge: 32, text: "text-lg" },
-  default: { icon: 20, badge: 40, text: "text-2xl" },
-  lg: { icon: 28, badge: 56, text: "text-3xl" },
-  xl: { icon: 40, badge: 76, text: "text-4xl" },
+const BRAND_ASSETS: Record<
+  typeof APP_ROUTE,
+  {
+    icon: ImageSourcePropType;
+    lockup: ImageSourcePropType;
+    reversedLockup: ImageSourcePropType;
+  }
+> = {
+  staff: {
+    // Static require calls let Metro fingerprint and bundle the image assets.
+    icon: require("../../assets/brand/staff/icon-256.png") as ImageSourcePropType,
+    lockup:
+      require("../../assets/brand/staff/horizontal-logo-lockup.png") as ImageSourcePropType,
+    reversedLockup:
+      require("../../assets/brand/staff/horizontal-logo-lockup-reversed.png") as ImageSourcePropType,
+  },
+  student: {
+    icon: require("../../assets/brand/student/icon-256.png") as ImageSourcePropType,
+    lockup:
+      require("../../assets/brand/student/horizontal-logo-lockup.png") as ImageSourcePropType,
+    reversedLockup:
+      require("../../assets/brand/student/horizontal-logo-lockup-reversed.png") as ImageSourcePropType,
+  },
+};
+
+const LOCKUP_ASPECT_RATIO = 1142 / 311;
+
+const sizes: Record<LogoSize, number> = {
+  xs: 24,
+  sm: 32,
+  default: 40,
+  lg: 56,
+  xl: 76,
 };
 
 export function Logo({
   size = "default",
   variant = "default",
+  reversed = false,
   className,
-  textClassName,
 }: LogoProps) {
-  const { icon: iconSize, badge: badgeSize, text: textSize } = sizes[size];
+  const height = sizes[size];
   const isIconOnly = variant === "icon";
-  const colors = useThemeColors();
+  const assets = BRAND_ASSETS[APP_ROUTE];
+  const source = isIconOnly
+    ? assets.icon
+    : reversed
+      ? assets.reversedLockup
+      : assets.lockup;
 
   return (
     <View
-      className={cn("flex-col items-center gap-2", className)}
+      className={cn("items-center justify-center", className)}
       accessible
       accessibilityLabel={`${APP_NAME} logo`}
       accessibilityRole="image"
     >
-      <View
-        className="items-center justify-center rounded-full bg-primary"
-        style={{ width: badgeSize, height: badgeSize }}
-      >
-        <Ionicons
-          name="school"
-          size={iconSize}
-          color={colors["primary-foreground"]}
-        />
-      </View>
-      {/* {!isIconOnly && (
-        <Text
-          className={cn("font-bold text-secondary", textSize, textClassName)}
-          accessibilityElementsHidden
-        >
-          {APP_NAME}
-        </Text>
-      )} */}
+      <Image
+        source={source}
+        resizeMode="contain"
+        style={{
+          height,
+          width: isIconOnly ? height : height * LOCKUP_ASPECT_RATIO,
+        }}
+      />
     </View>
   );
 }
