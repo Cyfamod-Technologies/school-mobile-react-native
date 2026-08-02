@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Platform, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
@@ -8,15 +9,20 @@ import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { AlertModal } from "~/components/ui/alert-modal";
 import { BioDataRequiredModal } from "~/components/bio-data-required-modal";
 import { useThemeColors } from "~/lib/colors";
+import { getApiErrorMessage } from "~/lib/utils/error-handler";
+import { notifySuccess } from "~/lib/utils/toast";
 import {
   useDownloadStudentResult,
   useGetStudentDashboard,
+  useSaveResultToDevice,
+  useShareResult,
   useStudentSessions,
 } from "~/features/student/hooks";
 import {
-  resultRequestSchema,
+  createResultRequestSchema,
   type ResultRequestFormValues,
 } from "~/features/student/schemas";
 import { isBioDataComplete } from "~/features/student/types";
@@ -27,8 +33,25 @@ export default function ResultsScreen() {
   const colors = useThemeColors();
   const role = useAuthStore((state) => state.role);
   const [bioDataModalDismissed, setBioDataModalDismissed] = useState(false);
+  const [showDownloadOptions, setShowDownloadOptions] = useState(false);
   const downloadResult = useDownloadStudentResult();
-  const { data: sessions } = useStudentSessions();
+  const saveResultToDevice = useSaveResultToDevice();
+  const shareResult = useShareResult();
+  const { data: sessionsResult, refetch: refetchSessions } =
+    useStudentSessions();
+  const sessions = sessionsResult?.sessions;
+  // Default to `true` (the backend's own default) until the setting loads,
+  // so the PIN is never treated as optional before we actually know that.
+  const requirePin = sessionsResult?.requirePinForPdfDownload ?? true;
+
+  // Covers switching to this tab without ever backgrounding the app — the
+  // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
+  // only fires on an actual background/foreground transition.
+  useFocusEffect(
+    useCallback(() => {
+      refetchSessions();
+    }, [refetchSessions]),
+  );
   const { data: dashboard } = useGetStudentDashboard();
   const bioDataComplete = dashboard
     ? isBioDataComplete(dashboard.profile)
@@ -39,9 +62,10 @@ export default function ResultsScreen() {
     handleSubmit,
     setValue,
     watch,
+    trigger,
     formState: { isValid },
   } = useForm<ResultRequestFormValues>({
-    resolver: zodResolver(resultRequestSchema),
+    resolver: zodResolver(createResultRequestSchema(requirePin)),
     mode: "onChange",
     defaultValues: {
       session: "",
@@ -64,15 +88,38 @@ export default function ResultsScreen() {
     setValue("term", "", { shouldValidate: true });
   }, [watchedValues.session, setValue]);
 
+  // Re-validate once the real setting arrives — it may replace the
+  // conservative "PIN required" default the form started with.
+  useEffect(() => {
+    trigger("pin");
+  }, [requirePin, trigger]);
+
+  const savedMessage =
+    Platform.OS === "ios"
+      ? "Saved. Find it in the Files app under On My iPhone."
+      : "Saved to your Downloads folder.";
+
+  // "Download" fetches the result; the student then picks what to do with
+  // that one fetch — neither choice re-hits the backend, since the backend
+  // counts each download as one use of the PIN.
   const handleDownload = (values: ResultRequestFormValues) => {
     downloadResult.mutate(values, {
-      onSuccess: (result) => {
-        Alert.alert(
-          "Download ready",
-          `${result.fileName} is ready to download.`,
-        );
-      },
+      onSuccess: () => setShowDownloadOptions(true),
     });
+  };
+
+  const handleSaveToPhone = () => {
+    setShowDownloadOptions(false);
+    if (!downloadResult.data) return;
+    saveResultToDevice.mutate(downloadResult.data, {
+      onSuccess: () => notifySuccess({ message: savedMessage }),
+    });
+  };
+
+  const handleShare = () => {
+    setShowDownloadOptions(false);
+    if (!downloadResult.data?.localUri) return;
+    shareResult.mutate(downloadResult.data.localUri);
   };
 
   if (!role) {
@@ -131,7 +178,9 @@ export default function ResultsScreen() {
       <View className="gap-1">
         <Text className="text-3xl font-bold text-foreground">Results</Text>
         <Text className="text-sm text-muted-foreground">
-          Enter your result PIN to download your result.
+          {requirePin
+            ? "Enter your result PIN to download your result."
+            : "Select a session and term to download your result."}
         </Text>
       </View>
 
@@ -152,20 +201,29 @@ export default function ResultsScreen() {
             placeholder="Select term"
             disabled={!watchedValues.session}
           />
-          <FormField
-            control={control}
-            name="pin"
-            type="text"
-            label="Result PIN"
-            placeholder="Enter result PIN"
-            autoCapitalize="characters"
-            hint="Get your PIN from the school or portal admin before checking your result."
-          />
+          {requirePin && (
+            <FormField
+              control={control}
+              name="pin"
+              type="text"
+              label="Result PIN"
+              placeholder="Enter result PIN"
+              autoCapitalize="characters"
+              hint="Get your PIN from the school or portal admin before checking your result."
+            />
+          )}
         </View>
 
-        {downloadResult.error && (
+        {(downloadResult.error ||
+          saveResultToDevice.error ||
+          shareResult.error) && (
           <Text className="text-sm text-destructive">
-            {downloadResult.error.message}
+            {getApiErrorMessage(
+              downloadResult.error ??
+                saveResultToDevice.error ??
+                shareResult.error,
+              "Could not process your result. Please try again.",
+            )}
           </Text>
         )}
 
@@ -181,9 +239,21 @@ export default function ResultsScreen() {
             />
           }
         >
-          Download Result
+          Download
         </Button>
       </Card>
+
+      <AlertModal
+        visible={showDownloadOptions}
+        icon="checkmark-circle-outline"
+        title="Result ready"
+        description="What would you like to do with it?"
+        actionLabel="Save to Phone"
+        onAction={handleSaveToPhone}
+        secondaryLabel="Share"
+        onSecondary={handleShare}
+        onClose={() => setShowDownloadOptions(false)}
+      />
     </Screen>
   );
 }

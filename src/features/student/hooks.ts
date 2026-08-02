@@ -7,7 +7,7 @@ import { useGetProfile } from "~/features/auth/hooks";
 import { notifySuccess } from "~/lib/utils/toast";
 import { handleApiError } from "~/lib/utils/error-handler";
 import StudentService from "./api";
-import type { StudentDashboard } from "./types";
+import type { StudentDashboard, StudentSessionsResult } from "./types";
 
 /**
  * A parent's active child, or `undefined` for the student role (self).
@@ -72,12 +72,17 @@ export function useStudentSessions() {
   const role = useAuthStore((s) => s.role);
   const admissionNumber = useActiveChildAdmissionNumber();
 
-  return useQuery({
+  return useQuery<StudentSessionsResult, Error>({
     queryKey: QUERY_KEYS.studentSessions.root,
     queryFn: StudentService.getSessions,
     enabled:
       role === "student" ||
       (role === "parent" && isDemoModeEnabled && Boolean(admissionNumber)),
+    // `requirePinForPdfDownload` is a school-wide admin toggle — a student
+    // sitting on a stale copy for up to 5 minutes (the default staleTime)
+    // could see the wrong PIN requirement. `"always"` (vs. `true`) forces a
+    // refetch on app-foreground regardless of staleness.
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -95,6 +100,36 @@ export function useDownloadStudentResult() {
       }
       return StudentService.downloadResult(result);
     },
+    onError: (error) => {
+      handleApiError(error);
+    },
+  });
+}
+
+/**
+ * Persists a PDF already fetched by `useDownloadStudentResult` to a location
+ * the student can find again later. A separate, explicit action so a fetch
+ * doesn't imply a save — the student chooses this from the post-download
+ * "Save to Phone / Share" prompt.
+ */
+export function useSaveResultToDevice() {
+  return useMutation({
+    mutationFn: (result: Parameters<typeof StudentService.saveToDevice>[0]) =>
+      StudentService.saveToDevice(result),
+    onError: (error) => {
+      handleApiError(error);
+    },
+  });
+}
+
+/**
+ * Opens the share sheet for a PDF already fetched by `useDownloadStudentResult`
+ * — a separate, explicit action so sharing never happens as a side effect
+ * of saving.
+ */
+export function useShareResult() {
+  return useMutation({
+    mutationFn: (localUri: string) => StudentService.shareResult(localUri),
     onError: (error) => {
       handleApiError(error);
     },

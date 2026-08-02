@@ -1,5 +1,5 @@
 import { View, Text } from "react-native";
-import { Link } from "expo-router";
+// import { Link } from "expo-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell } from "~/components/auth-shell";
@@ -58,7 +58,7 @@ export default function LoginScreen() {
   return (
     <AuthShell>
       <View className="flex-col items-center gap-2">
-        <Logo size="lg" />
+        <Logo variant="icon" size="lg" />
         <View className="items-center gap-1">
           <Text className="text-2xl font-bold text-foreground">
             Welcome back
@@ -88,11 +88,11 @@ export default function LoginScreen() {
           placeholder="••••••••"
         />
 
-        <View className="flex-row items-center justify-end">
+        {/* <View className="flex-row items-center justify-end">
           <Link href="/(auth)/forgot-password">
             <Text className="text-sm text-primary">Forgot password?</Text>
           </Link>
-        </View>
+        </View> */}
 
         <Button
           onPress={handleSubmit(onSubmit)}

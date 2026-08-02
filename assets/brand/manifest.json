@@ -1,0 +1,30 @@
+{
+  "brand": "cyfamod-sms",
+  "version": "v1.0",
+  "colors": {
+    "background": "#0D1B3D",
+    "student": "#FF9D01",
+    "staff": "#4C3FBF",
+    "white": "#FFFFFF"
+  },
+  "roles": {
+    "staff": {
+      "appIcon": "assets/brand/staff/app-icon-1024.png",
+      "adaptiveIcon": "assets/brand/staff/adaptive-icon-foreground-1024.png",
+      "splashIcon": "assets/brand/staff/splash-icon-1024.png",
+      "logo": "assets/brand/staff/horizontal-logo-lockup.png",
+      "reversedLogo": "assets/brand/staff/horizontal-logo-lockup-reversed.png",
+      "playStoreIcon": "assets/brand/staff/google-play-icon-512.png",
+      "playStoreFeatureGraphic": "assets/brand/staff/google-play-feature-graphic-1024x500.png"
+    },
+    "student": {
+      "appIcon": "assets/brand/student/app-icon-1024.png",
+      "adaptiveIcon": "assets/brand/student/adaptive-icon-foreground-1024.png",
+      "splashIcon": "assets/brand/student/splash-icon-1024.png",
+      "logo": "assets/brand/student/horizontal-logo-lockup.png",
+      "reversedLogo": "assets/brand/student/horizontal-logo-lockup-reversed.png",
+      "playStoreIcon": "assets/brand/student/google-play-icon-512.png",
+      "playStoreFeatureGraphic": "assets/brand/student/google-play-feature-graphic-1024x500.png"
+    }
+  }
+}

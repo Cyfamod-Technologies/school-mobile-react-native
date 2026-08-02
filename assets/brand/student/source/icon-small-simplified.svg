@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="cyfamod-sms student adaptive icon">
+  <title>cyfamod-sms student adaptive icon</title>
+  <defs>
+    <style>
+      .brand-word { font-family: Poppins, Noto Sans, DejaVu Sans, Arial, sans-serif; font-weight: 700; letter-spacing: -2px; }
+      .role-word { font-family: Poppins, Noto Sans, DejaVu Sans, Arial, sans-serif; font-weight: 600; letter-spacing: -0.5px; }
+    </style>
+  </defs>
+  
+  <g transform="translate(51.200 51.200) scale(1.800000)">
+        <g id="crest-small-32">
+          <path d="M104 158 L256 92 L408 158 V306 C408 390 334 436 256 474 C178 436 104 390 104 306 Z" fill="#0D1B3D"/>
+          <path d="M118 198 V314 C118 380 188 423 256 458 C324 423 394 380 394 314 V198" fill="none" stroke="#FF9D01" stroke-width="28" stroke-linejoin="round" stroke-linecap="square"/>
+          <polygon points="154,132 256,84 358,132 256,180" fill="#FFFFFF"/>
+          <path d="M198 164 L256 192 L314 164 V205 L256 228 L198 205 Z" fill="#FFFFFF"/>
+          <line x1="342" y1="136" x2="342" y2="198" stroke="#FF9D01" stroke-width="14" stroke-linecap="round"/>
+          <circle cx="342" cy="204" r="17" fill="#FF9D01"/>
+          <rect x="154" y="260" width="204" height="98" rx="24" fill="#FFFFFF"/>
+          <circle cx="212" cy="304" r="22" fill="#0D1B3D"/>
+          <path d="M176 340 C184 318 240 318 248 340 V350 H176 Z" fill="#0D1B3D"/>
+          <rect x="274" y="292" width="62" height="14" rx="7" fill="#0D1B3D"/>
+          <rect x="274" y="320" width="50" height="13" rx="7" fill="#0D1B3D"/>
+        </g></g>
+</svg>

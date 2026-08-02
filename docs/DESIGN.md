@@ -9,9 +9,9 @@ screen patterns. For how the code should be **written**, see
 This language was synthesized from a set of reference apps (exam/education SaaS,
 food ordering, and several fintech kits). We took the **structural** patterns
 they share — stat tiles, gauge/donut analytics, card rows, segmented controls,
-greeting headers, modal detail views — and kept our existing **Cyfamod
-brand** (amber primary, deep-navy secondary). Do not copy any single reference
-screen; reach for these shared patterns instead.
+greeting headers, modal detail views — and kept our existing **Cyfamod brand**
+(student orange or staff purple, with shared deep navy). Do not copy any single
+reference screen; reach for these shared patterns instead.
 
 The tokens below are the source of truth in [`src/lib/colors.ts`](../src/lib/colors.ts)
 and are exposed as Tailwind color names via [`tailwind.config.ts`](../tailwind.config.ts).
@@ -27,7 +27,7 @@ a raw hex.**
 - **Modern & minimal** — generous whitespace, few borders, soft elevation.
 - **Educational & focused** — data (results, attendance, analytics) is the star;
   chrome recedes.
-- **Friendly** — warm amber accents and rounded geometry keep it approachable.
+- **Friendly** — warm role accents and rounded geometry keep it approachable.
 
 When a design decision is ambiguous, choose the calmer, more spacious option.
 
@@ -41,29 +41,34 @@ does not break.
 
 ### Brand
 
-| Role                | Token                  | Light     | Dark      |
-| ------------------- | ---------------------- | --------- | --------- |
-| Primary (amber)     | `primary`              | `#F2A93D` | `#F5B454` |
-| On primary          | `primary-foreground`   | `#0B2A4A` | `#0B2A4A` |
-| Secondary (navy)    | `secondary`            | `#0B2A4A` | `#13385C` |
-| On secondary        | `secondary-foreground` | `#F8FAFC` | `#F8FAFC` |
-| Accent (amber tint) | `accent`               | `#FDF1DE` | `#3A2E12` |
-| On accent           | `accent-foreground`    | `#0B2A4A` | `#F5B454` |
+The active app route selects the role color. Components continue to use the
+same semantic token names, so shared screens do not branch on staff/student.
+
+| Role               | Token                  | Light                   | Dark                    |
+| ------------------ | ---------------------- | ----------------------- | ----------------------- |
+| Student primary    | `primary`              | `#FF9D01`               | `#FF9D01`               |
+| Staff primary      | `primary`              | `#4C3FBF`               | `#4C3FBF`               |
+| On student primary | `primary-foreground`   | `#0D1B3D`               | `#0D1B3D`               |
+| On staff primary   | `primary-foreground`   | `#FFFFFF`               | `#FFFFFF`               |
+| Shared secondary   | `secondary`            | `#0D1B3D`               | `#172A55`               |
+| On secondary       | `secondary-foreground` | `#F8FAFC`               | `#F8FAFC`               |
+| Role tint          | `accent`               | orange/purple soft tint | orange/purple dark tint |
+| On role tint       | `accent-foreground`    | role-aware              | role-aware              |
 
 ### Surfaces & text
 
-| Role            | Token              | Light     | Dark        |
-| --------------- | ------------------ | --------- | ----------- |
-| App background  | `background`       | `#F8FAFC` | `#0B0F14`   |
-| Body text       | `foreground`       | `#334155` | `#F8FAFC`   |
-| Card surface    | `card`             | `#FFFFFF` | `#03060880` |
-| Card text       | `card-foreground`  | `#334155` | `#F8FAFC`   |
-| Muted surface   | `muted`            | `#EEF2F7` | `#1E293B`   |
-| Muted text      | `muted-foreground` | `#64748B` | `#CED1DB`   |
-| Border / hairln | `border`           | `#CBD5E1` | `#1E293B`   |
-| Input border    | `input`            | `#CBD5E1` | `#0B0F1480` |
-| Focus ring      | `ring`             | `#F2A93D` | `#F5B454`   |
-| Skeleton        | `skeleton`         | `#D5DEE8` | `#334155`   |
+| Role            | Token              | Light        | Dark         |
+| --------------- | ------------------ | ------------ | ------------ |
+| App background  | `background`       | `#F8FAFC`    | `#0B0F14`    |
+| Body text       | `foreground`       | `#334155`    | `#F8FAFC`    |
+| Card surface    | `card`             | `#FFFFFF`    | `#03060880`  |
+| Card text       | `card-foreground`  | `#334155`    | `#F8FAFC`    |
+| Muted surface   | `muted`            | `#EEF2F7`    | `#1E293B`    |
+| Muted text      | `muted-foreground` | `#64748B`    | `#CED1DB`    |
+| Border / hairln | `border`           | `#CBD5E1`    | `#1E293B`    |
+| Input border    | `input`            | `#CBD5E1`    | `#0B0F1480`  |
+| Focus ring      | `ring`             | role primary | role primary |
+| Skeleton        | `skeleton`         | `#D5DEE8`    | `#334155`    |
 
 ### Semantic / status
 
@@ -75,14 +80,15 @@ does not break.
 
 ### Auth gradient
 
-Auth screens use a purple gradient (not a flat token) via `useThemeColors()`:
-`authGradientStart` → `authGradientEnd` over `authBackground`. Do not use amber
-as an auth background.
+Auth screens use a route-aware brand gradient via `useThemeColors()`:
+`authGradientStart` → `authGradientEnd` over `authBackground`. Staff uses the
+purple family; student uses the shared deep-navy family so the orange lockup
+keeps sufficient contrast.
 
 ### Color rules
 
-- **One brand accent per screen.** Amber marks the single primary action and
-  key highlights; overuse cheapens it.
+- **One brand accent per screen.** The active role color marks the single
+  primary action and key highlights; overuse cheapens it.
 - **Navy is for structure**, not decoration — headers, the segmented-control
   track, high-emphasis secondary buttons.
 - **Status colors are reserved for meaning** (pass/fail, up/down, priority).
@@ -213,7 +219,7 @@ current API is the contract; extend variants rather than forking.
 ### Button (`ui/button.tsx`)
 
 - Pill shape (`rounded-full`), label `font-semibold`.
-- Variants: `default` (amber filled — the primary action), `secondary` (navy
+- Variants: `default` (role-color filled — the primary action), `secondary` (navy
   filled), `outline`, `ghost`, `destructive`. Sizes: `sm · default · lg · icon`.
 - **One `default` (primary) button per screen.** Secondary actions use
   `outline`/`ghost`/`secondary`.
@@ -233,7 +239,7 @@ current API is the contract; extend variants rather than forking.
 
 ### Badge (`ui/badge.tsx`)
 
-- Pill chip, optional leading `dot`. Variants: `default` (amber),
+- Pill chip, optional leading `dot`. Variants: `default` (role color),
   `success`, `destructive`, `warning`, `outline`. Theme-aware fills.
 - **Status & priority indicators.** Map meaning to variant:
   `success` = pass/present/done, `warning` = pending/medium, `destructive` =
@@ -292,14 +298,14 @@ carry status color (score, +/- change).
 
 Charts live inside `Card`s with a title + optional range `SegmentedControl`:
 
-- **Donut / gauge** with a centered total (enrollment, pass rate) — amber +
+- **Donut / gauge** with a centered total (enrollment, pass rate) — role color +
   navy + one muted tone; avoid rainbow fills.
 - **Line / area** for trends over terms, with a tooltip bubble on the active
   point.
 - **Bar** for per-subject/per-term comparisons.
 - **Progress bars** for goals/completion (`bg-muted` track, `bg-primary` fill).
 - **Heatmap / radar** for performance-by-subject, using a single-hue intensity
-  ramp (amber or navy), not multi-color.
+  ramp (role color or navy), not multi-color.
 
 Keep charts legible: label axes sparingly, lead with the headline number, use
 brand + status colors only.
@@ -349,7 +355,7 @@ done until it does (enforced in [SKILL.md](./SKILL.md)):
 - ✓ Calm, spacious single-column layouts
 - ✓ Large touch targets and legible type
 - ✓ Soft elevation, few borders, generous radius
-- ✓ One amber primary action per screen
+- ✓ One role-color primary action per screen
 - ✓ Status color reserved for real status
 - ✓ Tokens for every color; `Screen` for every scroll view
 

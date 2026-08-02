@@ -130,9 +130,16 @@ component needs a runtime color value (e.g. an icon `color` prop).
 ## Release & runtime services
 
 - **Sentry** — `src/lib/config/sentry.ts` initializes only for `preview` /
-  `production` variants when `EXPO_PUBLIC_SENTRY_DSN` is set (skipped in dev).
-  Configure the Expo config plugin in `app.config.ts` (commented out with a
-  `TODO`).
+  `production` variants when a DSN is set (skipped in dev). Staff and student
+  are **separate Sentry projects**: `app.config.ts` picks the DSN matching
+  `EXPO_PUBLIC_ROUTE` and passes it through as `extra.sentryDsn`, so app code
+  never reads the DSN env vars directly. Each root layout is wrapped in
+  `Sentry.wrap()` (error boundary, touch breadcrumbs, app-start timing) and
+  registers the Expo Router navigation container with
+  `sentryNavigationIntegration` for screen-level tracing. The
+  `@sentry/react-native/expo` plugin uploads source maps whenever
+  `SENTRY_PROJECT_<ROUTE>` and `SENTRY_AUTH_TOKEN` are present — without them
+  builds still report crashes, but stack traces stay minified.
 - **Expo Updates (OTA)** — `OTAUpdateHandler` silently fetches an available
   update and shows a "Restart Now" banner once a bundle is pending. Set
   `updates.url` and `runtimeVersion` in `app.config.ts`; channels are set per

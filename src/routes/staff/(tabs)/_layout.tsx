@@ -36,11 +36,19 @@ const TABS: TabConfig[] = [
     icon: "people-outline",
     iconFocused: "people",
   },
+  // Assignments tab is swapped out for Bio data — the assignment feature
+  // and routes are left in place, just unreached from the tab bar for now.
+  // {
+  //   name: "assignment",
+  //   title: "Assignments",
+  //   icon: "library-outline",
+  //   iconFocused: "library",
+  // },
   {
-    name: "assignment",
-    title: "Assignments",
-    icon: "library-outline",
-    iconFocused: "library",
+    name: "profile",
+    title: "Profile",
+    icon: "person-outline",
+    iconFocused: "person",
   },
 ];
 
@@ -137,7 +145,7 @@ export default function TabLayout() {
           />
         ))}
 
-        <Tabs.Screen name="profile" options={{ href: null }} />
+        <Tabs.Screen name="assignment" options={{ href: null }} />
       </Tabs>
 
       <AlertModal

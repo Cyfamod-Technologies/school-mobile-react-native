@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
@@ -13,6 +15,7 @@ import type {
   StudentParent,
   StudentResultDownload,
   StudentSession,
+  StudentSessionsResult,
   StudentState,
   UpdateStudentProfileParams,
 } from "./types";
@@ -125,6 +128,76 @@ function toStudentParent(parent: BackendParent): StudentParent {
     phone: parent.phone ?? "",
     email: parent.email ?? undefined,
   };
+}
+
+// Android has no public "Downloads" folder a third-party app can just write
+// into — the Storage Access Framework directory picker is the closest thing,
+// and only needs to run once per device. The granted directory URI is
+// persisted so every later save is silent.
+const ANDROID_DOWNLOADS_DIRECTORY_KEY = "student_result_downloads_directory";
+
+async function getAndroidDownloadsDirectoryUri(): Promise<string> {
+  const stored = await AsyncStorage.getItem(ANDROID_DOWNLOADS_DIRECTORY_KEY);
+  if (stored) return stored;
+
+  const initialUrl =
+    FileSystem.StorageAccessFramework.getUriForDirectoryInRoot("Download");
+  const permission =
+    await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(
+      initialUrl,
+    );
+  if (!permission.granted) {
+    throw new Error(
+      "Storage access is required to save your result to Downloads.",
+    );
+  }
+
+  await AsyncStorage.setItem(
+    ANDROID_DOWNLOADS_DIRECTORY_KEY,
+    permission.directoryUri,
+  );
+  return permission.directoryUri;
+}
+
+/**
+ * Silently persists an already-downloaded PDF (currently sitting in the
+ * cache, which the OS can purge) into a location the student can actually
+ * find again later — no share sheet, no "where do you want this" prompt.
+ *
+ * iOS has no shared "Downloads" folder any third-party app can write into —
+ * that's an Apple sandboxing rule, not something this app can route around —
+ * so the closest equivalent is the app's own Documents folder, made visible
+ * under Files → On My iPhone via `UIFileSharingEnabled` /
+ * `LSSupportsOpeningDocumentsInPlace` in `app.config.ts`.
+ */
+async function saveToDeviceSilently(
+  cacheUri: string,
+  fileName: string,
+): Promise<void> {
+  if (Platform.OS === "ios") {
+    if (!FileSystem.documentDirectory) return;
+    const destination = `${FileSystem.documentDirectory}${fileName}`;
+    await FileSystem.deleteAsync(destination, { idempotent: true });
+    await FileSystem.copyAsync({ from: cacheUri, to: destination });
+    return;
+  }
+
+  const directoryUri = await getAndroidDownloadsDirectoryUri();
+  const base64 = await FileSystem.readAsStringAsync(cacheUri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  const fileBaseName = fileName.replace(/\.pdf$/, "");
+  const destinationUri =
+    await FileSystem.StorageAccessFramework.createFileAsync(
+      directoryUri,
+      fileBaseName,
+      "application/pdf",
+    );
+  await FileSystem.StorageAccessFramework.writeAsStringAsync(
+    destinationUri,
+    base64,
+    { encoding: FileSystem.EncodingType.Base64 },
+  );
 }
 
 const StudentService = {
@@ -287,25 +360,32 @@ const StudentService = {
     return StudentService.getDashboard();
   },
 
-  getSessions: async (): Promise<StudentSession[]> => {
+  getSessions: async (): Promise<StudentSessionsResult> => {
     if (isDemoModeEnabled) {
       await demoDelay(150);
-      return [
-        {
-          id: "demo-session-2024",
-          name: "2024/2025",
-          terms: [
-            { id: "demo-term-1", name: "1st" },
-            { id: "demo-term-2", name: "2nd" },
-            { id: "demo-term-3", name: "3rd" },
-          ],
-        },
-      ];
+      return {
+        sessions: [
+          {
+            id: "demo-session-2024",
+            name: "2024/2025",
+            terms: [
+              { id: "demo-term-1", name: "1st" },
+              { id: "demo-term-2", name: "2nd" },
+              { id: "demo-term-3", name: "3rd" },
+            ],
+          },
+        ],
+        requirePinForPdfDownload: true,
+      };
     }
-    const { data } = await axiosPrivate.get<{ data: StudentSession[] }>(
-      "/student/sessions",
-    );
-    return data.data;
+    const { data } = await axiosPrivate.get<{
+      data: StudentSession[];
+      meta?: { require_pin_for_pdf_download?: boolean };
+    }>("/student/sessions");
+    return {
+      sessions: data.data,
+      requirePinForPdfDownload: data.meta?.require_pin_for_pdf_download ?? true,
+    };
   },
 
   getCountries: async (): Promise<StudentCountry[]> => {
@@ -357,26 +437,12 @@ const StudentService = {
   },
 
   /**
-   * `GET /student/results/download` (used below) doesn't itself validate
-   * `pin_code` server-side — only `POST /student/results/preview` enforces
-   * the PIN's active/expired/usage-limit rules. Calling this first closes
-   * that gap from the client side until the backend validates the PIN on
-   * the download endpoint directly.
+   * `GET /student/results/download.pdf` now validates `pin_code` itself
+   * (active/expired/usage-limit) whenever the school requires one — see
+   * `require_pin_for_pdf_download` in `GET /student/sessions`'s `meta` and
+   * `GET /settings/result-page`. When a school has turned that requirement
+   * off, `pin_code` is accepted but optional.
    */
-  previewResult: async ({
-    session,
-    term,
-    pin,
-  }: ValidateResultParams): Promise<void> => {
-    if (isDemoModeEnabled) return;
-
-    await axiosPrivate.post("/student/results/preview", {
-      session_id: session,
-      term_id: term,
-      pin_code: pin,
-    });
-  },
-
   downloadResult: async ({
     session,
     term,
@@ -386,15 +452,8 @@ const StudentService = {
 
     if (isDemoModeEnabled) {
       await demoDelay(450);
-
-      if (!session || !term || pin.trim().length < 4) {
-        throw new Error("Enter a valid session, term, and result PIN.");
-      }
-
       return { fileName };
     }
-
-    await StudentService.previewResult({ session, term, pin });
 
     const baseUrl = await getApiBaseUrl();
     if (!baseUrl || !FileSystem.cacheDirectory) {
@@ -403,12 +462,10 @@ const StudentService = {
     const token = await getToken();
     if (!token) throw new Error("You must sign in before downloading results.");
 
-    const query = new URLSearchParams({
-      session_id: session,
-      term_id: term,
-      pin_code: pin,
-    });
-    const remoteUrl = `${baseUrl.replace(/\/$/, "")}/student/results/download?${query}`;
+    const query = new URLSearchParams({ session_id: session, term_id: term });
+    if (pin.trim()) query.set("pin_code", pin.trim());
+
+    const remoteUrl = `${baseUrl.replace(/\/$/, "")}/student/results/download.pdf?${query}`;
     const localUri = `${FileSystem.cacheDirectory}${fileName}`;
     const downloaded = await FileSystem.downloadAsync(remoteUrl, localUri, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/pdf" },
@@ -416,39 +473,52 @@ const StudentService = {
     if (downloaded.status < 200 || downloaded.status >= 300) {
       throw new Error(`Result download failed (${downloaded.status}).`);
     }
-    if (!(await Sharing.isAvailableAsync())) {
-      throw new Error(
-        "Sharing downloaded files is not available on this device.",
-      );
-    }
 
-    // The backend currently renders this as an HTML page (Content-Type:
-    // text/html), not a real PDF, regardless of the `Accept` header above —
-    // sharing it labeled as `application/pdf` produces a file most PDF
-    // viewers can't open. Detect that and share it as what it actually is
-    // instead of trusting the `.pdf` name/extension we requested it under.
-    const contentType = (
-      downloaded.headers?.["Content-Type"] ??
-      downloaded.headers?.["content-type"] ??
-      ""
-    ).toLowerCase();
-
-    if (contentType.includes("text/html")) {
-      const htmlFileName = fileName.replace(/\.pdf$/, ".html");
-      const htmlUri = `${FileSystem.cacheDirectory}${htmlFileName}`;
-      await FileSystem.moveAsync({ from: downloaded.uri, to: htmlUri });
-      await Sharing.shareAsync(htmlUri, {
-        mimeType: "text/html",
-        dialogTitle: "Save or share result slip",
-      });
-      return { fileName: htmlFileName, localUri: htmlUri };
-    }
-
-    await Sharing.shareAsync(downloaded.uri, {
-      mimeType: "application/pdf",
-      dialogTitle: "Save or share result slip",
-    });
+    // Fetches into the cache only — the cache dir is temporary and the OS can
+    // purge it. Persisting it is a separate, explicit step (`saveToDevice`
+    // below), chosen after the fact rather than assumed, so one fetch can
+    // back either "Save to Phone" or "Share" without hitting the backend
+    // twice — the backend counts each `download.pdf` call as one use of the
+    // PIN, so re-fetching just to switch actions would burn a second use for
+    // what the student experiences as one download.
     return { fileName, localUri: downloaded.uri };
+  },
+
+  /**
+   * Persists a PDF already fetched by `downloadResult` (still sitting in the
+   * cache) to a location the student can find again later. Only called once
+   * the student explicitly picks "Save to Phone" — never automatically.
+   */
+  saveToDevice: async (result: StudentResultDownload): Promise<void> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return;
+    }
+    if (!result.localUri) {
+      throw new Error("Nothing to save — download the result again.");
+    }
+    await saveToDeviceSilently(result.localUri, result.fileName);
+  },
+
+  /**
+   * Opens the OS share sheet for a PDF already fetched by `downloadResult`.
+   * Deliberately separate from — and never called by — `downloadResult`,
+   * so saving a result never implies sharing it, and vice versa.
+   */
+  shareResult: async (localUri: string): Promise<void> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return;
+    }
+
+    if (!(await Sharing.isAvailableAsync())) {
+      throw new Error("Sharing is not available on this device.");
+    }
+
+    await Sharing.shareAsync(localUri, {
+      mimeType: "application/pdf",
+      dialogTitle: "Share result slip",
+    });
   },
 };
 
