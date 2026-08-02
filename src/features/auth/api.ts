@@ -291,6 +291,27 @@ const AuthService = {
     return response;
   },
 
+  // In-app password change for a signed-in student.
+  changePasswordStudent: async (data: {
+    currentPassword: string;
+    newPassword: string;
+  }) => {
+    if (isDemoModeEnabled) {
+      await demoDelay();
+      return { message: "Password updated successfully" };
+    }
+
+    const { data: response } = await axiosPrivate.post(
+      "/student/password/change",
+      {
+        current_password: data.currentPassword,
+        password: data.newPassword,
+        password_confirmation: data.newPassword,
+      },
+    );
+    return response;
+  },
+
   getProfile: async (role?: "student" | "parent"): Promise<User> => {
     if (isDemoModeEnabled) {
       await demoDelay(200);

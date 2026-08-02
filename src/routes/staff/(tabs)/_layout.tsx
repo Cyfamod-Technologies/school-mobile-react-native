@@ -145,7 +145,7 @@ export default function TabLayout() {
           />
         ))}
 
-        <Tabs.Screen name="profile" options={{ href: null }} />
+        <Tabs.Screen name="assignment" options={{ href: null }} />
       </Tabs>
 
       <AlertModal

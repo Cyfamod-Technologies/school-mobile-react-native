@@ -13,6 +13,7 @@ import { SelectField } from "~/components/forms/select-field";
 import { DateField } from "~/components/forms/date-field";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
+import { Modal } from "~/components/ui/modal";
 import { useThemeColors } from "~/lib/colors";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { getInitials } from "~/lib/utils/helpers";
@@ -26,7 +27,11 @@ import {
   useUpdateStudentParent,
   useUpdateStudentProfile,
 } from "~/features/student/hooks";
-import { useGetProfile } from "~/features/auth/hooks";
+import { useChangePasswordStudent, useGetProfile } from "~/features/auth/hooks";
+import {
+  changePasswordSchema,
+  type ChangePasswordFormValues,
+} from "~/features/auth/schemas";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import type { StudentProfile } from "~/features/student/types";
 import {
@@ -96,6 +101,121 @@ function diffValues<T extends Record<string, unknown>>(
   return changes;
 }
 
+function ChangePasswordSheet({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const { mutate: changePassword, isPending } = useChangePasswordStudent();
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isValid },
+  } = useForm<ChangePasswordFormValues>({
+    resolver: zodResolver(changePasswordSchema),
+    mode: "onChange",
+    defaultValues: {
+      currentPassword: "",
+      newPassword: "",
+      confirmNewPassword: "",
+    },
+  });
+
+  const onSubmit = (values: ChangePasswordFormValues) => {
+    changePassword(
+      {
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      },
+      {
+        onSuccess: () => {
+          reset();
+          onClose();
+        },
+      },
+    );
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      title="Change password"
+      description="Enter your current password and choose a new one."
+      onClose={onClose}
+    >
+      <View className="gap-4">
+        <FormField
+          control={control}
+          name="currentPassword"
+          label="Current password"
+          type="password"
+        />
+        <FormField
+          control={control}
+          name="newPassword"
+          label="New password"
+          type="password"
+        />
+        <FormField
+          control={control}
+          name="confirmNewPassword"
+          label="Confirm new password"
+          type="password"
+        />
+
+        <Button
+          onPress={handleSubmit(onSubmit)}
+          disabled={!isValid}
+          loading={isPending}
+        >
+          Update Password
+        </Button>
+      </View>
+    </Modal>
+  );
+}
+
+function SecurityCard({ onChangePassword }: { onChangePassword: () => void }) {
+  const colors = useThemeColors();
+
+  return (
+    <Card className="gap-3 rounded-[28px] p-5">
+      <Text className="text-xl font-bold text-foreground">Security</Text>
+      <Pressable
+        onPress={onChangePassword}
+        className="flex-row items-center gap-3 rounded-3xl bg-muted px-4 py-3 active:opacity-70"
+        accessibilityRole="button"
+        accessibilityLabel="Change password"
+      >
+        <View className="h-10 w-10 items-center justify-center rounded-2xl bg-card">
+          <Ionicons
+            name="lock-closed-outline"
+            size={19}
+            color={colors.foreground}
+          />
+        </View>
+        <View className="flex-1 gap-0.5">
+          <Text className="text-base font-semibold text-foreground">
+            Change password
+          </Text>
+          <Text className="text-sm text-muted-foreground">
+            Update the password used to sign in to this account.
+          </Text>
+        </View>
+        <Ionicons
+          name="chevron-forward"
+          size={18}
+          color={colors["muted-foreground"]}
+        />
+      </Pressable>
+    </Card>
+  );
+}
+
 function ProfileAvatar({
   fullName,
   imageUrl,
@@ -131,6 +251,7 @@ export default function ProfileScreen() {
   const currentProfile: StudentProfileFormValues = profile ?? EMPTY_PROFILE;
   const [isEditingPersonal, setIsEditingPersonal] = useState(false);
   const [isEditingGuardian, setIsEditingGuardian] = useState(false);
+  const [changePasswordVisible, setChangePasswordVisible] = useState(false);
 
   const setHasUnsavedChanges = useProfileEditStore(
     (s) => s.setHasUnsavedChanges,
@@ -750,6 +871,11 @@ export default function ProfileScreen() {
           />
         </View>
       </Card>
+      <SecurityCard onChangePassword={() => setChangePasswordVisible(true)} />
+      <ChangePasswordSheet
+        visible={changePasswordVisible}
+        onClose={() => setChangePasswordVisible(false)}
+      />
       <PrivacyPolicyCard />
       <LogoutCard />
     </Screen>

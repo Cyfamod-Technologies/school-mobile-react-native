@@ -238,3 +238,17 @@ export function useChangePassword() {
     },
   });
 }
+
+export function useChangePasswordStudent() {
+  return useMutation({
+    mutationFn: AuthService.changePasswordStudent,
+    onSuccess: () => {
+      notifySuccess({ message: "Password updated successfully." });
+    },
+    onError: (error) => {
+      handleApiError(error, {
+        401: () => notifyError({ message: "Current password is incorrect." }),
+      });
+    },
+  });
+}
