@@ -68,7 +68,7 @@ export function Logo({
     <View
       className={cn(
         "flex-row items-center justify-center",
-        dimensions.gap,
+        // dimensions.gap,
         className,
       )}
       accessible
