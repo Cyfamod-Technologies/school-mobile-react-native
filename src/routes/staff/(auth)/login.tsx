@@ -58,7 +58,7 @@ export default function LoginScreen() {
   return (
     <AuthShell>
       <View className="flex-col items-center gap-2">
-        <Logo size="lg" />
+        <Logo variant="icon" size="lg" />
         <View className="items-center gap-1">
           <Text className="text-2xl font-bold text-foreground">
             Welcome back
