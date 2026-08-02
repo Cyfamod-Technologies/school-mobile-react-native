@@ -46,7 +46,7 @@ const TABS: TabConfig[] = [
   // },
   {
     name: "profile",
-    title: "Bio data",
+    title: "Profile",
     icon: "person-outline",
     iconFocused: "person",
   },
@@ -145,7 +145,7 @@ export default function TabLayout() {
           />
         ))}
 
-        <Tabs.Screen name="profile" options={{ href: null }} />
+        <Tabs.Screen name="assignment" options={{ href: null }} />
       </Tabs>
 
       <AlertModal

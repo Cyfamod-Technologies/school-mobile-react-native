@@ -21,9 +21,9 @@ values in screens.
 | `app-icon-1024.png`                        | Expo/iOS application icon                    | Selected per route in `app.config.ts`                      |
 | `adaptive-icon-foreground-1024.png`        | Android adaptive icon foreground             | Selected per route; deep navy is the configured background |
 | `splash-icon-1024.png`                     | Native launch splash mark                    | Selected per route in the splash-screen plugin             |
-| `horizontal-logo-lockup.png`               | Login/auth cards and other light surfaces    | Selected by the shared `Logo` component                    |
-| `horizontal-logo-lockup-reversed.png`      | Landing splash and dark surfaces             | Use `<Logo reversed />`                                    |
-| `icon-256.png`                             | In-app icon-only brand treatment             | Use `<Logo variant="icon" />`                              |
+| `horizontal-logo-lockup.png`               | Optional wide-format collateral              | Use only in layouts explicitly designed for a wide mark    |
+| `horizontal-logo-lockup-reversed.png`      | Optional wide-format dark collateral         | Use only in layouts explicitly designed for a wide mark    |
+| `icon-256.png`                             | In-app horizontal brand row and icon-only UI | Used by `Logo`; its `icon` variant hides the text          |
 | `icon-16.png` / `icon-32.png`              | Web favicon and very small UI contexts       | `icon-32.png` is selected per route for web                |
 | `icon-64.png` / `icon-128.png`             | Future notifications, shortcuts, and docs    | Import only when a concrete use exists                     |
 | `google-play-icon-512.png`                 | Play Console store listing                   | Upload manually; do not import into application code       |
@@ -41,8 +41,9 @@ bundle.
    `assets/brand/student/`.
 2. `app.config.ts` selects the correct native icon, adaptive foreground,
    splash mark, and favicon from `EXPO_PUBLIC_ROUTE`.
-3. The shared `Logo` component selects the role-specific normal or reversed
-   lockup and preserves an icon-only option.
+3. The shared `Logo` component renders the role crest beside the app name and
+   role label, selects high-contrast text for dark surfaces, and preserves an
+   icon-only option.
 4. Theme primary, foreground, accent, ring, and auth-gradient values are
    route-aware; shared screens continue to use semantic tokens.
 
@@ -54,8 +55,8 @@ Before publishing either app:
 2. Build native staff and student previews and verify launcher masking on a
    physical Android device and an iOS simulator/device.
 3. Verify the native splash and in-app landing screen do not crop the lockup.
-4. Verify normal lockups on white auth cards and reversed lockups on dark
-   backgrounds.
+4. Verify the horizontal crest/name/role row on white auth cards and dark
+   landing backgrounds.
 5. Verify focus, buttons, badges, charts, and dark mode use the active role
    color with readable foreground text.
 6. Upload each role's 512px Play icon and 1024x500 feature graphic to its own
