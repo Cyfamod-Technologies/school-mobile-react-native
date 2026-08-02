@@ -46,7 +46,7 @@ const TABS: TabConfig[] = [
   // },
   {
     name: "profile",
-    title: "Bio data",
+    title: "Profile",
     icon: "person-outline",
     iconFocused: "person",
   },
