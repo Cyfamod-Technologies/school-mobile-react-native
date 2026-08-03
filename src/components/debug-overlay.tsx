@@ -3,7 +3,7 @@
  *
  * Floating, in-app inspector for HTTP traffic captured by the
  * axios interceptors in `config/axios.config.ts`. Rendered only on
- * dev and preview builds (gated by `isDebugOverlayEnabled` from
+ * dev builds (gated by `isDebugOverlayEnabled` from
  * `lib/debug-store.ts`).
  *
  * UX:
