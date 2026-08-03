@@ -168,48 +168,58 @@ for (const [path, label] of requiredPaths) {
   }
 }
 
-// The Expo CLI loads `.env.local` for its own subprocesses, but Gradle is
-// spawned straight from this script — and the Sentry Gradle plugin reads the
-// auth token from the environment (it is deliberately never written into
-// sentry.properties). Without this, local release builds upload no source maps
-// and the crashes they produce stay minified.
-function readEnvLocal(keys) {
-  const envPath = join(projectRoot, ".env.local");
-  if (!existsSync(envPath)) return {};
+// `.env.prod` is the single environment source for local Android release
+// builds. It is loaded explicitly because Expo does not recognize that custom
+// filename, and Gradle also needs values such as the Sentry auth token.
+function readEnvProd() {
+  const envPath = join(projectRoot, ".env.prod");
+
+  if (!existsSync(envPath)) {
+    console.error(`Production environment file was not found at ${envPath}`);
+    process.exit(1);
+  }
 
   const values = {};
   for (const line of readFileSync(envPath, "utf8").split("\n")) {
-    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(
+      line,
+    );
     if (!match) continue;
     const [, key, rawValue] = match;
-    if (!keys.includes(key) || process.env[key]) continue;
-    const value = rawValue.trim().replace(/^["']|["']$/g, "");
-    if (value) values[key] = value;
+    const trimmedValue = rawValue.trim();
+    const isQuoted =
+      (trimmedValue.startsWith('"') && trimmedValue.endsWith('"')) ||
+      (trimmedValue.startsWith("'") && trimmedValue.endsWith("'"));
+    const value = isQuoted
+      ? trimmedValue.slice(1, -1)
+      : trimmedValue.replace(/\s+#.*$/, "").trim();
+    values[key] = value;
   }
   return values;
 }
 
-const sentryEnvironment = readEnvLocal([
-  "SENTRY_AUTH_TOKEN",
-  "SENTRY_ORG",
-  `SENTRY_PROJECT_${route.toUpperCase()}`,
-]);
+const prodEnvironment = readEnvProd();
+const sentryAuthToken =
+  process.env.SENTRY_AUTH_TOKEN ?? prodEnvironment.SENTRY_AUTH_TOKEN;
 
-if (!process.env.SENTRY_AUTH_TOKEN && !sentryEnvironment.SENTRY_AUTH_TOKEN) {
+if (!sentryAuthToken) {
   console.warn(
     "SENTRY_AUTH_TOKEN is not set — this build will not upload source maps.",
   );
 }
 
 const environment = {
+  ...prodEnvironment,
   ...process.env,
-  ...sentryEnvironment,
   ANDROID_HOME: androidHome,
   ANDROID_SDK_ROOT: androidHome,
   APP_VARIANT: appVariant,
   APP_BUILD_DATE: buildDate,
   APP_BUILD_NUMBER: String(buildNumber),
   APP_VERSION: buildVersion,
+  // Prevent Expo from mixing standard `.env*` files such as `.env.local`
+  // into the explicitly loaded production environment.
+  EXPO_NO_DOTENV: "1",
   EXPO_PUBLIC_ROUTE: route,
   JAVA_HOME: javaHome,
   NODE_ENV: "production",
