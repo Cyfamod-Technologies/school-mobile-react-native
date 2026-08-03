@@ -115,7 +115,7 @@ axiosRetry(axiosInstance, {
 });
 
 // ---------------------------------------------------------------------------
-// Debug logger interceptor (dev + preview builds only)
+// Debug logger interceptor (dev builds only)
 //
 // Feeds the in-app DebugOverlay. Registered last so the response handler runs
 // after retry/logout interceptors and captures the final outcome the caller
@@ -135,7 +135,7 @@ const safeParseRequestBody = (data: unknown) => {
 };
 
 // Header names redacted from debug logs so bearer tokens / cookies are never
-// surfaced in the in-app DebugOverlay (which is enabled on preview builds too).
+// surfaced in the in-app DebugOverlay (which is enabled on dev builds too).
 const REDACTED_HEADERS = new Set([
   "authorization",
   "cookie",
