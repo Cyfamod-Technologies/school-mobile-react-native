@@ -60,6 +60,8 @@ interface DashboardStats {
 
 interface DashboardResponse {
   teacher: BackendStaff;
+  current_session?: { id: string; name?: string | null } | null;
+  current_term?: { id: string; name?: string | null } | null;
   assignments: BackendAssignment[];
   stats: DashboardStats;
 }
@@ -83,15 +85,17 @@ interface AdminUserResponse {
       school_days_in_term?: number | string;
       separate_skill_categories_by_class?: boolean;
       separate_skills_by_class?: boolean;
-      current_session?: { name?: string };
-      current_term?: { name?: string };
+      current_session?: { id?: string; name?: string };
+      current_term?: { id?: string; name?: string };
     };
     stats?: DashboardStats;
   };
 }
 
 const buildAdminDashboard = (admin: AdminUserResponse): StaffDashboard => ({
+  currentSessionId: admin.user.school?.current_session?.id ?? "",
   currentSession: admin.user.school?.current_session?.name ?? "Not set",
+  currentTermId: admin.user.school?.current_term?.id ?? "",
   currentTerm: admin.user.school?.current_term?.name ?? "Not set",
   assignedClassesCount: 0,
   subjectsCount: 0,
@@ -133,8 +137,13 @@ const buildAdminDashboard = (admin: AdminUserResponse): StaffDashboard => ({
 const buildTeacherDashboard = (data: DashboardResponse): StaffDashboard => {
   const firstAssignment = data.assignments[0];
   return {
-    currentSession: firstAssignment?.session?.name ?? "Not set",
-    currentTerm: firstAssignment?.term?.name ?? "Not set",
+    currentSessionId:
+      data.current_session?.id ?? firstAssignment?.session?.id ?? "",
+    currentSession:
+      data.current_session?.name ?? firstAssignment?.session?.name ?? "Not set",
+    currentTermId: data.current_term?.id ?? firstAssignment?.term?.id ?? "",
+    currentTerm:
+      data.current_term?.name ?? firstAssignment?.term?.name ?? "Not set",
     assignedClassesCount: data.stats.classes ?? data.assignments.length,
     subjectsCount:
       data.stats.subjects ??
@@ -222,14 +231,16 @@ const StaffService = {
             school_days_in_term?: number | string;
             separate_skill_categories_by_class?: boolean;
             separate_skills_by_class?: boolean;
-            current_session?: { name?: string };
-            current_term?: { name?: string };
+            current_session?: { id?: string; name?: string };
+            current_term?: { id?: string; name?: string };
           };
           stats?: DashboardStats;
         };
       }>("/user");
       return {
+        currentSessionId: admin.user.school?.current_session?.id ?? "",
         currentSession: admin.user.school?.current_session?.name ?? "Not set",
+        currentTermId: admin.user.school?.current_term?.id ?? "",
         currentTerm: admin.user.school?.current_term?.name ?? "Not set",
         assignedClassesCount: 0,
         subjectsCount: 0,
@@ -270,8 +281,15 @@ const StaffService = {
     }
     const firstAssignment = data.assignments[0];
     return {
-      currentSession: firstAssignment?.session?.name ?? "Not set",
-      currentTerm: firstAssignment?.term?.name ?? "Not set",
+      currentSessionId:
+        data.current_session?.id ?? firstAssignment?.session?.id ?? "",
+      currentSession:
+        data.current_session?.name ??
+        firstAssignment?.session?.name ??
+        "Not set",
+      currentTermId: data.current_term?.id ?? firstAssignment?.term?.id ?? "",
+      currentTerm:
+        data.current_term?.name ?? firstAssignment?.term?.name ?? "Not set",
       assignedClassesCount: data.stats.classes ?? data.assignments.length,
       subjectsCount:
         data.stats.subjects ??

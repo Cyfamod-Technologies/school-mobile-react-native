@@ -45,7 +45,9 @@ export interface StaffDashboardAdminStats {
 
 /** Shape returned by GET /staff/dashboard — adjust to match your backend. */
 export interface StaffDashboard {
+  currentSessionId: string;
   currentSession: string;
+  currentTermId: string;
   currentTerm: string;
   assignedClassesCount: number;
   subjectsCount: number;

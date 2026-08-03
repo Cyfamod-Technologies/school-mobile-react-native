@@ -26,11 +26,10 @@ import type {
 import {
   useClassArms,
   useClasses,
-  useSessions,
   useSubjects,
-  useTerms,
 } from "~/features/reference-data/hooks";
 import type { ReferenceOption } from "~/features/reference-data/types";
+import { useGetStaffDashboard } from "~/features/staff/hooks";
 
 const toOptions = (items?: ReferenceOption[]): SelectOption[] =>
   (items ?? []).map((item) => ({ label: item.name, value: item.id }));
@@ -60,8 +59,6 @@ const isValidScore = (value: string | undefined, maxScore: number) => {
 };
 
 export default function ResultEntryScreen() {
-  const [sessionId, setSessionId] = useState("");
-  const [termId, setTermId] = useState("");
   const [classId, setClassId] = useState("");
   const [classArmId, setClassArmId] = useState("");
   const [subjectId, setSubjectId] = useState("");
@@ -77,8 +74,10 @@ export default function ResultEntryScreen() {
   const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const seededContextRef = useRef<string | null>(null);
 
-  const { data: sessions } = useSessions();
-  const { data: terms } = useTerms(sessionId);
+  const { data: dashboard, isLoading: isLoadingDashboard } =
+    useGetStaffDashboard();
+  const sessionId = dashboard?.currentSessionId ?? "";
+  const termId = dashboard?.currentTermId ?? "";
   const { data: classes } = useClasses();
   const { data: classArms } = useClassArms(classId);
   const { data: subjects } = useSubjects();
@@ -229,28 +228,35 @@ export default function ResultEntryScreen() {
       </View>
 
       <Card className="gap-4 rounded-28 p-5">
-        <View className="flex-row gap-3">
-          <Select
-            className="flex-1"
-            label="Session"
-            value={sessionId}
-            onValueChange={(value) => {
-              setSessionId(value);
-              setTermId("");
-            }}
-            options={toOptions(sessions)}
-            placeholder="Select session"
-          />
-          <Select
-            className="flex-1"
-            label="Term"
-            value={termId}
-            onValueChange={setTermId}
-            options={toOptions(terms)}
-            placeholder="Select term"
-            disabled={!sessionId}
-          />
-        </View>
+        {isLoadingDashboard ? (
+          <View className="flex-row gap-3">
+            <Skeleton className="h-[70px] flex-1 rounded-3xl" />
+            <Skeleton className="h-[70px] flex-1 rounded-3xl" />
+          </View>
+        ) : (
+          <View className="flex-row gap-3">
+            <Input
+              containerClassName="flex-1"
+              label="Current session"
+              value={dashboard?.currentSession ?? "Not set"}
+              editable={false}
+              accessibilityLabel="Current session"
+            />
+            <Input
+              containerClassName="flex-1"
+              label="Current term"
+              value={dashboard?.currentTerm ?? "Not set"}
+              editable={false}
+              accessibilityLabel="Current term"
+            />
+          </View>
+        )}
+        {!isLoadingDashboard && (!sessionId || !termId) ? (
+          <Text className="text-xs text-destructive">
+            Ask an administrator to set the school&apos;s current session and
+            term before entering results.
+          </Text>
+        ) : null}
         <View className="flex-row gap-3">
           <Select
             className="flex-1"
