@@ -1,6 +1,7 @@
 import { Image, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useThemeColors } from "~/lib/colors";
+import { plainText } from "~/lib/utils/helpers";
 
 /**
  * A small logo + name strip indicating which school the signed-in user
@@ -16,8 +17,10 @@ export function SchoolBrandingBar({
   logoUrl?: string;
 }) {
   const colors = useThemeColors();
+  // Schools with bilingual names store them as "English<br>Arabic".
+  const displayName = plainText(name);
 
-  if (!name) return null;
+  if (!displayName) return null;
 
   return (
     <View className="mb-3 flex-row items-center gap-2.5">
@@ -32,11 +35,12 @@ export function SchoolBrandingBar({
           <Ionicons name="school-outline" size={16} color={colors.primary} />
         )}
       </View>
+      {/* Two lines so a bilingual name shows both scripts. */}
       <Text
         className="flex-1 text-sm font-bold text-foreground"
-        numberOfLines={1}
+        numberOfLines={2}
       >
-        {name}
+        {displayName}
       </Text>
     </View>
   );

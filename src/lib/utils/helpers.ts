@@ -39,6 +39,46 @@ export function capitalize(str: string) {
   return String(str[0]).toUpperCase() + String(str).slice(1);
 }
 
+/**
+ * Renders a server-supplied string that may carry light HTML as plain text.
+ * `<br>` in any form becomes a real newline, so a bilingual value like
+ * "Al-Noor Academy<br>مدرسة النور" lays out on two lines; any other tags are
+ * stripped and the common entities decoded. React Native has no HTML renderer,
+ * so without this the markup shows up literally on screen. Give any `<Text>`
+ * using this room for more than one line.
+ */
+export function plainText(value?: string | null) {
+  if (!value) return "";
+  return (
+    value
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/?[^>]+>/g, "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#0?39;|&apos;/gi, "'")
+      // Ampersand last, so "&amp;lt;" doesn't decode twice into "<".
+      .replace(/&amp;/gi, "&")
+      // Collapse padding around the break, so "Name <br /> الاسم" doesn't
+      // leave the second line indented.
+      .replace(/[ \t]*\n[ \t]*/g, "\n")
+      .replace(/\n{2,}/g, "\n")
+      .trim()
+  );
+}
+
+/**
+ * Uppercases the first letter of every word, for display of values users typed
+ * in inconsistent case (names, gender). The rest of each word is left alone so
+ * "McDonald" and "O'Brien" survive, and original spacing is preserved. Missing
+ * or blank input returns "", which `ProfileInfoRow` renders as its empty state.
+ */
+export function titleCase(str?: string | null) {
+  if (!str) return "";
+  return str.replace(/\S+/g, (word) => word[0].toUpperCase() + word.slice(1));
+}
+
 export function formatFileSize(bytes: number) {
   if (bytes === 0) return "0 Bytes";
   const k = 1024;
