@@ -73,6 +73,14 @@ export const CLASS_TEACHER_ONLY_NOTICE = {
  * `TeacherAssignmentScope::matchesContext`: the class must match, but the arm
  * only narrows the match when the *assignment* specifies one. An assignment
  * with no arm covers every arm of that class.
+ *
+ * This is a courtesy pre-check, not the security boundary —
+ * `StudentController::show` independently 403s a teacher who isn't the
+ * student's class teacher. So it denies only on *positive* evidence of denial:
+ * until the assignments are loaded (or if the request for them failed) there is
+ * nothing to check against, and denying then would put every student behind the
+ * access modal. `TeacherAssignmentScope` takes the same stance, returning true
+ * whenever it has no assignment data to judge by.
  */
 export function useCanAccessStudentDetails() {
   const isAdmin = useIsAdmin();
@@ -83,8 +91,12 @@ export function useCanAccessStudentDetails() {
     classArmId?: string;
   }) => {
     if (isAdmin || isDemoModeEnabled) return true;
+    // No assignments yet — let the request through and let the API rule on it.
+    // An *empty* `classes` is a real answer (no class-teacher role) and still
+    // denies below; only a missing dashboard is indecisive.
+    if (!dashboard) return true;
     if (!student.schoolClassId) return false;
-    return (dashboard?.classes ?? []).some(
+    return dashboard.classes.some(
       (staffClass) =>
         staffClass.isClassTeacher &&
         staffClass.classId === student.schoolClassId &&

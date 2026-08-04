@@ -224,9 +224,11 @@ export default function StudentDetailScreen() {
       classId?: string;
       classArmId?: string;
     }>();
-  const { data: student, isLoading } = useGetStaffStudentDetail(
-    studentId ?? "",
-  );
+  const {
+    data: student,
+    isLoading,
+    isError,
+  } = useGetStaffStudentDetail(studentId ?? "");
   const isAdmin = useIsAdmin();
   const { canAccess, isCheckReady } = useCanAccessStudentDetails();
 
@@ -240,11 +242,18 @@ export default function StudentDetailScreen() {
     [search, sessionId, classId, classArmId],
   );
 
-  if (isLoading || !student || !isCheckReady) {
+  // `isError` has to break the skeleton: without it a failed detail request
+  // leaves `student` undefined with `isLoading` already false, and the screen
+  // sits on the loading state forever instead of ever saying why.
+  if (!isError && (isLoading || !student || !isCheckReady)) {
     return <LoadingState />;
   }
 
-  if (!canAccess(student)) {
+  // The API is the authority on class-teacher access, so a 403 lands here as a
+  // failed request — report it as the access rule it is. Other failures get the
+  // generic notice; the query provider has already toasted the detail.
+  if (!student || !canAccess(student)) {
+    const failedToLoad = !student;
     return (
       <Screen
         variant="detail"
@@ -253,9 +262,19 @@ export default function StudentDetailScreen() {
       >
         <AlertModal
           visible
-          icon={CLASS_TEACHER_ONLY_NOTICE.icon}
-          title={CLASS_TEACHER_ONLY_NOTICE.title}
-          description={CLASS_TEACHER_ONLY_NOTICE.description}
+          icon={
+            failedToLoad ? "alert-circle-outline" : CLASS_TEACHER_ONLY_NOTICE.icon
+          }
+          title={
+            failedToLoad
+              ? "Couldn't open this student"
+              : CLASS_TEACHER_ONLY_NOTICE.title
+          }
+          description={
+            failedToLoad
+              ? "We couldn't load this student's profile. Check your connection and try again — if it keeps happening, you may not have access to this student."
+              : CLASS_TEACHER_ONLY_NOTICE.description
+          }
           actionLabel="Go back"
           onAction={() => router.back()}
         />

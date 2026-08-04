@@ -16,12 +16,9 @@ import { useGetStaffStudents } from "~/features/staff-students/hooks";
 import {
   CLASS_TEACHER_ONLY_NOTICE,
   useCanAccessStudentDetails,
+  useCurrentAcademicPeriod,
 } from "~/features/staff/hooks";
-import {
-  useClassArms,
-  useClasses,
-  useSessions,
-} from "~/features/reference-data/hooks";
+import { useClassArms, useClasses } from "~/features/reference-data/hooks";
 import type {
   StaffStudentDetail,
   StaffStudentFilters,
@@ -106,16 +103,16 @@ export default function StudentsListScreen() {
   // the same values it was handed.
   const {
     search = "",
-    sessionId = "",
     classId = "",
     classArmId = "",
   } = useLocalSearchParams<{
     search?: string;
-    sessionId?: string;
     classId?: string;
     classArmId?: string;
   }>();
-  const { data: sessions } = useSessions();
+  // The session isn't a filter the user picks — the roster is always the
+  // school's current session, shown read-only so it's clear what's in scope.
+  const { sessionId, sessionName } = useCurrentAcademicPeriod();
   const { data: classes } = useClasses();
   const { data: arms } = useClassArms(classId);
 
@@ -159,12 +156,12 @@ export default function StudentsListScreen() {
 
         <View className="gap-3">
           <View className="flex-row gap-3">
-            <Select
-              className="flex-1"
-              label="Session"
-              value={sessionId}
-              onValueChange={(value) => router.setParams({ sessionId: value })}
-              options={toOptions(sessions, "All Sessions")}
+            <Input
+              containerClassName="flex-1"
+              label="Current session"
+              value={sessionName || "Not set"}
+              editable={false}
+              accessibilityLabel="Current session"
             />
             <Select
               className="flex-1"
