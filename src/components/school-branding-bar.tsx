@@ -17,10 +17,14 @@ export function SchoolBrandingBar({
   logoUrl?: string;
 }) {
   const colors = useThemeColors();
-  // Schools with bilingual names store them as "English<br>Arabic".
-  const displayName = plainText(name);
+  // Bilingual schools store the name as "English<br>Arabic". Each part gets its
+  // own single-line <Text> rather than one two-line <Text>: with a shared
+  // clamp, a long English name that wraps would consume both lines and push the
+  // Arabic out entirely. Per-line clamping guarantees every script stays visible
+  // and lets each line follow its own writing direction.
+  const nameLines = plainText(name).split("\n").filter(Boolean);
 
-  if (!displayName) return null;
+  if (!nameLines.length) return null;
 
   return (
     <View className="mb-3 flex-row items-center gap-2.5">
@@ -35,13 +39,17 @@ export function SchoolBrandingBar({
           <Ionicons name="school-outline" size={16} color={colors.primary} />
         )}
       </View>
-      {/* Two lines so a bilingual name shows both scripts. */}
-      <Text
-        className="flex-1 text-sm font-bold text-foreground"
-        numberOfLines={2}
-      >
-        {displayName}
-      </Text>
+      <View className="flex-1">
+        {nameLines.map((line, index) => (
+          <Text
+            key={`${index}-${line}`}
+            className="text-sm font-bold text-foreground"
+            numberOfLines={1}
+          >
+            {line}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 }
