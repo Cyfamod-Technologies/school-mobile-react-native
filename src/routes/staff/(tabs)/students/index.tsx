@@ -5,7 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { Input } from "~/components/ui/input";
 import { Select, type SelectOption } from "~/components/ui/select";
-import { Badge } from "~/components/ui/badge";
+// Only used by the commented-out student status badge below.
+// import { Badge } from "~/components/ui/badge";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { AlertModal } from "~/components/ui/alert-modal";
@@ -84,10 +85,12 @@ function StudentRow({
           Parent: {student.parentName ?? "N/A"}
         </Text>
       </View>
-      <Badge
+      {/* Staff and admins don't need a student's active status surfaced here.
+          Kept for when/if it's wanted back. */}
+      {/* <Badge
         label={student.status}
         variant={student.status === "Active" ? "success" : "outline"}
-      />
+      /> */}
       <Ionicons
         name="chevron-forward"
         size={16}
