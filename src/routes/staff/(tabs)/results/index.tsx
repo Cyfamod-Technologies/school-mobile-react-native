@@ -29,7 +29,7 @@ import {
   useSubjects,
 } from "~/features/reference-data/hooks";
 import type { ReferenceOption } from "~/features/reference-data/types";
-import { useGetStaffDashboard } from "~/features/staff/hooks";
+import { useCurrentAcademicPeriod } from "~/features/staff/hooks";
 
 const toOptions = (items?: ReferenceOption[]): SelectOption[] =>
   (items ?? []).map((item) => ({ label: item.name, value: item.id }));
@@ -74,10 +74,13 @@ export default function ResultEntryScreen() {
   const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const seededContextRef = useRef<string | null>(null);
 
-  const { data: dashboard, isLoading: isLoadingDashboard } =
-    useGetStaffDashboard();
-  const sessionId = dashboard?.currentSessionId ?? "";
-  const termId = dashboard?.currentTermId ?? "";
+  const {
+    sessionId,
+    termId,
+    sessionName,
+    termName,
+    isLoading: isLoadingDashboard,
+  } = useCurrentAcademicPeriod();
   const { data: classes } = useClasses();
   const { data: classArms } = useClassArms(classId);
   const { data: subjects } = useSubjects();
@@ -238,14 +241,14 @@ export default function ResultEntryScreen() {
             <Input
               containerClassName="flex-1"
               label="Current session"
-              value={dashboard?.currentSession ?? "Not set"}
+              value={sessionName || "Not set"}
               editable={false}
               accessibilityLabel="Current session"
             />
             <Input
               containerClassName="flex-1"
               label="Current term"
-              value={dashboard?.currentTerm ?? "Not set"}
+              value={termName || "Not set"}
               editable={false}
               accessibilityLabel="Current term"
             />

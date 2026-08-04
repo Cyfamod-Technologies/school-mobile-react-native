@@ -4,6 +4,7 @@ import { notifySuccess } from "~/lib/utils/toast";
 import { handleApiError } from "~/lib/utils/error-handler";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
+import { useGetSchoolBranding } from "~/features/school/hooks";
 import StaffService from "./api";
 import {
   type StaffDashboard,
@@ -24,6 +25,37 @@ export function useGetStaffDashboard() {
     queryFn: StaffService.getDashboard,
     // enabled: !isAdmin,
   });
+}
+
+/**
+ * The school's active session/term for the signed-in staff member.
+ *
+ * `/staff/dashboard` gives teachers neither a top-level term nor a term on its
+ * assignments, so the dashboard's own term fields come back empty for every
+ * teacher. `GET /school` eager-loads `currentSession`/`currentTerm` and is open
+ * to any authenticated staff account, so it backfills whatever the dashboard
+ * is missing. Both queries are already fetched by the staff tabs, and TanStack
+ * dedupes on the query key, so this adds no extra request.
+ *
+ * `termId` gates result entry — treat an empty one as "not ready", not as a
+ * filter value.
+ */
+export function useCurrentAcademicPeriod() {
+  const { data: dashboard, isLoading: isLoadingDashboard } =
+    useGetStaffDashboard();
+  const { data: school, isLoading: isLoadingSchool } = useGetSchoolBranding();
+
+  const sessionId = dashboard?.currentSessionId || school?.currentSession?.id;
+  const termId = dashboard?.currentTermId || school?.currentTerm?.id;
+
+  return {
+    sessionId: sessionId ?? "",
+    sessionName:
+      dashboard?.currentSession || school?.currentSession?.name || "",
+    termId: termId ?? "",
+    termName: dashboard?.currentTerm || school?.currentTerm?.name || "",
+    isLoading: isLoadingDashboard || isLoadingSchool,
+  };
 }
 
 /** Copy shown when a subject-only teacher tries to open a student's details. */

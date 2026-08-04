@@ -1,11 +1,22 @@
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
-import type { ResultPageSettings, SchoolBranding } from "./types";
+import type { ResultPageSettings, SchoolBranding, SchoolPeriod } from "./types";
+
+interface BackendPeriod {
+  id?: string | null;
+  name?: string | null;
+}
 
 interface BackendSchool {
   name?: string | null;
   logo_url?: string | null;
+  current_session?: BackendPeriod | null;
+  current_term?: BackendPeriod | null;
 }
+
+/** Drops partially-populated periods so callers can trust `id` and `name`. */
+const mapPeriod = (period?: BackendPeriod | null): SchoolPeriod | undefined =>
+  period?.id && period.name ? { id: period.id, name: period.name } : undefined;
 
 interface BackendResultPageSettings {
   comment_mode?: "manual" | "range" | null;
@@ -21,15 +32,19 @@ let demoRequirePinForPdfDownload = true;
 
 const SchoolService = {
   /**
-   * Staff-side branding. `/staff/dashboard` (the teacher path) doesn't
-   * return school info, so this hits the standalone `GET /school` endpoint
-   * directly — available to every sanctum-authenticated staff/admin user
-   * regardless of role.
+   * Staff-side branding and active session/term. `/staff/dashboard` (the
+   * teacher path) doesn't return school info, so this hits the standalone
+   * `GET /school` endpoint directly — available to every
+   * sanctum-authenticated staff/admin user regardless of role.
    */
   getSchoolBranding: async (): Promise<SchoolBranding> => {
     if (isDemoModeEnabled) {
       await demoDelay(150);
-      return { name: "Bright Future Academy" };
+      return {
+        name: "Bright Future Academy",
+        currentSession: { id: "demo-session-2024", name: "2024/2025" },
+        currentTerm: { id: "demo-term-3", name: "3rd" },
+      };
     }
 
     const { data } = await axiosPrivate.get<{ school: BackendSchool }>(
@@ -38,6 +53,8 @@ const SchoolService = {
     return {
       name: data.school.name ?? "",
       logoUrl: data.school.logo_url ?? undefined,
+      currentSession: mapPeriod(data.school.current_session),
+      currentTerm: mapPeriod(data.school.current_term),
     };
   },
 

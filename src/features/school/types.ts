@@ -1,7 +1,21 @@
-/** Branding for the school the signed-in user belongs to. */
+/** A named session or term reference returned alongside the school. */
+export interface SchoolPeriod {
+  id: string;
+  name: string;
+}
+
+/**
+ * Branding for the school the signed-in user belongs to, plus the school's
+ * active session/term. `GET /school` eager-loads `currentSession`/`currentTerm`,
+ * which makes this the only term source available to teachers —
+ * `/staff/dashboard` returns neither a top-level term nor a term on its
+ * assignments. See `~/features/staff/hooks.ts`.
+ */
 export interface SchoolBranding {
   name: string;
   logoUrl?: string;
+  currentSession?: SchoolPeriod;
+  currentTerm?: SchoolPeriod;
 }
 
 /**

@@ -12,7 +12,11 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
-import { useIsAdmin, useGetStaffDashboard } from "~/features/staff/hooks";
+import {
+  useIsAdmin,
+  useGetStaffDashboard,
+  useCurrentAcademicPeriod,
+} from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
 import { useGetSchoolBranding } from "~/features/school/hooks";
@@ -31,6 +35,7 @@ export default function DashboardScreen() {
   const colors = useThemeColors();
   const { data, isLoading } = useGetStaffDashboard();
   const { data: schoolBranding } = useGetSchoolBranding();
+  const period = useCurrentAcademicPeriod();
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
   const isAdmin = useIsAdmin();
@@ -39,7 +44,10 @@ export default function DashboardScreen() {
     isLoading: isLoadingAssignments,
     isError: isAssignmentsError,
   } = useTeacherAssignments("active", !isLoading && !isAdmin);
-  const isLoadingSummary = isLoading || (!isAdmin && isLoadingAssignments);
+  // Waiting on the period too, so the hero never flashes "Term not set" while
+  // the school request that carries the term is still in flight.
+  const isLoadingSummary =
+    isLoading || period.isLoading || (!isAdmin && isLoadingAssignments);
   const adminTotalStudents = dashboard.adminStats?.totalStudents;
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
   const adminTotalParents = dashboard.adminStats?.totalParents;
@@ -111,12 +119,12 @@ export default function DashboardScreen() {
                 Current session
               </Text>
               <Text className="text-3xl font-bold text-secondary-foreground">
-                {dashboard.currentSession}
+                {period.sessionName || "Not set"}
               </Text>
             </View>
             <View className="rounded-full bg-primary px-3 py-1.5">
               <Text className="text-xs font-bold text-primary-foreground">
-                {dashboard.currentTerm} term
+                {period.termName ? `${period.termName} term` : "Term not set"}
               </Text>
             </View>
           </View>
