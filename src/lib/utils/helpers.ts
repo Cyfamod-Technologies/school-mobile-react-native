@@ -35,8 +35,15 @@ export function truncateConverter(str: string, maxLen: number) {
   return str;
 }
 
-export function capitalize(str: string) {
-  return String(str[0]).toUpperCase() + String(str).slice(1);
+/**
+ * Uppercases the first letter of every word, for display of values users typed
+ * in inconsistent case (names, gender). The rest of each word is left alone so
+ * "McDonald" and "O'Brien" survive, and original spacing is preserved. Missing
+ * or blank input returns "", which `ProfileInfoRow` renders as its empty state.
+ */
+export function capitalize(str?: string | null) {
+  if (!str) return "";
+  return str.replace(/\S+/g, (word) => word[0].toUpperCase() + word.slice(1));
 }
 
 /**
@@ -66,17 +73,6 @@ export function plainText(value?: string | null) {
       .replace(/\n{2,}/g, "\n")
       .trim()
   );
-}
-
-/**
- * Uppercases the first letter of every word, for display of values users typed
- * in inconsistent case (names, gender). The rest of each word is left alone so
- * "McDonald" and "O'Brien" survive, and original spacing is preserved. Missing
- * or blank input returns "", which `ProfileInfoRow` renders as its empty state.
- */
-export function titleCase(str?: string | null) {
-  if (!str) return "";
-  return str.replace(/\S+/g, (word) => word[0].toUpperCase() + word.slice(1));
 }
 
 export function formatFileSize(bytes: number) {

@@ -29,7 +29,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
-import { getInitials, plainText, titleCase } from "~/lib/utils/helpers";
+import { capitalize, getInitials, plainText } from "~/lib/utils/helpers";
 import {
   useGetStaffDashboard,
   useIsAdmin,
@@ -621,7 +621,7 @@ function PersonalInfoCard() {
         <View className="gap-3">
           <ProfileInfoRow
             label="Full name"
-            value={titleCase(profile.name)}
+            value={capitalize(profile.name)}
             icon="person-outline"
           />
           <ProfileInfoRow
@@ -636,7 +636,7 @@ function PersonalInfoCard() {
           />
           <ProfileInfoRow
             label="Gender"
-            value={titleCase(profile.gender)}
+            value={capitalize(profile.gender)}
             icon="person-circle-outline"
           />
           <ProfileInfoRow
@@ -821,7 +821,7 @@ export default function StaffProfileScreen() {
         <ProfileAvatar fullName={profile.name} />
         <View className="items-center">
           <Text className="text-xl font-bold text-foreground">
-            {titleCase(profile.name)}
+            {capitalize(profile.name)}
           </Text>
           {/* Two lines so a bilingual school name shows both scripts. */}
           <Text className="text-sm text-muted-foreground" numberOfLines={2}>
