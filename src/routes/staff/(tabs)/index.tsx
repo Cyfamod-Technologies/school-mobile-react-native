@@ -39,10 +39,13 @@ export default function DashboardScreen() {
   const dashboard = data ?? DEMO_STAFF_DASHBOARD;
   const firstName = dashboard.profile.name.split(" ")[0] ?? "Staff";
   const isAdmin = useIsAdmin();
+  // `data`/`isError` are only read by the commented-out "Active" hero stat
+  // below; the query stays because `isLoadingAssignments` still gates the hero
+  // skeleton and the assigned-classes card.
   const {
-    data: activeAssignments,
+    // data: activeAssignments,
     isLoading: isLoadingAssignments,
-    isError: isAssignmentsError,
+    // isError: isAssignmentsError,
   } = useTeacherAssignments("active", !isLoading && !isAdmin);
   // Waiting on the period too, so the hero never flashes "Term not set" while
   // the school request that carries the term is still in flight.
@@ -51,9 +54,9 @@ export default function DashboardScreen() {
   const adminTotalStudents = dashboard.adminStats?.totalStudents;
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
   const adminTotalParents = dashboard.adminStats?.totalParents;
-  const activeAssignmentsLabel = isAssignmentsError
-    ? "—"
-    : String(activeAssignments?.length ?? 0);
+  // const activeAssignmentsLabel = isAssignmentsError
+  //   ? "—"
+  //   : String(activeAssignments?.length ?? 0);
   const dash = (n: number | undefined) => (n === undefined ? "—" : String(n));
 
   const quickActions: { label: string; icon: Icon; onPress: () => void }[] = [
@@ -68,9 +71,9 @@ export default function DashboardScreen() {
       onPress: () => router.push("./students" as Href),
     },
     {
-      label: "Assignments",
-      icon: "library-outline",
-      onPress: () => router.push("./assignment" as Href),
+      label: "Profile",
+      icon: "person-outline",
+      onPress: () => router.push("/profile" as Href),
     },
   ];
 
@@ -148,7 +151,9 @@ export default function DashboardScreen() {
                   label="Subjects"
                   value={String(dashboard.subjectsCount)}
                 />
-                <HeroStat label="Active" value={activeAssignmentsLabel} />
+                {/* Active-assignment count isn't wanted on the overview card.
+                    Kept for when/if it's wanted back. */}
+                {/* <HeroStat label="Active" value={activeAssignmentsLabel} /> */}
               </>
             )}
           </View>
@@ -169,16 +174,13 @@ export default function DashboardScreen() {
 
       {!isAdmin && (
         <Card className="gap-4 rounded-[28px] p-5">
-          <View className="flex-row items-start justify-between gap-4">
-            <View className="flex-1 gap-1">
-              <Text className="text-xl font-bold text-foreground">
-                Assigned classes
-              </Text>
-              <Text className="text-sm text-muted-foreground">
-                Classes and subjects currently assigned to you.
-              </Text>
-            </View>
-            <Badge label={`${dashboard.assignedClassesCount} total`} />
+          <View className="gap-1">
+            <Text className="text-xl font-bold text-foreground">
+              Assigned classes
+            </Text>
+            <Text className="text-sm text-muted-foreground">
+              Classes and subjects currently assigned to you.
+            </Text>
           </View>
 
           {isLoadingSummary ? (
