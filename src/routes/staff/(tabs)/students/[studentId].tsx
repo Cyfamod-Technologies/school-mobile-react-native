@@ -263,7 +263,9 @@ export default function StudentDetailScreen() {
         <AlertModal
           visible
           icon={
-            failedToLoad ? "alert-circle-outline" : CLASS_TEACHER_ONLY_NOTICE.icon
+            failedToLoad
+              ? "alert-circle-outline"
+              : CLASS_TEACHER_ONLY_NOTICE.icon
           }
           title={
             failedToLoad
@@ -272,7 +274,7 @@ export default function StudentDetailScreen() {
           }
           description={
             failedToLoad
-              ? "We couldn't load this student's profile. Check your connection and try again — if it keeps happening, you may not have access to this student."
+              ? "We couldn't load this student's profile. Check your connection and try again. If it keeps happening, you may not have access to this student."
               : CLASS_TEACHER_ONLY_NOTICE.description
           }
           actionLabel="Go back"

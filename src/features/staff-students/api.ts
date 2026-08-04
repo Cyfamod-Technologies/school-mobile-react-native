@@ -42,10 +42,11 @@ interface BackendStudent {
   class_arm_id?: string | null;
   parent_id?: string | null;
   school_class?: {
+    id?: string | null;
     name?: string | null;
     subjects?: { name?: string }[];
   } | null;
-  class_arm?: { name?: string | null } | null;
+  class_arm?: { id?: string | null; name?: string | null } | null;
   class_section?: { name?: string | null } | null;
   blood_group?: { name?: string | null } | null;
   session?: { name?: string | null } | null;
@@ -146,8 +147,12 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
     lastName: student.last_name ?? undefined,
     currentSessionId: student.current_session_id ?? undefined,
     currentTermId: student.current_term_id ?? undefined,
-    schoolClassId: student.school_class_id ?? undefined,
-    classArmId: student.class_arm_id ?? undefined,
+    schoolClassId:
+      student.school_class_id ?? student.school_class?.id ?? undefined,
+    // The arm gates access to this student (see `useCanAccessStudentDetails`),
+    // so read it from the FK or the embedded relation — whichever the endpoint
+    // returned — rather than silently treating a present arm as absent.
+    classArmId: student.class_arm_id ?? student.class_arm?.id ?? undefined,
     parentId: student.parent_id ?? undefined,
     statusRaw: student.status ?? undefined,
   };

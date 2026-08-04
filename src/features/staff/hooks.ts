@@ -69,10 +69,17 @@ export const CLASS_TEACHER_ONLY_NOTICE = {
 /**
  * Gates access to a student's details page/data to admins and the student's
  * class teacher — a staff member only assigned as a subject teacher for that
- * class/arm can't open it. Mirrors the backend's own rule in
- * `TeacherAssignmentScope::matchesContext`: the class must match, but the arm
- * only narrows the match when the *assignment* specifies one. An assignment
- * with no arm covers every arm of that class.
+ * class/arm can't open it.
+ *
+ * Both the class *and* the arm must match the student's, so a class teacher of
+ * JSS 1 A cannot open a JSS 1 B student. This relies on `/staff/dashboard`
+ * populating `class_arm` on each assignment; it used to come back `null`, which
+ * would make this deny every student in the teacher's own class.
+ *
+ * Deliberately stricter than the backend's
+ * `TeacherAssignmentScope::matchesContext`, where a null arm on the assignment
+ * still matches every arm of the class. Being stricter than the API is safe —
+ * it can only withhold access, never grant it.
  *
  * This is a courtesy pre-check, not the security boundary —
  * `StudentController::show` independently 403s a teacher who isn't the
@@ -96,12 +103,15 @@ export function useCanAccessStudentDetails() {
     // denies below; only a missing dashboard is indecisive.
     if (!dashboard) return true;
     if (!student.schoolClassId) return false;
+    // The assignment maps a missing arm to "" and the student maps one to
+    // undefined, so normalise before comparing — otherwise "neither side has an
+    // arm" would read as a mismatch.
+    const arm = (value?: string) => value ?? "";
     return dashboard.classes.some(
       (staffClass) =>
         staffClass.isClassTeacher &&
         staffClass.classId === student.schoolClassId &&
-        (!staffClass.classArmId ||
-          staffClass.classArmId === student.classArmId),
+        arm(staffClass.classArmId) === arm(student.classArmId),
     );
   };
 
