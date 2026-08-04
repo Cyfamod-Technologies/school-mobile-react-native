@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   writeFileSync,
 } from "node:fs";
@@ -157,8 +158,6 @@ const requiredPaths = [
   [expoCli, "Project Expo CLI"],
   [join(javaHome, "bin", "java"), "Java runtime"],
   [androidHome, "Android SDK"],
-  [join(androidHome, "platforms", "android-35"), "Android SDK Platform 35"],
-  [join(androidHome, "build-tools", "35.0.0"), "Android Build Tools 35.0.0"],
 ];
 
 for (const [path, label] of requiredPaths) {
@@ -167,6 +166,47 @@ for (const [path, label] of requiredPaths) {
     process.exit(1);
   }
 }
+
+// Play requires apps to target API 36 or newer, so the SDK only has to be at
+// least that recent. Match on the major version rather than an exact
+// directory name: extension releases install as `android-36.1`, and build
+// tools move to `36.1.0`/`37.0.0`, none of which are a literal `36`/`36.0.0`.
+const MINIMUM_ANDROID_API = 36;
+
+function getInstalledMajorVersions(directory, parse) {
+  if (!existsSync(directory)) return [];
+
+  return readdirSync(directory)
+    .map(parse)
+    .filter((major) => Number.isSafeInteger(major));
+}
+
+function requireSdkComponent(directory, label, parse, installHint) {
+  const majors = getInstalledMajorVersions(directory, parse);
+
+  if (majors.some((major) => major >= MINIMUM_ANDROID_API)) return;
+
+  console.error(
+    `${label} ${MINIMUM_ANDROID_API} or newer was not found in ${directory}.\n` +
+      `Installed: ${majors.length > 0 ? majors.sort((a, b) => a - b).join(", ") : "none"}.\n` +
+      installHint,
+  );
+  process.exit(1);
+}
+
+requireSdkComponent(
+  join(androidHome, "platforms"),
+  "Android SDK Platform",
+  (name) => Number.parseInt(/^android-(\d+)/.exec(name)?.[1] ?? "", 10),
+  "Install it from Android Studio's SDK Manager (SDK Platforms tab).",
+);
+
+requireSdkComponent(
+  join(androidHome, "build-tools"),
+  "Android SDK Build Tools",
+  (name) => Number.parseInt(/^(\d+)\./.exec(name)?.[1] ?? "", 10),
+  "Install them from Android Studio's SDK Manager (SDK Tools tab).",
+);
 
 // `.env.prod` is the single environment source for local Android release
 // builds. It is loaded explicitly because Expo does not recognize that custom

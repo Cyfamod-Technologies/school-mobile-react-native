@@ -35,14 +35,15 @@ Local Android builds currently target macOS and expect:
 - Android Studio's bundled JDK at
   `/Applications/Android Studio.app/Contents/jbr/Contents/Home`.
 - Android SDK at `~/Library/Android/sdk`, unless `ANDROID_HOME` is set.
-- Android SDK Platform 35.
-- Android SDK Build Tools 35.0.0.
+- Android SDK Platform 36 or newer.
+- Android SDK Build Tools 36.0.0 or newer.
 - Accepted Android SDK licenses.
 - A configured `.env.prod` with a reachable
   `EXPO_PUBLIC_API_BASE_URL` for builds shared with other devices.
 
-The build script validates the JDK, SDK, Platform 35, and Build Tools 35.0.0
-before starting. Gradle may install additional compatible native dependencies,
+The build script validates the JDK, SDK, and the presence of a Platform and
+Build Tools of at least API 36 before starting. Newer installs satisfy it, so
+an extension release such as `android-36.1` is accepted. Gradle may install additional compatible native dependencies,
 such as the NDK or CMake, on the first build.
 
 The first build is slower because Gradle, native dependencies, and Metro caches
@@ -234,7 +235,7 @@ embedded into the JavaScript bundle and must never contain secrets.
 Inspect the package, version name, and version code with Android Build Tools:
 
 ```bash
-~/Library/Android/sdk/build-tools/35.0.0/aapt dump badging \
+~/Library/Android/sdk/build-tools/36.0.0/aapt dump badging \
   local-builds/android/preview/v1.0.2-b3-20260717/\
 cyfamod-staff-preview-v1.0.2-b3-20260717.apk
 ```
@@ -292,8 +293,8 @@ Alternatively, set `JAVA_HOME` to a compatible JDK before running the build.
 
 ### Android SDK or Build Tools not found
 
-Open Android Studio's SDK Manager and install Android SDK Platform 35 and
-Android SDK Build Tools 35.0.0. If the SDK is not under
+Open Android Studio's SDK Manager and install Android SDK Platform 36 or newer
+and Android SDK Build Tools 36.0.0 or newer. If the SDK is not under
 `~/Library/Android/sdk`, set `ANDROID_HOME` to its location.
 
 ### Gradle downloads or SDK licenses fail
