@@ -15,6 +15,7 @@ export default function DateTimeField({
   error,
   hint,
   minimumDate,
+  maximumDate,
   dateOnly = false,
 }: {
   label: string;
@@ -23,6 +24,7 @@ export default function DateTimeField({
   error?: string;
   hint?: string;
   minimumDate?: Date;
+  maximumDate?: Date;
   /** Capture a date only (no time) — outputs "yyyy-MM-dd". */
   dateOnly?: boolean;
 }) {
@@ -120,6 +122,7 @@ export default function DateTimeField({
           display={Platform.OS === "ios" ? "spinner" : "default"}
           onChange={handleChange}
           minimumDate={minimumDate}
+          maximumDate={maximumDate}
           themeVariant={theme === "dark" ? "dark" : "light"}
         />
       )}

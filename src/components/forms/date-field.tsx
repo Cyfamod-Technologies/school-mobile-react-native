@@ -12,6 +12,7 @@ interface DateFieldProps<T extends FieldValues> {
   label: string;
   hint?: string;
   minimumDate?: Date;
+  maximumDate?: Date;
   /** Capture a date only (no time) — stores "yyyy-MM-dd". */
   dateOnly?: boolean;
 }
