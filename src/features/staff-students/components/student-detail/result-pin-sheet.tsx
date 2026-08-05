@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Alert, Text, View } from "react-native";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format, parseISO } from "date-fns";
 import { Ionicons } from "@expo/vector-icons";
 import { useThemeColors } from "~/lib/colors";
 import { Modal } from "~/components/ui/modal";
@@ -19,6 +18,11 @@ import {
 } from "~/features/result-pins/hooks";
 import type { ResultPin } from "~/features/result-pins/types";
 import {
+  formatResultPinDate,
+  formatResultPinExpiry,
+  resultPinStatusVariant,
+} from "~/features/result-pins/utils";
+import {
   resultPinRequestSchema,
   type ResultPinRequestFormValues,
 } from "~/features/staff-students/schemas";
@@ -26,26 +30,9 @@ import {
 const toOptions = (items?: { id: string; name: string }[]): SelectOption[] =>
   (items ?? []).map((item) => ({ label: item.name, value: item.id }));
 
-function formatDate(value?: string) {
-  if (!value) return "—";
-  try {
-    return format(parseISO(value), "d MMM yyyy");
-  } catch {
-    return value;
-  }
-}
-
 function maskPin(pin: string) {
   if (pin.length <= 4) return pin;
   return `${pin.slice(0, 2)}${"•".repeat(pin.length - 4)}${pin.slice(-2)}`;
-}
-
-function statusVariant(status: string) {
-  if (status === "active") return "success" as const;
-  if (status === "invalidated" || status === "expired") {
-    return "destructive" as const;
-  }
-  return "outline" as const;
 }
 
 function ResultPinRow({
@@ -79,17 +66,15 @@ function ResultPinRow({
         </Text>
         <Badge
           label={resultPin.status}
-          variant={statusVariant(resultPin.status)}
+          variant={resultPinStatusVariant(resultPin.status)}
         />
       </View>
       <Text className="text-base font-bold tracking-widest text-foreground">
         {revealed ? resultPin.pin : maskPin(resultPin.pin)}
       </Text>
       <Text className="text-xs text-muted-foreground">
-        Updated {formatDate(resultPin.updatedAt)} ·{" "}
-        {resultPin.expiresAt
-          ? `Expires ${formatDate(resultPin.expiresAt)}`
-          : "No expiry"}
+        Updated {formatResultPinDate(resultPin.updatedAt)} ·{" "}
+        {formatResultPinExpiry(resultPin)}
       </Text>
       <View className="flex-row gap-2">
         <Button

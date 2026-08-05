@@ -2,7 +2,8 @@ export interface ResultPin {
   id: string;
   pin: string;
   status: string;
-  maxUsage: number;
+  /** Undefined when the server set no cap, i.e. the PIN is unlimited. */
+  maxUsage?: number;
   usageCount: number;
   expiresAt?: string;
   updatedAt?: string;

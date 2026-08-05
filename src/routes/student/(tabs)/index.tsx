@@ -124,6 +124,9 @@ export default function DashboardScreen() {
   const firstName = dashboard.profile.fullName.split(" ")[0] ?? "Student";
   const subjects = [...new Set(dashboard.subjects)];
 
+  // Assignments is deliberately absent: the feature is hidden from the tab bar
+  // for now (see the student tab layout), so a quick action would be the one
+  // way back into it.
   const quickActions: { label: string; icon: Icon; onPress: () => void }[] = [
     {
       label: "Results",
@@ -131,9 +134,9 @@ export default function DashboardScreen() {
       onPress: () => router.push("./results" as Href),
     },
     {
-      label: "Assignments",
-      icon: "library-outline",
-      onPress: () => router.push("./assignment" as Href),
+      label: "Result PINs",
+      icon: "key-outline",
+      onPress: () => router.push("./result-pins" as Href),
     },
   ];
 
@@ -215,7 +218,7 @@ export default function DashboardScreen() {
       </View>
 
       {/* Quick actions */}
-      {/* <View className="gap-3">
+      <View className="gap-3">
         <Text className="text-sm font-semibold text-muted-foreground">
           Quick actions
         </Text>
@@ -224,7 +227,7 @@ export default function DashboardScreen() {
             <QuickAction key={action.label} {...action} />
           ))}
         </View>
-      </View> */}
+      </View>
 
       {/* Assigned subjects */}
       <Card className="gap-4 rounded-[28px] p-5">

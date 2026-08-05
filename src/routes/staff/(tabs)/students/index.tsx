@@ -5,7 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { Input } from "~/components/ui/input";
 import { Select, type SelectOption } from "~/components/ui/select";
-import { Badge } from "~/components/ui/badge";
+// Only used by the commented-out student status badge below.
+// import { Badge } from "~/components/ui/badge";
 import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { AlertModal } from "~/components/ui/alert-modal";
@@ -16,12 +17,9 @@ import { useGetStaffStudents } from "~/features/staff-students/hooks";
 import {
   CLASS_TEACHER_ONLY_NOTICE,
   useCanAccessStudentDetails,
+  useCurrentAcademicPeriod,
 } from "~/features/staff/hooks";
-import {
-  useClassArms,
-  useClasses,
-  useSessions,
-} from "~/features/reference-data/hooks";
+import { useClassArms, useClasses } from "~/features/reference-data/hooks";
 import type {
   StaffStudentDetail,
   StaffStudentFilters,
@@ -87,10 +85,12 @@ function StudentRow({
           Parent: {student.parentName ?? "N/A"}
         </Text>
       </View>
-      <Badge
+      {/* Staff and admins don't need a student's active status surfaced here.
+          Kept for when/if it's wanted back. */}
+      {/* <Badge
         label={student.status}
         variant={student.status === "Active" ? "success" : "outline"}
-      />
+      /> */}
       <Ionicons
         name="chevron-forward"
         size={16}
@@ -106,16 +106,16 @@ export default function StudentsListScreen() {
   // the same values it was handed.
   const {
     search = "",
-    sessionId = "",
     classId = "",
     classArmId = "",
   } = useLocalSearchParams<{
     search?: string;
-    sessionId?: string;
     classId?: string;
     classArmId?: string;
   }>();
-  const { data: sessions } = useSessions();
+  // The session isn't a filter the user picks — the roster is always the
+  // school's current session, shown read-only so it's clear what's in scope.
+  const { sessionId, sessionName } = useCurrentAcademicPeriod();
   const { data: classes } = useClasses();
   const { data: arms } = useClassArms(classId);
 
@@ -159,12 +159,12 @@ export default function StudentsListScreen() {
 
         <View className="gap-3">
           <View className="flex-row gap-3">
-            <Select
-              className="flex-1"
-              label="Session"
-              value={sessionId}
-              onValueChange={(value) => router.setParams({ sessionId: value })}
-              options={toOptions(sessions, "All Sessions")}
+            <Input
+              containerClassName="flex-1"
+              label="Current session"
+              value={sessionName || "Not set"}
+              editable={false}
+              accessibilityLabel="Current session"
             />
             <Select
               className="flex-1"

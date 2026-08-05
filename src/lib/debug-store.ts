@@ -2,8 +2,8 @@
  * Debug Log Store
  *
  * Lightweight in-memory ring buffer of network activity, used by the
- * in-app DebugOverlay to surface request/response details on dev and
- * preview builds. Production builds bypass this entirely via
+ * in-app DebugOverlay to surface request/response details on dev
+ * builds. Production and preview builds bypass this entirely via
  * `isDebugOverlayEnabled`, so logs are never recorded.
  *
  * The store intentionally exposes a vanilla `subscribe` API so the
@@ -98,10 +98,9 @@ const variant = Constants.expoConfig?.extra?.appVariant;
  * The overlay is mounted (and the axios interceptor records logs) on:
  *   - dev client builds (`__DEV__`)
  *   - EAS `development` builds (APP_VARIANT=development)
- *   - EAS `preview` builds (APP_VARIANT=preview)
  *
- * Production builds skip everything, so there is zero runtime cost
- * and the FAB is never rendered for end users.
+ * Preview and production builds skip everything, so there is zero
+ * runtime cost and the FAB is never rendered for QA or end users.
  */
 export const isDebugOverlayEnabled: boolean =
-  !!__DEV__ || variant === "development" || variant === "preview";
+  !!__DEV__ || variant === "development";

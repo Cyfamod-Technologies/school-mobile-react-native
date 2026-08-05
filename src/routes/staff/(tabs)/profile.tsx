@@ -19,7 +19,8 @@ import { PrivacyPolicyCard } from "~/components/privacy-policy-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
 import { SelectField } from "~/components/forms/select-field";
-import { DateField } from "~/components/forms/date-field";
+// Only used by the commented-out Employment Start Date field below.
+// import { DateField } from "~/components/forms/date-field";
 import { AlertModal } from "~/components/ui/alert-modal";
 import { Modal } from "~/components/ui/modal";
 import { Button } from "~/components/ui/button";
@@ -28,7 +29,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
-import { getInitials } from "~/lib/utils/helpers";
+import { capitalize, getInitials, plainText } from "~/lib/utils/helpers";
 import {
   useGetStaffDashboard,
   useIsAdmin,
@@ -282,7 +283,9 @@ function AdminSchoolProfileCard() {
       ...profile,
       name: values.name,
       schoolName: values.schoolName,
-      email: values.email,
+      // Not `values.email` — the field is read-only, so the profile's own
+      // value is the authority regardless of what the form is holding.
+      email: profile.email,
       phone: values.phone,
       address: values.address,
       studentPortalLink: values.studentPortalLink,
@@ -363,7 +366,15 @@ function AdminSchoolProfileCard() {
           label="School name"
           type="text"
         />
-        <FormField control={control} name="email" label="Email" type="email" />
+        {/* Read-only: the email identifies the account for sign-in, so it is
+            shown for reference but cannot be edited here. The form still holds
+            the value from `resetToProfile`, and `onSave` sends `profile.email`
+            outright, so it round-trips unchanged. */}
+        <ProfileInfoRow
+          label="Email"
+          value={profile.email}
+          icon="mail-outline"
+        />
         <FormField control={control} name="phone" label="Phone" type="phone" />
         <FormField
           control={control}
@@ -531,7 +542,9 @@ function PersonalInfoCard() {
 
   const onSave = (values: StaffProfileFormValues) => {
     updateProfile(
-      { ...values, role: profile.role },
+      // Email is read-only in this form, so it comes from the profile rather
+      // than the form values.
+      { ...values, email: profile.email, role: profile.role },
       { onSuccess: () => setIsEditing(false) },
     );
   };
@@ -568,11 +581,11 @@ function PersonalInfoCard() {
             label="Full name"
             type="text"
           />
-          <FormField
-            control={control}
-            name="email"
+          {/* Read-only — see the matching note in AdminSchoolProfileCard. */}
+          <ProfileInfoRow
             label="Email"
-            type="email"
+            value={profile.email}
+            icon="mail-outline"
           />
           <FormField
             control={control}
@@ -599,12 +612,15 @@ function PersonalInfoCard() {
             label="Qualifications"
             type="text"
           />
-          <DateField
+          {/* Hidden alongside the read-only Employment start row below. The
+              form still seeds this from the profile on reset, so the stored
+              date round-trips on save rather than being cleared. */}
+          {/* <DateField
             control={control}
             name="employmentStartDate"
             label="Employment Start Date"
             dateOnly
-          />
+          /> */}
           <Button
             onPress={handleSubmit(onSave)}
             disabled={!isValid}
@@ -617,7 +633,7 @@ function PersonalInfoCard() {
         <View className="gap-3">
           <ProfileInfoRow
             label="Full name"
-            value={profile.name}
+            value={capitalize(profile.name)}
             icon="person-outline"
           />
           <ProfileInfoRow
@@ -632,7 +648,7 @@ function PersonalInfoCard() {
           />
           <ProfileInfoRow
             label="Gender"
-            value={profile.gender}
+            value={capitalize(profile.gender)}
             icon="person-circle-outline"
           />
           <ProfileInfoRow
@@ -645,11 +661,13 @@ function PersonalInfoCard() {
             value={profile.qualifications}
             icon="school-outline"
           />
-          <ProfileInfoRow
+          {/* Employment start isn't wanted on the profile card.
+              Kept for when/if it's wanted back. */}
+          {/* <ProfileInfoRow
             label="Employment start"
             value={profile.employmentStartDate}
             icon="calendar-outline"
-          />
+          /> */}
           <ProfileInfoRow
             label="Role"
             value={profile.role}
@@ -815,10 +833,13 @@ export default function StaffProfileScreen() {
         <ProfileAvatar fullName={profile.name} />
         <View className="items-center">
           <Text className="text-xl font-bold text-foreground">
-            {profile.name}
+            {capitalize(profile.name)}
           </Text>
-          <Text className="text-sm text-muted-foreground">
-            {isAdmin && profile.schoolName ? profile.schoolName : profile.email}
+          {/* Two lines so a bilingual school name shows both scripts. */}
+          <Text className="text-sm text-muted-foreground" numberOfLines={2}>
+            {isAdmin && profile.schoolName
+              ? plainText(profile.schoolName)
+              : profile.email}
           </Text>
         </View>
       </View>

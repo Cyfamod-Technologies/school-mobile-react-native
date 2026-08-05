@@ -91,7 +91,11 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
       class: student.school_class?.name ?? "",
       classArm: student.class_arm?.name ?? "",
       dateOfBirth: student.date_of_birth ?? "",
-      gender: student.gender ?? "",
+      // The backend accessor returns "Male"/"Female"/"Others", but the edit
+      // form's select options (and the write payload the API validates) are
+      // lowercase — without normalising here the select finds no matching
+      // option and renders its placeholder instead of the saved value.
+      gender: (student.gender ?? "").toLowerCase(),
       nationality: student.nationality ?? "",
       stateOfOrigin: student.state_of_origin ?? "",
       lgaOfOrigin: student.lga_of_origin ?? "",
@@ -495,7 +499,7 @@ const StudentService = {
       return;
     }
     if (!result.localUri) {
-      throw new Error("Nothing to save — download the result again.");
+      throw new Error("Nothing to save. Download the result again.");
     }
     await saveToDeviceSilently(result.localUri, result.fileName);
   },

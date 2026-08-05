@@ -16,6 +16,7 @@ ios/
 .env
 .env.local
 .env.*.local
+.env.*
 
 # Logs
 *.log
@@ -38,3 +39,5 @@ Thumbs.db
 
 k.json
 .env.local
+
+bug-reports/

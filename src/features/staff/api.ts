@@ -60,6 +60,8 @@ interface DashboardStats {
 
 interface DashboardResponse {
   teacher: BackendStaff;
+  current_session?: { id: string; name?: string | null } | null;
+  current_term?: { id: string; name?: string | null } | null;
   assignments: BackendAssignment[];
   stats: DashboardStats;
 }
@@ -83,16 +85,23 @@ interface AdminUserResponse {
       school_days_in_term?: number | string;
       separate_skill_categories_by_class?: boolean;
       separate_skills_by_class?: boolean;
-      current_session?: { name?: string };
-      current_term?: { name?: string };
+      current_session?: { id?: string; name?: string };
+      current_term?: { id?: string; name?: string };
     };
     stats?: DashboardStats;
   };
 }
 
+// Session/term fall back to "" rather than a display string like "Not set":
+// callers need to tell "absent" from "present" — both to pick their own copy
+// and because an empty term id gates result entry. Teachers get neither field
+// from `/staff/dashboard`, so `useCurrentAcademicPeriod` backfills from
+// `GET /school`.
 const buildAdminDashboard = (admin: AdminUserResponse): StaffDashboard => ({
-  currentSession: admin.user.school?.current_session?.name ?? "Not set",
-  currentTerm: admin.user.school?.current_term?.name ?? "Not set",
+  currentSessionId: admin.user.school?.current_session?.id ?? "",
+  currentSession: admin.user.school?.current_session?.name ?? "",
+  currentTermId: admin.user.school?.current_term?.id ?? "",
+  currentTerm: admin.user.school?.current_term?.name ?? "",
   assignedClassesCount: 0,
   subjectsCount: 0,
   adminStats: {
@@ -133,8 +142,12 @@ const buildAdminDashboard = (admin: AdminUserResponse): StaffDashboard => ({
 const buildTeacherDashboard = (data: DashboardResponse): StaffDashboard => {
   const firstAssignment = data.assignments[0];
   return {
-    currentSession: firstAssignment?.session?.name ?? "Not set",
-    currentTerm: firstAssignment?.term?.name ?? "Not set",
+    currentSessionId:
+      data.current_session?.id ?? firstAssignment?.session?.id ?? "",
+    currentSession:
+      data.current_session?.name ?? firstAssignment?.session?.name ?? "",
+    currentTermId: data.current_term?.id ?? firstAssignment?.term?.id ?? "",
+    currentTerm: data.current_term?.name ?? firstAssignment?.term?.name ?? "",
     assignedClassesCount: data.stats.classes ?? data.assignments.length,
     subjectsCount:
       data.stats.subjects ??
@@ -203,102 +216,11 @@ const StaffService = {
       ) {
         throw error;
       }
-      const { data: admin } = await axiosPrivate.get<{
-        student_count?: number;
-        parent_count?: number;
-        teacher_count?: number;
-        user: {
-          name?: string;
-          email?: string;
-          role?: string;
-          school?: {
-            name?: string;
-            email?: string;
-            phone?: string;
-            address?: string;
-            student_portal_link?: string;
-            logo_url?: string;
-            signature_url?: string;
-            school_days_in_term?: number | string;
-            separate_skill_categories_by_class?: boolean;
-            separate_skills_by_class?: boolean;
-            current_session?: { name?: string };
-            current_term?: { name?: string };
-          };
-          stats?: DashboardStats;
-        };
-      }>("/user");
-      return {
-        currentSession: admin.user.school?.current_session?.name ?? "Not set",
-        currentTerm: admin.user.school?.current_term?.name ?? "Not set",
-        assignedClassesCount: 0,
-        subjectsCount: 0,
-        adminStats: {
-          totalStudents:
-            admin.student_count ??
-            admin.user.stats?.total_students ??
-            admin.user.stats?.students,
-          totalStaff:
-            admin.teacher_count ??
-            admin.user.stats?.total_staff ??
-            admin.user.stats?.staff,
-          totalParents:
-            admin.parent_count ??
-            admin.user.stats?.total_parents ??
-            admin.user.stats?.parents,
-        },
-        profile: {
-          name: admin.user.name ?? "",
-          email: admin.user.email ?? "",
-          phone: admin.user.school?.phone ?? "",
-          role: admin.user.role ?? "admin",
-          address: admin.user.school?.address ?? "",
-          schoolName: admin.user.school?.name ?? "",
-          studentPortalLink: admin.user.school?.student_portal_link ?? "",
-          schoolLogoUrl: admin.user.school?.logo_url,
-          schoolSignatureUrl: admin.user.school?.signature_url,
-          schoolDaysInTerm:
-            admin.user.school?.school_days_in_term === undefined
-              ? ""
-              : String(admin.user.school.school_days_in_term),
-          separateSkillCategoriesByClass:
-            admin.user.school?.separate_skill_categories_by_class,
-          separateSkillsByClass: admin.user.school?.separate_skills_by_class,
-        },
-        classes: [],
-      };
+      const { data: admin } =
+        await axiosPrivate.get<AdminUserResponse>("/user");
+      return buildAdminDashboard(admin);
     }
-    const firstAssignment = data.assignments[0];
-    return {
-      currentSession: firstAssignment?.session?.name ?? "Not set",
-      currentTerm: firstAssignment?.term?.name ?? "Not set",
-      assignedClassesCount: data.stats.classes ?? data.assignments.length,
-      subjectsCount:
-        data.stats.subjects ??
-        new Set(
-          data.assignments.flatMap((assignment) =>
-            (assignment.subjects ?? []).map((subject) => subject.id),
-          ),
-        ).size,
-      adminStats: {
-        totalStudents: data.stats.total_students ?? data.stats.students,
-        totalStaff: data.stats.total_staff ?? data.stats.staff,
-        totalParents: data.stats.total_parents ?? data.stats.parents,
-      },
-      profile: mapProfile(data.teacher),
-      classes: data.assignments.map((assignment) => ({
-        className: assignment.class?.name ?? "Unassigned class",
-        arm: assignment.class_arm?.name ?? "",
-        session: assignment.session?.name ?? "",
-        subjects: (assignment.subjects ?? [])
-          .map((subject) => subject.name ?? "")
-          .filter(Boolean),
-        classId: assignment.class?.id ?? "",
-        classArmId: assignment.class_arm?.id ?? "",
-        classSection: assignment.class_section?.name ?? undefined,
-        isClassTeacher: assignment.is_class_teacher ?? false,
-      })),
-    };
+    return buildTeacherDashboard(data);
   },
 
   // Staff accounts are trusted — profile edits apply immediately, unlike

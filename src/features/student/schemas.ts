@@ -1,4 +1,22 @@
 import { z } from "zod";
+import { endOfDay, isValid, parseISO } from "date-fns";
+
+/**
+ * Rejects a "yyyy-MM-dd" date that falls after today. An empty string passes —
+ * the field is optional and blank means "not provided yet" — as does anything
+ * unparseable, which is left to whatever else validates the format, so a typo
+ * doesn't get reported as a date-of-birth-in-the-future error.
+ *
+ * Compared against the end of today so a birth date recorded earlier today in
+ * a timezone ahead of the device's is not treated as being in the future.
+ */
+function isNotInTheFuture(schema: z.ZodString) {
+  return schema.refine((value) => {
+    if (!value) return true;
+    const parsed = parseISO(value);
+    return !isValid(parsed) || parsed <= endOfDay(new Date());
+  }, "Date of birth cannot be in the future");
+}
 
 /**
  * Whether `pin` is required depends on the school's `require_pin_for_pdf_download`
@@ -38,7 +56,7 @@ export const studentProfileSchema = z.object({
   term: z.string(),
   class: z.string(),
   classArm: z.string(),
-  dateOfBirth: z.string(),
+  dateOfBirth: isNotInTheFuture(z.string()),
   gender: z.string(),
   nationality: z.string(),
   stateOfOrigin: z.string(),
