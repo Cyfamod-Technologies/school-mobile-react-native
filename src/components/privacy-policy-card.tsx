@@ -30,7 +30,7 @@ export function PrivacyPolicyCard() {
           Privacy policy
         </Text>
         <Text className="text-sm text-muted-foreground">
-          See how Cyfamod-SMS Staff and Cyfamod-SMS Student handle information.
+          See how Cyfamod SMS Staff and Cyfamod SMS Student handle information.
         </Text>
       </View>
       <Button

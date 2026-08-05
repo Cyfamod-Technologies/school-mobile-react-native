@@ -70,7 +70,7 @@ const ROUTE_CONFIG: Record<
 > = {
   staff: {
     bundleId: "com.cyfamod.staff",
-    appName: "Cyfamod-SMS Staff",
+    appName: "Cyfamod SMS Staff",
     scheme: "cyfamod-staff",
     slug: "cyfamod-staff-app",
     projectId: "58789254-f87a-476b-954b-ca6e24e4a096",
@@ -85,7 +85,7 @@ const ROUTE_CONFIG: Record<
   },
   student: {
     bundleId: "com.cyfamod.student",
-    appName: "Cyfamod-SMS Student",
+    appName: "Cyfamod SMS Student",
     scheme: "cyfamod-student",
     slug: "cyfamod-student-app",
     projectId: "3ca20a91-9a31-4ae2-b01a-b7a3eea54586",

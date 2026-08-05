@@ -24,3 +24,5 @@ out of scope for these planning docs.
 - [Staff Tabs And Settings Profile Correction Spec](./staff-tabs-settings-profile-correction-spec.md)
 - [Staff Alignment, Profile Back, And iOS Input Fix Spec](./staff-alignment-back-input-fix-spec.md)
 - [Staff Student Detail Read-Only Spec](./staff-student-detail-readonly-spec.md)
+- [App Update Detection Spec](./app-update-detection-spec.md) — why the update
+  modal never fires, and the options for fixing it (decision pending)
