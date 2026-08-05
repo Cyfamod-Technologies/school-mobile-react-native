@@ -32,8 +32,8 @@ Local Android builds currently target macOS and expect:
 - Node.js 20 or newer and npm.
 - Project dependencies installed with `npm install`.
 - Android Studio installed in `/Applications/Android Studio.app`.
-- Android Studio's bundled JDK at
-  `/Applications/Android Studio.app/Contents/jbr/Contents/Home`.
+- A JDK between 17 and 24, for example `brew install --cask temurin@17`.
+  Android Studio's bundled runtime is used only when it falls in that range.
 - Android SDK at `~/Library/Android/sdk`, unless `ANDROID_HOME` is set.
 - Android SDK Platform 36 or newer.
 - Android SDK Build Tools 36.0.0 or newer.
@@ -45,6 +45,11 @@ The build script validates the JDK, SDK, and the presence of a Platform and
 Build Tools of at least API 36 before starting. Newer installs satisfy it, so
 an extension release such as `android-36.1` is accepted. Gradle may install additional compatible native dependencies,
 such as the NDK or CMake, on the first build.
+
+The JDK range is not a preference. Gradle 8.14.3, which the Expo Android
+template pins, cannot run on a JVM newer than Java 24, and 17 is the version
+React Native 0.81 targets. Nothing needs to be exported: the script picks a
+supported JDK on its own, preferring `JAVA_HOME` when it points at one.
 
 The first build is slower because Gradle, native dependencies, and Metro caches
 must be populated. Later builds still run a clean Expo prebuild but can reuse
@@ -188,7 +193,7 @@ For each command, `scripts/build-android.mjs`:
 
 1. Validates the requested route (`staff` or `student`) and artifact (`apk` or
    `aab`).
-2. Resolves the Android SDK and Android Studio JDK.
+2. Resolves the Android SDK and a Gradle-compatible JDK.
 3. Reads the previous variant state and either calculates the next patch
    version or completes the current release with its missing app artifact.
 4. Exports the route, variant, version, number, and date to the Expo config.
@@ -281,15 +286,30 @@ counters and can cause version reuse.
 
 ## Troubleshooting
 
-### Java runtime not found
+### No supported JDK was found
 
-Open Android Studio once and confirm its bundled runtime exists at:
+The script lists every JDK it checked and the version each one reported. Install
+a JDK in the supported range and rerun the build:
 
-```text
-/Applications/Android Studio.app/Contents/jbr/Contents/Home
+```bash
+brew install --cask temurin@17
 ```
 
-Alternatively, set `JAVA_HOME` to a compatible JDK before running the build.
+Temurin registers itself with macOS, so the script finds it without any
+environment variable. To build against a JDK that is not registered, point
+`JAVA_HOME` at it.
+
+### Unsupported class file major version
+
+A raw Gradle failure such as `Unsupported class file major version 69` means
+Gradle started on a JVM that is too new — major version 69 is Java 25. This
+should no longer happen through `npm run apk:*` or `aab:*`, which check the JDK
+first, but it can appear when `android/gradlew` is invoked directly. Set
+`JAVA_HOME` to a JDK in the supported range for that shell.
+
+Do not fix it by editing `android/gradle.properties` or the Gradle wrapper.
+Every build runs `expo prebuild --clean`, which deletes and regenerates the
+whole `android/` directory.
 
 ### Android SDK or Build Tools not found
 
