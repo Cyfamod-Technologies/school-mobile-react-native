@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { router, Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuthStore } from "~/hooks/use-auth-store";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
 import { darkColors, lightColors } from "~/lib/colors";
@@ -36,6 +37,12 @@ const TABS: TabConfig[] = [
     icon: "document-text-outline",
     iconFocused: "document-text",
   },
+  {
+    name: "result-pins",
+    title: "Result PINs",
+    icon: "key-outline",
+    iconFocused: "key",
+  },
   // Assignments tab is swapped out for Bio data — the assignment feature
   // and routes are left in place, just unreached from the tab bar for now.
   // { name: "assignment", title: "Assignment", icon: "library-outline", iconFocused: "library" },
@@ -55,6 +62,13 @@ export default function TabLayout() {
   const showChildSwitcher = children.length > 1;
 
   const { data: dashboard } = useGetStudentDashboard();
+  // `GET /student/result-pins` resolves the student from the token and has no
+  // child-scoped variant, so a parent would only ever see an empty tab.
+  const role = useAuthStore((s) => s.role);
+  const showResultPins = role === "student";
+  const visibleTabs = TABS.filter(
+    (tab) => tab.name !== "result-pins" || showResultPins,
+  );
   const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
   const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
 
@@ -105,7 +119,7 @@ export default function TabLayout() {
           },
         }}
       >
-        {TABS.map(({ name, title, icon, iconFocused }) => (
+        {visibleTabs.map(({ name, title, icon, iconFocused }) => (
           <Tabs.Screen
             key={name}
             name={name}
@@ -159,6 +173,12 @@ export default function TabLayout() {
         {/* Kept registered but hidden from the tab bar — see the comment
           above the TABS array. Re-add an entry to TABS to bring it back. */}
         <Tabs.Screen name="assignment" options={{ href: null }} />
+
+        {/* The route still has to be registered when it's hidden, or the
+          router falls back to listing it in the tab bar with a default label. */}
+        {!showResultPins && (
+          <Tabs.Screen name="result-pins" options={{ href: null }} />
+        )}
       </Tabs>
 
       <AlertModal

@@ -6,11 +6,33 @@ This file is the internal release record. It is not the same as the public store
 
 ## How to Use This Template
 
-1. Copy this file into `docs/releases/`.
+1. Copy this file into the folder for the app being released — `docs/releases/staff/` or `docs/releases/student/`.
 2. Rename the copied file using the release naming convention below.
 3. Fill in every section before the build is submitted to a store track.
 4. Commit the release record in the same PR as the release preparation work, or in a dedicated release-record PR if the build is prepared separately.
 5. Use the public store notes section as the source for Play Store/App Store "What's new" text.
+
+## Where Release Records Live
+
+Records are filed per app, because the Staff and Student apps version and ship
+independently — each has its own Play Store listing and its own build-number
+sequence:
+
+```text
+docs/releases/
+├── RELEASE_TEMPLATE.md
+├── staff/
+│   └── v<version>-b<build-number>-<YYYYMMDD>.md
+└── student/
+    └── v<version>-b<build-number>-<YYYYMMDD>.md
+```
+
+A build number must be unique within its app's folder, not across both. The
+same version and build number appearing under `staff/` and `student/` is
+expected and is not a collision.
+
+When one change ships to both apps, write a record in each folder rather than
+one shared record, so each store upload has exactly one record to point at.
 
 ## Release Naming Convention
 

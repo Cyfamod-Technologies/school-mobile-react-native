@@ -60,6 +60,8 @@ export const QUERY_KEYS = {
   },
   resultPins: {
     byStudent: (studentId: string) => ["resultPins", studentId] as const,
+    /** The signed-in student's own PINs. Ids are uuids, so "self" can't clash. */
+    mine: ["resultPins", "self"] as const,
   },
   staffStudents: {
     ...createQueryKeys("staffStudents"),

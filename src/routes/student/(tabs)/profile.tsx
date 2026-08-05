@@ -16,7 +16,7 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Modal } from "~/components/ui/modal";
 import { useThemeColors } from "~/lib/colors";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
-import { getInitials } from "~/lib/utils/helpers";
+import { capitalize, getInitials } from "~/lib/utils/helpers";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import {
   useGetStudentDashboard,
@@ -569,7 +569,11 @@ export default function ProfileScreen() {
             </Pressable>
           )}
         </View>
-        <View className="flex-1 gap-0.5">
+        {/* Not `flex-1`: this column's height comes from its children, so a
+            child with `flex-basis: 0` has no leftover space to grow into and
+            collapses to zero height — the name and admission number render but
+            stay clipped until some later re-layout happens to reveal them. */}
+        <View className="items-center gap-0.5">
           <Text className="text-xl font-bold text-foreground">
             {visibleProfile.fullName}
           </Text>
@@ -657,6 +661,10 @@ export default function ProfileScreen() {
               control={form.control}
               name="dateOfBirth"
               label="Date of birth"
+              // Caps the picker at today so a future date can't be chosen in
+              // the first place; the schema still rejects one that arrives by
+              // any other route.
+              maximumDate={new Date()}
               dateOnly
             />
             <SelectField
@@ -726,7 +734,7 @@ export default function ProfileScreen() {
             />
             <ProfileInfoRow
               label="Gender"
-              value={currentProfile.gender}
+              value={capitalize(currentProfile.gender)}
               icon="male-female-outline"
             />
             <ProfileInfoRow

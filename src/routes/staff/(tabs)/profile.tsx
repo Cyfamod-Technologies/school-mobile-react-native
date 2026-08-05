@@ -283,7 +283,9 @@ function AdminSchoolProfileCard() {
       ...profile,
       name: values.name,
       schoolName: values.schoolName,
-      email: values.email,
+      // Not `values.email` — the field is read-only, so the profile's own
+      // value is the authority regardless of what the form is holding.
+      email: profile.email,
       phone: values.phone,
       address: values.address,
       studentPortalLink: values.studentPortalLink,
@@ -364,7 +366,15 @@ function AdminSchoolProfileCard() {
           label="School name"
           type="text"
         />
-        <FormField control={control} name="email" label="Email" type="email" />
+        {/* Read-only: the email identifies the account for sign-in, so it is
+            shown for reference but cannot be edited here. The form still holds
+            the value from `resetToProfile`, and `onSave` sends `profile.email`
+            outright, so it round-trips unchanged. */}
+        <ProfileInfoRow
+          label="Email"
+          value={profile.email}
+          icon="mail-outline"
+        />
         <FormField control={control} name="phone" label="Phone" type="phone" />
         <FormField
           control={control}
@@ -532,7 +542,9 @@ function PersonalInfoCard() {
 
   const onSave = (values: StaffProfileFormValues) => {
     updateProfile(
-      { ...values, role: profile.role },
+      // Email is read-only in this form, so it comes from the profile rather
+      // than the form values.
+      { ...values, email: profile.email, role: profile.role },
       { onSuccess: () => setIsEditing(false) },
     );
   };
@@ -569,11 +581,11 @@ function PersonalInfoCard() {
             label="Full name"
             type="text"
           />
-          <FormField
-            control={control}
-            name="email"
+          {/* Read-only — see the matching note in AdminSchoolProfileCard. */}
+          <ProfileInfoRow
             label="Email"
-            type="email"
+            value={profile.email}
+            icon="mail-outline"
           />
           <FormField
             control={control}
