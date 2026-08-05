@@ -16,7 +16,7 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Modal } from "~/components/ui/modal";
 import { useThemeColors } from "~/lib/colors";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
-import { getInitials } from "~/lib/utils/helpers";
+import { capitalize, getInitials } from "~/lib/utils/helpers";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import {
   useGetStudentDashboard,
@@ -726,7 +726,7 @@ export default function ProfileScreen() {
             />
             <ProfileInfoRow
               label="Gender"
-              value={currentProfile.gender}
+              value={capitalize(currentProfile.gender)}
               icon="male-female-outline"
             />
             <ProfileInfoRow
