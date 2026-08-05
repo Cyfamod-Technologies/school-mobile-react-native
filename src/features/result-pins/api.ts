@@ -20,7 +20,9 @@ function mapResultPin(pin: BackendResultPin): ResultPin {
     id: pin.id,
     pin: pin.pin_code ?? "",
     status: pin.status ?? "active",
-    maxUsage: pin.max_usage ?? 1,
+    // A null cap is the server saying "unlimited", so it stays undefined
+    // rather than collapsing to a number the student would read as a limit.
+    maxUsage: pin.max_usage ?? undefined,
     usageCount: pin.use_count ?? 0,
     expiresAt: pin.expires_at ?? undefined,
     updatedAt: pin.updated_at ?? undefined,
@@ -38,6 +40,23 @@ const ResultPinService = {
 
     const { data } = await axiosPrivate.get<{ data: BackendResultPin[] }>(
       `/students/${studentId}/result-pins`,
+    );
+    return data.data.map(mapResultPin);
+  },
+
+  /**
+   * The signed-in student's own PINs. Scoped by the bearer token rather than a
+   * path id, so there is no per-child variant a parent could call — see
+   * `useGetMyResultPins`. Read-only: issuing and invalidating stay staff-side.
+   */
+  getMyResultPins: async (): Promise<ResultPin[]> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return DEMO_RESULT_PINS;
+    }
+
+    const { data } = await axiosPrivate.get<{ data: BackendResultPin[] }>(
+      "/student/result-pins",
     );
     return data.data.map(mapResultPin);
   },
