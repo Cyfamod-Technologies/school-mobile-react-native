@@ -4,6 +4,7 @@ import { notifySuccess } from "~/lib/utils/toast";
 import { handleApiError } from "~/lib/utils/error-handler";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
+import { useGetSchoolBranding } from "~/features/school/hooks";
 import StaffService from "./api";
 import {
   type StaffDashboard,
@@ -26,6 +27,37 @@ export function useGetStaffDashboard() {
   });
 }
 
+/**
+ * The school's active session/term for the signed-in staff member.
+ *
+ * `/staff/dashboard` gives teachers neither a top-level term nor a term on its
+ * assignments, so the dashboard's own term fields come back empty for every
+ * teacher. `GET /school` eager-loads `currentSession`/`currentTerm` and is open
+ * to any authenticated staff account, so it backfills whatever the dashboard
+ * is missing. Both queries are already fetched by the staff tabs, and TanStack
+ * dedupes on the query key, so this adds no extra request.
+ *
+ * `termId` gates result entry — treat an empty one as "not ready", not as a
+ * filter value.
+ */
+export function useCurrentAcademicPeriod() {
+  const { data: dashboard, isLoading: isLoadingDashboard } =
+    useGetStaffDashboard();
+  const { data: school, isLoading: isLoadingSchool } = useGetSchoolBranding();
+
+  const sessionId = dashboard?.currentSessionId || school?.currentSession?.id;
+  const termId = dashboard?.currentTermId || school?.currentTerm?.id;
+
+  return {
+    sessionId: sessionId ?? "",
+    sessionName:
+      dashboard?.currentSession || school?.currentSession?.name || "",
+    termId: termId ?? "",
+    termName: dashboard?.currentTerm || school?.currentTerm?.name || "",
+    isLoading: isLoadingDashboard || isLoadingSchool,
+  };
+}
+
 /** Copy shown when a subject-only teacher tries to open a student's details. */
 export const CLASS_TEACHER_ONLY_NOTICE = {
   icon: "lock-closed-outline" as const,
@@ -37,10 +69,25 @@ export const CLASS_TEACHER_ONLY_NOTICE = {
 /**
  * Gates access to a student's details page/data to admins and the student's
  * class teacher — a staff member only assigned as a subject teacher for that
- * class/arm can't open it. Mirrors the backend's own rule in
- * `TeacherAssignmentScope::matchesContext`: the class must match, but the arm
- * only narrows the match when the *assignment* specifies one. An assignment
- * with no arm covers every arm of that class.
+ * class/arm can't open it.
+ *
+ * Both the class *and* the arm must match the student's, so a class teacher of
+ * JSS 1 A cannot open a JSS 1 B student. This relies on `/staff/dashboard`
+ * populating `class_arm` on each assignment; it used to come back `null`, which
+ * would make this deny every student in the teacher's own class.
+ *
+ * Deliberately stricter than the backend's
+ * `TeacherAssignmentScope::matchesContext`, where a null arm on the assignment
+ * still matches every arm of the class. Being stricter than the API is safe —
+ * it can only withhold access, never grant it.
+ *
+ * This is a courtesy pre-check, not the security boundary —
+ * `StudentController::show` independently 403s a teacher who isn't the
+ * student's class teacher. So it denies only on *positive* evidence of denial:
+ * until the assignments are loaded (or if the request for them failed) there is
+ * nothing to check against, and denying then would put every student behind the
+ * access modal. `TeacherAssignmentScope` takes the same stance, returning true
+ * whenever it has no assignment data to judge by.
  */
 export function useCanAccessStudentDetails() {
   const isAdmin = useIsAdmin();
@@ -51,13 +98,20 @@ export function useCanAccessStudentDetails() {
     classArmId?: string;
   }) => {
     if (isAdmin || isDemoModeEnabled) return true;
+    // No assignments yet — let the request through and let the API rule on it.
+    // An *empty* `classes` is a real answer (no class-teacher role) and still
+    // denies below; only a missing dashboard is indecisive.
+    if (!dashboard) return true;
     if (!student.schoolClassId) return false;
-    return (dashboard?.classes ?? []).some(
+    // The assignment maps a missing arm to "" and the student maps one to
+    // undefined, so normalise before comparing — otherwise "neither side has an
+    // arm" would read as a mismatch.
+    const arm = (value?: string) => value ?? "";
+    return dashboard.classes.some(
       (staffClass) =>
         staffClass.isClassTeacher &&
         staffClass.classId === student.schoolClassId &&
-        (!staffClass.classArmId ||
-          staffClass.classArmId === student.classArmId),
+        arm(staffClass.classArmId) === arm(student.classArmId),
     );
   };
 

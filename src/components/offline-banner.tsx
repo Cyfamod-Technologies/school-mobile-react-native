@@ -17,7 +17,7 @@ export function OfflineBanner() {
   return (
     <View className="absolute left-0 right-0 top-0 z-50 flex-row items-center justify-center gap-2 bg-destructive px-4 py-2">
       <Text className="text-sm font-medium text-destructive-foreground">
-        No internet connection — some features may be unavailable
+        No internet connection. Some features may be unavailable
       </Text>
     </View>
   );

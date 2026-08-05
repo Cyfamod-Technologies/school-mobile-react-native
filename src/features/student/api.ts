@@ -495,7 +495,7 @@ const StudentService = {
       return;
     }
     if (!result.localUri) {
-      throw new Error("Nothing to save — download the result again.");
+      throw new Error("Nothing to save. Download the result again.");
     }
     await saveToDeviceSilently(result.localUri, result.fileName);
   },

@@ -1,7 +1,9 @@
 import type { StaffDashboard } from "./types";
 
 export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
+  currentSessionId: "demo-session-2024",
   currentSession: "2024/2025",
+  currentTermId: "demo-term-3",
   currentTerm: "3rd",
   assignedClassesCount: 4,
   subjectsCount: 3,
