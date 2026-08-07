@@ -11,6 +11,7 @@ import { Avatar } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
+import { Skeleton } from "~/components/ui/skeleton";
 import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
 import {
@@ -29,6 +30,97 @@ function greeting() {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
+}
+
+/** Mirrors the loaded dashboard's layout so the page doesn't jump around
+ * once real data arrives — shape and rhythm carry the same information a
+ * plain "Loading…" label would, without the blank wait. */
+function DashboardSkeleton() {
+  return (
+    <Screen
+      contentContainerStyle={{ paddingBottom: 128, gap: 24 }}
+      className="bg-muted"
+      header={
+        <View className="gap-4 pb-4">
+          <View className="flex-row items-center gap-2">
+            <Skeleton className="h-8 w-8 rounded-full" />
+            <Skeleton className="h-4 w-32" />
+          </View>
+          <View className="flex-row items-center gap-3">
+            <View className="flex-1 gap-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-6 w-24 rounded-full" />
+            </View>
+            <Skeleton className="h-12 w-12 rounded-full" />
+          </View>
+        </View>
+      }
+    >
+      {/* Hero snapshot */}
+      <View
+        className="gap-5 rounded-[28px] bg-secondary p-5"
+        style={cardShadow}
+      >
+        <View className="flex-row items-start justify-between">
+          <View className="gap-2">
+            <Skeleton className="h-3 w-28 bg-white/20" />
+            <Skeleton className="h-8 w-36 bg-white/20" />
+          </View>
+          <Skeleton className="h-7 w-20 rounded-full bg-white/20" />
+        </View>
+
+        <View className="bg-secondary-foreground/10 h-px" />
+
+        <View className="flex-row gap-4">
+          {[0, 1, 2].map((key) => (
+            <View key={key} className="flex-1 gap-1.5">
+              <Skeleton className="h-4 w-12 bg-white/20" />
+              <Skeleton className="h-3 w-10 bg-white/20" />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Quick actions */}
+      <View className="gap-3">
+        <Text className="text-sm font-semibold text-muted-foreground">
+          Quick actions
+        </Text>
+        <View className="flex-row gap-3">
+          {[0, 1].map((key) => (
+            <View
+              key={key}
+              className="flex-1 items-center gap-2 rounded-2xl bg-card p-4"
+              style={cardShadow}
+            >
+              <Skeleton className="h-12 w-12 rounded-2xl" />
+              <Skeleton className="h-3 w-14" />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Assigned subjects */}
+      <Card className="gap-4 rounded-[28px] p-5">
+        <View className="flex-row items-start justify-between gap-4">
+          <View className="flex-1 gap-2">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-3 w-44" />
+          </View>
+          <Skeleton className="h-6 w-16 rounded-full" />
+        </View>
+        <View className="flex-row flex-wrap gap-2">
+          {/* NativeWind needs literal class names to generate styles, so
+              these are spelled out individually rather than built
+              dynamically from an array. */}
+          <Skeleton className="h-7 w-16 rounded-full" />
+          <Skeleton className="h-7 w-20 rounded-full" />
+          <Skeleton className="h-7 w-14 rounded-full" />
+          <Skeleton className="h-7 w-24 rounded-full" />
+        </View>
+      </Card>
+    </Screen>
+  );
 }
 
 export default function DashboardScreen() {
@@ -114,6 +206,10 @@ export default function DashboardScreen() {
     );
   }
 
+  if (isLoading && !data) {
+    return <DashboardSkeleton />;
+  }
+
   if (!data) {
     return (
       <Screen
@@ -122,16 +218,12 @@ export default function DashboardScreen() {
       >
         <Card className="gap-3 rounded-[28px] p-5">
           <Text className="text-lg font-bold text-foreground">
-            {isLoading ? "Loading dashboard…" : "Could not load dashboard"}
+            Could not load dashboard
           </Text>
-          {!isLoading && (
-            <>
-              <Text className="text-sm text-muted-foreground">
-                {error?.message || "Please try again."}
-              </Text>
-              <Button onPress={() => refetch()}>Try again</Button>
-            </>
-          )}
+          <Text className="text-sm text-muted-foreground">
+            {error?.message || "Please try again."}
+          </Text>
+          <Button onPress={() => refetch()}>Try again</Button>
         </Card>
       </Screen>
     );
