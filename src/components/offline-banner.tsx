@@ -7,7 +7,12 @@ export function OfflineBanner() {
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
-      setIsOnline(state.isConnected ?? true);
+      // `isInternetReachable` catches Wi-Fi/data that's connected but dead
+      // (captive portal, router with no upstream) — `isConnected` alone
+      // would miss that and never show the banner.
+      setIsOnline(
+        (state.isConnected ?? true) && state.isInternetReachable !== false,
+      );
     });
     return unsubscribe;
   }, []);
