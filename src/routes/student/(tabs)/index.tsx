@@ -1,5 +1,6 @@
+import { useCallback } from "react";
 import { Pressable, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import {
@@ -12,7 +13,10 @@ import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
 import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
-import { useGetStudentDashboard } from "~/features/student/hooks";
+import {
+  useGetStudentDashboard,
+  useStudentSessions,
+} from "~/features/student/hooks";
 import { useGetProfile } from "~/features/auth/hooks";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
@@ -32,6 +36,19 @@ export default function DashboardScreen() {
   const role = useAuthStore((state) => state.role);
   const { data, isLoading, error, refetch } = useGetStudentDashboard();
   const { data: parentAccount } = useGetProfile(role === "parent");
+  const { data: sessionsResult } = useStudentSessions();
+  // Default to `true` (the backend's own default) until the setting loads,
+  // matching the results screen's handling of the same flag.
+  const requirePin = sessionsResult?.requirePinForPdfDownload ?? true;
+
+  // Covers switching to this tab without ever backgrounding the app — the
+  // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
+  // only fires on an actual background/foreground transition.
+  useFocusEffect(
+    useCallback(() => {
+      refetch();
+    }, [refetch]),
+  );
 
   // if (!role) {
   //   return (
@@ -133,11 +150,17 @@ export default function DashboardScreen() {
       icon: "document-text-outline",
       onPress: () => router.push("./results" as Href),
     },
-    {
-      label: "Result PINs",
-      icon: "key-outline",
-      onPress: () => router.push("./result-pins" as Href),
-    },
+    // Hidden when the school doesn't require a result PIN — there's nothing
+    // for the student to do on that screen in that case.
+    ...(requirePin
+      ? [
+          {
+            label: "Result PINs",
+            icon: "key-outline" as Icon,
+            onPress: () => router.push("./result-pins" as Href),
+          },
+        ]
+      : []),
   ];
 
   return (

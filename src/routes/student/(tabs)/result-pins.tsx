@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { Screen } from "~/components/screen";
 import { Badge } from "~/components/ui/badge";
@@ -105,6 +106,15 @@ export default function ResultPinsScreen() {
     isError,
     refetch,
   } = useGetMyResultPins();
+
+  // Covers switching to this tab without ever backgrounding the app — the
+  // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
+  // only fires on an actual background/foreground transition.
+  useFocusEffect(
+    useCallback(() => {
+      refetch();
+    }, [refetch]),
+  );
 
   return (
     <Screen
