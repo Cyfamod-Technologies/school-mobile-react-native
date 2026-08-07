@@ -190,8 +190,16 @@ export function useUpdateStaffProfile() {
 
   return useMutation({
     mutationFn: (data: StaffProfile) => StaffService.updateProfile(data),
-    onSuccess: () => {
+    onSuccess: (profile) => {
       notifySuccess({ message: "Profile updated successfully." });
+      // Write the resolved profile in synchronously — `invalidateQueries`
+      // alone only starts a background refetch, so a caller reading the
+      // cache right after this mutation settles (e.g. to clear a "picking
+      // photo" local-preview state) would still see the pre-upload photo.
+      queryClient.setQueryData<StaffDashboard>(
+        QUERY_KEYS.staffDashboard.root,
+        (current) => (current ? { ...current, profile } : current),
+      );
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.staffDashboard.root,
       });

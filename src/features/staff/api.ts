@@ -11,6 +11,20 @@ import {
 
 let demoProfile: StaffProfile = DEMO_STAFF_DASHBOARD.profile;
 
+/**
+ * Storage paths for uploaded photos are per-user and deterministic
+ * (`appendImageFile` always uploads to the same filename), so a fresh
+ * upload's `photo_url` string is often byte-identical to the previous one —
+ * `Image`'s `{ uri }` prop wouldn't change and the new photo would never
+ * re-fetch. Append a cache-busting param so it always looks like a new URI
+ * right after an upload, without affecting the value written back to the
+ * backend on a later save.
+ */
+function cacheBustedPhotoUrl(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  return `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`;
+}
+
 function appendImageFile(
   formData: FormData,
   field: string,
@@ -239,14 +253,20 @@ const StaffService = {
 
     try {
       let response: { data: BackendStaff };
-      if (isLocalImageUri(data.photoUrl)) {
+      const isPhotoUpload = isLocalImageUri(data.photoUrl);
+      if (isPhotoUpload) {
         const formData = new FormData();
         // Laravel often ignores multipart bodies on PUT; method-spoof via POST.
         formData.append("_method", "PUT");
         for (const [key, value] of Object.entries(profilePayload(data))) {
           if (value != null) formData.append(key, String(value));
         }
-        appendImageFile(formData, "photo_url", data.photoUrl, "staff-photo");
+        appendImageFile(
+          formData,
+          "photo_url",
+          data.photoUrl as string,
+          "staff-photo",
+        );
         ({ data: response } = await axiosPrivate.post("/staff/me", formData, {
           headers: { "Content-Type": "multipart/form-data" },
         }));
@@ -256,7 +276,10 @@ const StaffService = {
           profilePayload(data),
         ));
       }
-      return mapProfile(response.data);
+      const profile = mapProfile(response.data);
+      return isPhotoUpload
+        ? { ...profile, photoUrl: cacheBustedPhotoUrl(profile.photoUrl) }
+        : profile;
     } catch (error) {
       if (!isAxiosError(error) || error.response?.status !== 404) throw error;
 
@@ -275,13 +298,19 @@ const StaffService = {
       let response: {
         user: { name?: string; email?: string; photo_url?: string | null };
       };
-      if (isLocalImageUri(data.photoUrl)) {
+      const isPhotoUpload = isLocalImageUri(data.photoUrl);
+      if (isPhotoUpload) {
         const formData = new FormData();
         formData.append("_method", "PUT");
         for (const [key, value] of Object.entries(adminFields)) {
           if (value != null) formData.append(key, String(value));
         }
-        appendImageFile(formData, "photo_url", data.photoUrl, "staff-photo");
+        appendImageFile(
+          formData,
+          "photo_url",
+          data.photoUrl as string,
+          "staff-photo",
+        );
         ({ data: response } = await axiosPrivate.post("/user", formData, {
           headers: { "Content-Type": "multipart/form-data" },
         }));
@@ -289,11 +318,12 @@ const StaffService = {
         ({ data: response } = await axiosPrivate.put("/user", adminFields));
       }
 
+      const photoUrl = response.user.photo_url ?? data.photoUrl;
       return {
         ...data,
         name: response.user.name ?? data.name,
         email: response.user.email ?? data.email,
-        photoUrl: response.user.photo_url ?? data.photoUrl,
+        photoUrl: isPhotoUpload ? cacheBustedPhotoUrl(photoUrl) : photoUrl,
         role: "admin",
       };
     }

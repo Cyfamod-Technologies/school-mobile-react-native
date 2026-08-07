@@ -288,6 +288,7 @@ const StudentService = {
     }
 
     const next = { ...current, ...changes };
+    const isPhotoUpload = isLocalImageUri(changes.profileImageUrl);
     const studentChanged = [
       "fullName",
       "address",
@@ -358,7 +359,23 @@ const StudentService = {
     }
 
     await Promise.all(requests);
-    return StudentService.getDashboard();
+    const dashboard = await StudentService.getDashboard();
+    // Upload storage paths are per-user and deterministic, so a fresh
+    // photo's `profileImageUrl` is often byte-identical to the previous
+    // one — `Image`'s `{ uri }` prop wouldn't change and the new photo
+    // would never re-fetch. Append a cache-busting param so it always
+    // looks like a new URI right after an upload.
+    return isPhotoUpload && dashboard.profile.profileImageUrl
+      ? {
+          ...dashboard,
+          profile: {
+            ...dashboard.profile,
+            profileImageUrl: `${dashboard.profile.profileImageUrl}${
+              dashboard.profile.profileImageUrl.includes("?") ? "&" : "?"
+            }v=${Date.now()}`,
+          },
+        }
+      : dashboard;
   },
 
   getSessions: async (): Promise<StudentSessionsResult> => {

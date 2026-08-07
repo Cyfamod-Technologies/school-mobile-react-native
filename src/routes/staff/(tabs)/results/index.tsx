@@ -313,8 +313,8 @@ export default function ResultEntryScreen() {
           )}
           {!isLoadingDashboard && (!sessionId || !termId) ? (
             <Text className="text-xs text-destructive">
-              Ask an administrator to set the school&apos;s current session
-              and term before entering results.
+              Ask an administrator to set the school&apos;s current session and
+              term before entering results.
             </Text>
           ) : null}
           <View className="flex-row gap-3">
@@ -396,12 +396,20 @@ export default function ResultEntryScreen() {
           </Card>
 
           {!canEdit && (
-            <Card className="border border-warning bg-warning/10">
-              <Text className="text-xs text-warning">
-                You&apos;re not assigned to teach this subject in this
-                class/arm, so results are shown for viewing only.
-              </Text>
-            </Card>
+            <View className="flex-row items-center gap-3 !rounded-2xl border border-zinc-300 bg-zinc-100 p-4 shadow-none">
+              <View className="h-11 w-11 items-center justify-center rounded-2xl bg-card">
+                <Ionicons name="eye-outline" size={22} color={colors.primary} />
+              </View>
+              <View className="flex-1 gap-0.5">
+                <Text className="text-sm font-bold text-foreground">
+                  View only
+                </Text>
+                <Text className="text-xs leading-5 text-muted-foreground">
+                  You&apos;re not assigned to teach this subject in this
+                  class/arm, so results are shown for viewing only.
+                </Text>
+              </View>
+            </View>
           )}
           {isLoading ? (
             <>
