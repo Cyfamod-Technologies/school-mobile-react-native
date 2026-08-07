@@ -1,21 +1,52 @@
-name: CI
+name: CI — Dev Branch Checks
 
 on:
+  push:
+    branches:
+      - dev
   pull_request:
     branches:
+      - dev
       - main
+  # Allow anyone to manually kick off a test APK/AAB build on any branch
+  workflow_dispatch:
+    inputs:
+      route:
+        description: "App route to build"
+        required: true
+        default: "staff"
+        type: choice
+        options:
+          - staff
+          - student
+      artifact:
+        description: "Artifact type (apk = direct install, aab = Play Store format)"
+        required: true
+        default: "apk"
+        type: choice
+        options:
+          - apk
+          - aab
 
 jobs:
-  ci:
-    name: CI checks
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Job 1: Fast quality checks — runs on every push/PR to dev and main
+  # Completes in ~1 minute. No native build tooling required.
+  # ─────────────────────────────────────────────────────────────────────────────
+  quality:
+    name: "Quality Checks (lint · format · typecheck)"
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: "npm"
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -28,3 +59,74 @@ jobs:
 
       - name: Type-check
         run: npm run typecheck
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Job 2: Manual test build — only runs when triggered via workflow_dispatch
+  # Use this when you want a real APK/AAB without waiting on EAS or your laptop.
+  # ─────────────────────────────────────────────────────────────────────────────
+  build-android-test:
+    name: "Test Build — Android ${{ github.event.inputs.route }} (${{ github.event.inputs.artifact }})"
+    runs-on: ubuntu-latest
+    # Only execute this job when manually triggered, not on every push
+    if: github.event_name == 'workflow_dispatch'
+    # Quality checks must pass before we spend time on a native build
+    needs: quality
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 35 & Build Tools
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run Android build script
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
+          SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+        run: |
+          node scripts/build-android.mjs \
+            "${{ github.event.inputs.route }}" \
+            "${{ github.event.inputs.artifact }}"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          # Artifact is named so you can tell exactly what it is from the Actions UI
+          name: "cyfamod-${{ github.event.inputs.route }}-${{ github.event.inputs.artifact }}-${{ github.sha }}"
+          path: local-builds/android/**/*.${{ github.event.inputs.artifact }}
+          # Keep test builds for 14 days to avoid storage bloat
+          retention-days: 14
