@@ -884,9 +884,15 @@ export default function StaffProfileScreen() {
 
     const uri = result.assets[0].uri;
     setPendingPhotoUrl(uri);
+    // Keep showing the locally-picked image after the mutation succeeds —
+    // `useUpdateStaffProfile`'s onSuccess only *starts* a background
+    // dashboard refetch via invalidateQueries, it doesn't wait for it, so
+    // clearing this on success (or onSettled) races that refetch and
+    // flashes back to the stale/blank avatar until it resolves. Only clear
+    // it on error, so the user can see what failed to save and retry.
     updateProfile(
       { ...profile, photoUrl: uri },
-      { onSettled: () => setPendingPhotoUrl(undefined) },
+      { onError: () => setPendingPhotoUrl(undefined) },
     );
   };
 
