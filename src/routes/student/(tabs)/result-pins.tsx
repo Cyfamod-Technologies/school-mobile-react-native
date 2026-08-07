@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { Screen } from "~/components/screen";
+import { BackButton } from "~/components/back-button";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -121,7 +122,8 @@ export default function ResultPinsScreen() {
       contentContainerStyle={{ paddingBottom: 128, gap: 16 }}
       className="bg-muted"
       header={
-        <View className="gap-1 pb-4">
+        <View className="gap-2 pb-4">
+          <BackButton />
           <Text className="text-3xl font-bold text-foreground">
             Result PINs
           </Text>
