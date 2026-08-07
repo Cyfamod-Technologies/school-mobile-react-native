@@ -471,11 +471,37 @@ const StudentService = {
   },
 
   /**
-   * `GET /student/results/download.pdf` now validates `pin_code` itself
+   * Validates a result PIN — ownership, session/term match, active, not
+   * expired, usage limit not reached — without consuming a use of it. Called
+   * before `downloadResult` below so a bad PIN gets the API's own error
+   * message instead of `download.pdf`'s bare status code, and so a rejected
+   * PIN never reaches (or burns a use against) the download endpoint.
+   */
+  previewResult: async ({
+    session,
+    term,
+    pin,
+  }: ValidateResultParams): Promise<void> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return;
+    }
+
+    await axiosPrivate.post("/student/results/preview", {
+      session_id: session,
+      term_id: term,
+      pin_code: pin.trim(),
+    });
+  },
+
+  /**
+   * `GET /student/results/download.pdf` also validates `pin_code` itself
    * (active/expired/usage-limit) whenever the school requires one — see
    * `require_pin_for_pdf_download` in `GET /student/sessions`'s `meta` and
    * `GET /settings/result-page`. When a school has turned that requirement
-   * off, `pin_code` is accepted but optional.
+   * off, `pin_code` is accepted but optional. `previewResult` above still
+   * runs first whenever a PIN was entered, since this endpoint only returns
+   * a bare HTTP status on rejection, not the API's actual error message.
    */
   downloadResult: async ({
     session,
@@ -493,6 +519,10 @@ const StudentService = {
     if (isDemoModeEnabled) {
       await demoDelay(450);
       return { fileName };
+    }
+
+    if (pin.trim()) {
+      await StudentService.previewResult({ session, term, pin });
     }
 
     const baseUrl = await getApiBaseUrl();
