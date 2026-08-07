@@ -25,6 +25,22 @@ export interface ValidateResultParams {
   session: string;
   term: string;
   pin: string;
+  // Human-readable labels for the downloaded file's name — `session`/`term`
+  // above are ids, not something a student would recognize in their Files
+  // app. Optional so callers that don't have them yet still get a working
+  // (if less readable) filename.
+  studentName?: string;
+  sessionName?: string;
+  termName?: string;
+}
+
+/** Filesystem-safe: strips characters that are invalid or awkward in a
+ * downloaded filename, without needing to know the target OS's exact rules. */
+function sanitizeForFilename(value: string): string {
+  return value
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 interface BackendParent {
@@ -465,8 +481,14 @@ const StudentService = {
     session,
     term,
     pin,
+    studentName,
+    sessionName,
+    termName,
   }: ValidateResultParams): Promise<StudentResultDownload> => {
-    const fileName = `student-result-${session}-${term}.pdf`;
+    const fileName =
+      studentName && sessionName && termName
+        ? `${sanitizeForFilename(studentName)}-${sanitizeForFilename(sessionName)}-${sanitizeForFilename(termName)}-term.pdf`
+        : `student-result-${session}-${term}-term.pdf`;
 
     if (isDemoModeEnabled) {
       await demoDelay(450);

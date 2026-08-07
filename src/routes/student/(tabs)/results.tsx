@@ -103,9 +103,23 @@ export default function ResultsScreen() {
   // that one fetch — neither choice re-hits the backend, since the backend
   // counts each download as one use of the PIN.
   const handleDownload = (values: ResultRequestFormValues) => {
-    downloadResult.mutate(values, {
-      onSuccess: () => setShowDownloadOptions(true),
-    });
+    const selectedSession = sessions?.find(
+      (session) => session.id === values.session,
+    );
+    const selectedTerm = selectedSession?.terms.find(
+      (term) => term.id === values.term,
+    );
+    downloadResult.mutate(
+      {
+        ...values,
+        studentName: dashboard?.profile.fullName,
+        sessionName: selectedSession?.name,
+        termName: selectedTerm?.name,
+      },
+      {
+        onSuccess: () => setShowDownloadOptions(true),
+      },
+    );
   };
 
   const handleSaveToPhone = () => {
