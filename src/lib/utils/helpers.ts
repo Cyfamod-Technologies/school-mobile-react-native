@@ -152,6 +152,13 @@ export function debounce<T extends (...args: any[]) => any>(
   };
 }
 
+/** Whether a picked-image URI still points at a local file, not an
+ * already-uploaded remote URL — determines whether a profile-photo save
+ * needs to multipart-upload it. */
+export function isLocalImageUri(uri?: string): uri is string {
+  return Boolean(uri && /^(file|content|ph):/i.test(uri));
+}
+
 export function getInitials(...texts: (string | undefined)[]): string {
   const validTexts = texts
     .filter((text): text is string => Boolean(text?.trim()))

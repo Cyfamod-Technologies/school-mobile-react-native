@@ -4,10 +4,12 @@ import {
   QueryClientProvider,
   MutationCache,
   focusManager,
+  onlineManager,
 } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useEffect, type ReactNode } from "react";
 import { AppState, type AppStateStatus } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
 import * as Sentry from "@sentry/react-native";
 import {
   handleApiError,
@@ -96,6 +98,13 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// RN doesn't fire the browser online/offline events onlineManager defaults
+// to listening for, so without this, paused/failed queries never learn
+// connectivity was restored and require an app restart to retry.
+onlineManager.setEventListener((setOnline) =>
+  NetInfo.addEventListener((state) => setOnline(!!state.isConnected)),
+);
 
 function onAppStateChange(status: AppStateStatus) {
   focusManager.setFocused(status === "active");

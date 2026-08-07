@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import { axiosPrivate } from "~/lib/config/axios";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
+import { isLocalImageUri } from "~/lib/utils/helpers";
 import { DEMO_STAFF_DASHBOARD } from "./demo-data";
 import {
   type StaffDashboard,
@@ -35,6 +36,7 @@ interface BackendStaff {
   gender?: string | null;
   qualifications?: string | null;
   employment_start_date?: string | null;
+  photo_url?: string | null;
 }
 
 interface BackendAssignment {
@@ -74,6 +76,7 @@ interface AdminUserResponse {
     name?: string;
     email?: string;
     role?: string;
+    photo_url?: string | null;
     school?: {
       name?: string;
       email?: string;
@@ -126,6 +129,7 @@ const buildAdminDashboard = (admin: AdminUserResponse): StaffDashboard => ({
     address: admin.user.school?.address ?? "",
     schoolName: admin.user.school?.name ?? "",
     studentPortalLink: admin.user.school?.student_portal_link ?? "",
+    photoUrl: admin.user.photo_url ?? undefined,
     schoolLogoUrl: admin.user.school?.logo_url,
     schoolSignatureUrl: admin.user.school?.signature_url,
     schoolDaysInTerm:
@@ -186,6 +190,7 @@ const mapProfile = (staff: BackendStaff): StaffProfile => ({
   gender: staff.gender ?? undefined,
   qualifications: staff.qualifications ?? undefined,
   employmentStartDate: staff.employment_start_date ?? undefined,
+  photoUrl: staff.photo_url ?? undefined,
 });
 
 const profilePayload = (profile: StaffProfile) => ({
@@ -233,15 +238,29 @@ const StaffService = {
     }
 
     try {
-      const { data: response } = await axiosPrivate.put<{
-        data: BackendStaff;
-      }>("/staff/me", profilePayload(data));
+      let response: { data: BackendStaff };
+      if (isLocalImageUri(data.photoUrl)) {
+        const formData = new FormData();
+        // Laravel often ignores multipart bodies on PUT; method-spoof via POST.
+        formData.append("_method", "PUT");
+        for (const [key, value] of Object.entries(profilePayload(data))) {
+          if (value != null) formData.append(key, String(value));
+        }
+        appendImageFile(formData, "photo_url", data.photoUrl, "staff-photo");
+        ({ data: response } = await axiosPrivate.post("/staff/me", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        }));
+      } else {
+        ({ data: response } = await axiosPrivate.put(
+          "/staff/me",
+          profilePayload(data),
+        ));
+      }
       return mapProfile(response.data);
     } catch (error) {
       if (!isAxiosError(error) || error.response?.status !== 404) throw error;
-      const { data: response } = await axiosPrivate.put<{
-        user: { name?: string; email?: string };
-      }>("/user", {
+
+      const adminFields = {
         name: data.name,
         school_name: data.schoolName,
         email: data.email,
@@ -251,11 +270,30 @@ const StaffService = {
         school_days_in_term: data.schoolDaysInTerm,
         separate_skill_categories_by_class: data.separateSkillCategoriesByClass,
         separate_skills_by_class: data.separateSkillsByClass,
-      });
+      };
+
+      let response: {
+        user: { name?: string; email?: string; photo_url?: string | null };
+      };
+      if (isLocalImageUri(data.photoUrl)) {
+        const formData = new FormData();
+        formData.append("_method", "PUT");
+        for (const [key, value] of Object.entries(adminFields)) {
+          if (value != null) formData.append(key, String(value));
+        }
+        appendImageFile(formData, "photo_url", data.photoUrl, "staff-photo");
+        ({ data: response } = await axiosPrivate.post("/user", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        }));
+      } else {
+        ({ data: response } = await axiosPrivate.put("/user", adminFields));
+      }
+
       return {
         ...data,
         name: response.user.name ?? data.name,
         email: response.user.email ?? data.email,
+        photoUrl: response.user.photo_url ?? data.photoUrl,
         role: "admin",
       };
     }

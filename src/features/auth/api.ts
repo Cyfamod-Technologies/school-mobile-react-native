@@ -10,6 +10,7 @@ import {
   getSchoolApiEndpoints,
   saveSelectedApiBaseUrl,
   type SchoolApiEndpoint,
+  type SchoolApiType,
 } from "~/lib/config/api-base-url";
 import type {
   FindAccountDTO,
@@ -64,7 +65,15 @@ function systemRoleOf(user: LoginResponse["user"]): string | undefined {
 
 export class AccountLookupConfigurationError extends Error {}
 export class AccountLookupAmbiguousError extends Error {}
-export class AccountLookupUnavailableError extends Error {}
+export class AccountLookupUnavailableError extends Error {
+  constructor(
+    message: string,
+    public readonly failedEndpointTypes: SchoolApiType[],
+    public readonly totalEndpointCount: number,
+  ) {
+    super(message);
+  }
+}
 
 interface AccountLookupResult {
   endpoint: SchoolApiEndpoint;
@@ -159,8 +168,15 @@ const AuthService = {
     }
 
     if (results.some((result) => result.status === "rejected")) {
+      const failedEndpointTypes = results
+        .map((result, index) =>
+          result.status === "rejected" ? endpoints[index].type : null,
+        )
+        .filter((type): type is SchoolApiType => type !== null);
       throw new AccountLookupUnavailableError(
         "One or more school APIs could not be reached.",
+        failedEndpointTypes,
+        endpoints.length,
       );
     }
 

@@ -13,7 +13,7 @@ export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
     phone: "+234-000-000-0000",
     role: "Teacher",
     address: "Not specified",
-    gender: "Female",
+    gender: "female",
     qualifications: "B.Ed., M.Ed.",
     employmentStartDate: "2021-11-13",
   },

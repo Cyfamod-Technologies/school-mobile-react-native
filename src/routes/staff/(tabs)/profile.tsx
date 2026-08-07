@@ -24,7 +24,7 @@ import { SelectField } from "~/components/forms/select-field";
 import { AlertModal } from "~/components/ui/alert-modal";
 import { Modal } from "~/components/ui/modal";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
+import { Card, cardShadow } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
@@ -55,16 +55,57 @@ import {
 } from "~/features/auth/schemas";
 
 const GENDER_OPTIONS = [
-  { label: "Female", value: "Female" },
-  { label: "Male", value: "Male" },
+  { label: "Female", value: "female" },
+  { label: "Male", value: "male" },
 ];
 
-function ProfileAvatar({ fullName }: { fullName: string }) {
+function ProfileAvatar({
+  fullName,
+  imageUrl,
+  onPress,
+  isUploading,
+}: {
+  fullName: string;
+  imageUrl?: string;
+  onPress?: () => void;
+  isUploading?: boolean;
+}) {
+  const colors = useThemeColors();
+
   return (
-    <View className="bg-primary/20 h-28 w-28 items-center justify-center rounded-full border-4 border-card">
-      <Text className="text-3xl font-bold text-foreground">
-        {getInitials(fullName)}
-      </Text>
+    <View>
+      <View className="h-28 w-28 items-center justify-center overflow-hidden rounded-full border-4 border-card bg-primary/20">
+        {imageUrl ? (
+          <Image
+            source={{ uri: imageUrl }}
+            className="h-full w-full"
+            resizeMode="cover"
+          />
+        ) : (
+          <Text className="text-3xl font-bold text-foreground">
+            {getInitials(fullName)}
+          </Text>
+        )}
+      </View>
+      {onPress && (
+        <Pressable
+          onPress={onPress}
+          disabled={isUploading}
+          className="absolute bottom-0 right-0 h-11 w-11 items-center justify-center rounded-2xl bg-card"
+          style={cardShadow}
+          accessibilityLabel="Choose profile image"
+        >
+          {isUploading ? (
+            <ActivityIndicator size="small" color={colors.foreground} />
+          ) : (
+            <Ionicons
+              name="camera-outline"
+              size={21}
+              color={colors.foreground}
+            />
+          )}
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -815,6 +856,40 @@ export default function StaffProfileScreen() {
   const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 
+  const { mutate: updateProfile, isPending: isUploadingPhoto } =
+    useUpdateStaffProfile();
+  const [pendingPhotoUrl, setPendingPhotoUrl] = useState<string | undefined>(
+    undefined,
+  );
+
+  const pickProfilePhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!permission.granted) {
+      Alert.alert(
+        "Permission needed",
+        "Allow photo access to update your profile image.",
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+      mediaTypes: ["images"],
+    });
+
+    if (result.canceled || !result.assets[0]?.uri) return;
+
+    const uri = result.assets[0].uri;
+    setPendingPhotoUrl(uri);
+    updateProfile(
+      { ...profile, photoUrl: uri },
+      { onSettled: () => setPendingPhotoUrl(undefined) },
+    );
+  };
+
   return (
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
@@ -830,7 +905,12 @@ export default function StaffProfileScreen() {
       /> */}
 
       <View className="items-center gap-4">
-        <ProfileAvatar fullName={profile.name} />
+        <ProfileAvatar
+          fullName={profile.name}
+          imageUrl={pendingPhotoUrl ?? profile.photoUrl}
+          onPress={pickProfilePhoto}
+          isUploading={isUploadingPhoto}
+        />
         <View className="items-center">
           <Text className="text-xl font-bold text-foreground">
             {capitalize(profile.name)}

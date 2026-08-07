@@ -368,6 +368,8 @@ export default function StudentDetailScreen() {
       />
       <SkillsBehaviorSheet
         studentId={student.id}
+        currentSessionId={student.currentSessionId}
+        currentTermId={student.currentTermId}
         visible={openSection === "skills-behaviour"}
         onClose={() => setOpenSection(null)}
       />

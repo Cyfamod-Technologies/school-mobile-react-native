@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { notifySuccess } from "~/lib/utils/toast";
@@ -56,6 +57,32 @@ export function useCurrentAcademicPeriod() {
     termName: dashboard?.currentTerm || school?.currentTerm?.name || "",
     isLoading: isLoadingDashboard || isLoadingSchool,
   };
+}
+
+/**
+ * `/staff/dashboard`'s `classes`/assignments are cached under a single
+ * unscoped query key with no invalidation trigger of their own, so a school
+ * switching its current session server-side wouldn't otherwise show up
+ * until the query's own staleTime lapses. `GET /school` is what surfaces
+ * that change first (see `useCurrentAcademicPeriod`), so watch it here and
+ * force a dashboard refetch the moment its session id moves.
+ */
+export function useInvalidateDashboardOnSessionChange() {
+  const { data: school } = useGetSchoolBranding();
+  const queryClient = useQueryClient();
+  const lastSessionId = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    const sessionId = school?.currentSession?.id;
+    if (!sessionId) return;
+    if (
+      lastSessionId.current !== undefined &&
+      lastSessionId.current !== sessionId
+    ) {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.staffDashboard.root });
+    }
+    lastSessionId.current = sessionId;
+  }, [school?.currentSession?.id, queryClient]);
 }
 
 /** Copy shown when a subject-only teacher tries to open a student's details. */
@@ -119,6 +146,43 @@ export function useCanAccessStudentDetails() {
     canAccess,
     isCheckReady: isAdmin || isDemoModeEnabled || !isLoading,
   };
+}
+
+/**
+ * Gates result-entry editing to admins and staff actually assigned the given
+ * subject in that class/arm — a class teacher isn't automatically allowed to
+ * edit results for subjects they don't teach.
+ *
+ * Same "courtesy pre-check" stance as `useCanAccessStudentDetails`: this only
+ * withholds edit access on positive evidence of denial, never blocks while
+ * assignment data hasn't loaded yet, and real enforcement is still expected
+ * server-side.
+ */
+export function useCanEditResults(
+  classId: string,
+  classArmId: string,
+  subjectName: string,
+) {
+  const isAdmin = useIsAdmin();
+  const { data: dashboard, isLoading } = useGetStaffDashboard();
+
+  if (isAdmin || isDemoModeEnabled) {
+    return { canEdit: true, isCheckReady: true };
+  }
+  // No assignments yet, or no class/arm/subject selected — nothing to judge.
+  if (!dashboard || !classId || !classArmId || !subjectName) {
+    return { canEdit: true, isCheckReady: !isLoading };
+  }
+
+  const arm = (value?: string) => value ?? "";
+  const canEdit = dashboard.classes.some(
+    (staffClass) =>
+      staffClass.classId === classId &&
+      arm(staffClass.classArmId) === arm(classArmId) &&
+      staffClass.subjects.includes(subjectName),
+  );
+
+  return { canEdit, isCheckReady: true };
 }
 
 export function useUpdateStaffProfile() {

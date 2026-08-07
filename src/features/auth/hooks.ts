@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError, type AxiosError } from "axios";
 import { router } from "expo-router";
-import { axiosPrivate } from "~/lib/config/axios";
+import { axiosPrivate, setLoggingOut } from "~/lib/config/axios";
 import { saveToken, deleteToken } from "~/lib/secure-storage";
 import { handleApiError } from "~/lib/utils/error-handler";
 import { notifyError, notifySuccess } from "~/lib/utils/toast";
@@ -47,9 +47,12 @@ export function useFindAccount() {
       }
 
       if (error instanceof AccountLookupUnavailableError) {
+        const allUnreachable =
+          error.failedEndpointTypes.length === error.totalEndpointCount;
         notifyError({
-          message:
-            "Not all school services could be reached. Please try again.",
+          message: allUnreachable
+            ? "We couldn't reach any school service right now. Check your internet connection and try again."
+            : "One of our school services is temporarily unavailable. Please try again in a moment.",
         });
         return;
       }
@@ -88,6 +91,7 @@ export function useLogin(role?: UserRole) {
     mutationFn: (data: Parameters<typeof AuthService.login>[0]) =>
       AuthService.login(data, role === "parent" ? "parent" : undefined),
     onSuccess: async (data) => {
+      setLoggingOut(false);
       setAuthToken(data);
       if (role) setRole(role);
       else if (data.role) setStaffRole(data.role);
@@ -130,6 +134,7 @@ export function useStudentLogin() {
   return useMutation({
     mutationFn: AuthService.studentLogin,
     onSuccess: async (data) => {
+      setLoggingOut(false);
       setAuthToken(data);
       setRole("student");
       axiosPrivate.defaults.headers.common["Authorization"] =
@@ -160,8 +165,17 @@ export function useLogout() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () =>
-      token ? AuthService.logout(role ?? undefined) : Promise.resolve(),
+    mutationFn: () => {
+      // Set before the network call, not in onSuccess — the server
+      // invalidates the token as soon as this request lands, so any other
+      // in-flight authenticated request can 401 with "Unauthenticated."
+      // right around now purely because the user chose to log out.
+      setLoggingOut(true);
+      queryClient.cancelQueries();
+      return token
+        ? AuthService.logout(role ?? undefined)
+        : Promise.resolve();
+    },
     onSuccess: async () => {
       clearAuthToken();
       queryClient.clear();

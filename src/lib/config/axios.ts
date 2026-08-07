@@ -41,6 +41,18 @@ async function logout() {
   router.replace("/(auth)/login");
 }
 
+// Set synchronously the moment a deliberate logout starts (before the
+// `/logout` network call), and cleared once a subsequent login succeeds.
+// `useLogout` invalidates the token server-side immediately, so any other
+// authenticated request still in flight at that moment can come back 401
+// with the generic "Unauthenticated." message right as the user is logging
+// out on purpose — this flag tells the interceptor below to not pop the
+// "Access Denied" modal for that race.
+let isLoggingOut = false;
+export function setLoggingOut(value: boolean) {
+  isLoggingOut = value;
+}
+
 axiosPrivate.interceptors.request.use(
   async (request) => {
     request.baseURL = await getApiBaseUrl();
@@ -79,7 +91,7 @@ axiosPrivate.interceptors.response.use(
         message === "Token is blacklisted"
       ) {
         await logout();
-      } else if (message === "Unauthenticated.") {
+      } else if (message === "Unauthenticated." && !isLoggingOut) {
         // The backend's default guard-failure message — surfaces when a
         // signed-in role hits an endpoint/resource it isn't permitted to
         // access. Distinct from endpoints with their own 401 business-logic

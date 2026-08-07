@@ -4,6 +4,7 @@ import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
+import { isLocalImageUri } from "~/lib/utils/helpers";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { DEMO_CHILD_DASHBOARDS, DEMO_STUDENT_DASHBOARD } from "./demo-data";
@@ -117,10 +118,6 @@ function splitName(fullName: string) {
   const middleName = parts.length > 2 ? parts.slice(1, -1).join(" ") : "";
 
   return { firstName, middleName, lastName };
-}
-
-function isLocalImage(uri?: string): uri is string {
-  return Boolean(uri && /^(file|content|ph):/i.test(uri));
 }
 
 function toStudentParent(parent: BackendParent): StudentParent {
@@ -337,7 +334,7 @@ const StudentService = {
         blood_group_id: next.bloodGroupId || null,
       };
 
-      if (isLocalImage(changes.profileImageUrl)) {
+      if (isLocalImageUri(changes.profileImageUrl)) {
         const formData = new FormData();
         Object.entries(payload).forEach(([key, value]) => {
           formData.append(key, value ?? "");
