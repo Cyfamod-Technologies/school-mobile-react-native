@@ -59,7 +59,9 @@ export default function SplashIndex() {
             className="gap-6 pb-6"
           >
             <View className="items-center gap-2">
-              <Text className="text-3xl font-bold text-card">Welcome</Text>
+              <Text className="text-center text-3xl font-bold text-card">
+                Welcome
+              </Text>
               <Text className="text-center text-sm leading-relaxed text-white">
                 Manage your classes and students, all in one place.
               </Text>
