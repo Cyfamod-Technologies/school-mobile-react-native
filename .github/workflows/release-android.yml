@@ -1,10 +1,14 @@
 name: Release — Build & Publish Android
 
 on:
-  # Automatically trigger when a PR is merged into main (i.e. dev → main merge)
-  push:
+  # Only trigger when a Pull Request targeting main is merged (not on direct pushes)
+  # This is a safety net: without branch protection on the free tier, a direct push
+  # to main would silently land code but will NOT fire this workflow.
+  pull_request:
     branches:
       - main
+    types:
+      - closed
   # Also allow triggering manually in case a hotfix is needed outside the normal cycle
   workflow_dispatch:
     inputs:
@@ -31,17 +35,20 @@ on:
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   # Job: Build the release AAB and upload to Google Play Console
-  # This runs ONLY when code is merged into main or manually dispatched.
+  # This runs ONLY when a PR is merged into main or manually dispatched.
+  # A PR that is closed without merging will NOT trigger a build.
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
     name: "Release Build — Android (${{ github.event.inputs.route || 'staff + student' }})"
     runs-on: ubuntu-latest
+    # Guard: only run if the PR was actually merged, or if manually dispatched
+    if: github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch'
     # Grant write permission so the action can create a GitHub Release tag
     permissions:
       contents: write
 
     strategy:
-      # Build both routes in parallel when triggered from a main push
+      # Build both routes in parallel when triggered from a merged PR
       matrix:
         route: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.route != 'all' && fromJSON(format('["{0}"]', github.event.inputs.route)) || fromJSON('["staff", "student"]') }}
 
