@@ -6,6 +6,16 @@ on:
       - dev
       - feat/dev-apk-s3-discord-workflow
   workflow_dispatch:
+    inputs:
+      notification_only:
+        description: "Post Discord links for APKs already uploaded to S3, without rebuilding"
+        required: true
+        default: false
+        type: boolean
+      source_sha:
+        description: "Commit SHA whose uploaded APKs should be announced when notification_only is true"
+        required: false
+        type: string
 
 concurrency:
   group: dev-android-apk-distribution-${{ github.ref }}
@@ -15,6 +25,7 @@ jobs:
   build-upload-notify:
     name: "Build Staff + Student APKs, upload to S3, notify Discord"
     runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.notification_only != true }}
 
     permissions:
       contents: read
@@ -249,6 +260,7 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import urllib.error
           import urllib.request
 
           payload = {
@@ -265,10 +277,140 @@ jobs:
           request = urllib.request.Request(
               os.environ["DISCORD_BUILD_WEBHOOK_URL"],
               data=json.dumps(payload).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "Cyfamod-Build-Bot/1.0",
+              },
               method="POST",
           )
-          with urllib.request.urlopen(request, timeout=20) as response:
-              if response.status >= 300:
-                  raise SystemExit(f"Discord notification failed with HTTP {response.status}")
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status >= 300:
+                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
+          PY
+
+  notify-existing-apks:
+    name: "Notify Discord for existing S3 APKs"
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.notification_only == true }}
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Validate notification inputs and secrets
+        env:
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          if [[ -z "$SOURCE_SHA" ]]; then
+            echo "::error::source_sha is required when notification_only is true."
+            exit 1
+          fi
+
+          missing=0
+          for name in AWS_S3_BUCKET AWS_S3_PUBLIC_BASE_URL DISCORD_BUILD_WEBHOOK_URL; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret: ${name}"
+              missing=1
+            fi
+          done
+
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+          case "$AWS_S3_PUBLIC_BASE_URL" in http://*|https://*) ;; *) echo "::error::AWS_S3_PUBLIC_BASE_URL must start with http:// or https://"; exit 1 ;; esac
+          case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Locate existing APKs in S3
+        id: existing_apks
+        shell: bash
+        env:
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          AWS_S3_PREFIX: ${{ secrets.AWS_S3_PREFIX }}
+          AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          prefix="${AWS_S3_PREFIX:-mobile/dev-builds}"
+          prefix="${prefix%/}"
+          build_path="${prefix}/${SOURCE_SHA}"
+
+          staff_key="$(aws s3api list-objects-v2 \
+            --bucket "$AWS_S3_BUCKET" \
+            --prefix "$build_path/" \
+            --query "reverse(sort_by(Contents[?contains(Key, 'cyfamod-staff-preview-') && ends_with(Key, '.apk')], &LastModified))[0].Key" \
+            --output text)"
+          student_key="$(aws s3api list-objects-v2 \
+            --bucket "$AWS_S3_BUCKET" \
+            --prefix "$build_path/" \
+            --query "reverse(sort_by(Contents[?contains(Key, 'cyfamod-student-preview-') && ends_with(Key, '.apk')], &LastModified))[0].Key" \
+            --output text)"
+
+          if [[ -z "$staff_key" || "$staff_key" == "None" || -z "$student_key" || "$student_key" == "None" ]]; then
+            echo "::error::Could not find Staff and Student APKs under s3://${AWS_S3_BUCKET}/${build_path}/"
+            exit 1
+          fi
+
+          public_base="${AWS_S3_PUBLIC_BASE_URL%/}"
+          staff_url="${public_base}/${staff_key}"
+          student_url="${public_base}/${student_key}"
+
+          curl --fail --location --head "$staff_url"
+          curl --fail --location --head "$student_url"
+
+          echo "staff_url=$staff_url" >> "$GITHUB_OUTPUT"
+          echo "student_url=$student_url" >> "$GITHUB_OUTPUT"
+
+      - name: Notify Discord build channel
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          STAFF_URL: ${{ steps.existing_apks.outputs.staff_url }}
+          STUDENT_URL: ${{ steps.existing_apks.outputs.student_url }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          payload = {
+              "content": (
+                  "🚀 **Latest Cyfamod-SMS internal Android builds are ready**\n"
+                  f"Source commit: `{os.environ['SOURCE_SHA'][:7]}`\n"
+                  f"Notification run: {os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n\n"
+                  f"**Latest Staff app build:** {os.environ['STAFF_URL']}\n"
+                  f"**Latest Student app build:** {os.environ['STUDENT_URL']}"
+              )
+          }
+
+          request = urllib.request.Request(
+              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "Cyfamod-Build-Bot/1.0",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status >= 300:
+                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
           PY
