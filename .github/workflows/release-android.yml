@@ -1,0 +1,122 @@
+name: Release — Build & Publish Android
+
+on:
+  # Only trigger when a Pull Request targeting main is merged (not on direct pushes)
+  # This is a safety net: without branch protection on the free tier, a direct push
+  # to main would silently land code but will NOT fire this workflow.
+  pull_request:
+    branches:
+      - main
+    types:
+      - closed
+  # Also allow triggering manually in case a hotfix is needed outside the normal cycle
+  workflow_dispatch:
+    inputs:
+      route:
+        description: "Which app to release"
+        required: true
+        default: "staff"
+        type: choice
+        options:
+          - staff
+          - student
+          - all
+      play_store_track:
+        description: "Google Play track to publish to"
+        required: true
+        default: "internal"
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Job: Build the release AAB and upload to Google Play Console
+  # This runs ONLY when a PR is merged into main or manually dispatched.
+  # A PR that is closed without merging will NOT trigger a build.
+  # ─────────────────────────────────────────────────────────────────────────────
+  release-android:
+    name: "Release Build — Android (${{ github.event.inputs.route || 'staff + student' }})"
+    runs-on: ubuntu-latest
+    # Guard: only run if the PR was actually merged, or if manually dispatched
+    if: github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch'
+    # Grant write permission so the action can create a GitHub Release tag
+    permissions:
+      contents: write
+
+    strategy:
+      # Build both routes in parallel when triggered from a merged PR
+      matrix:
+        route: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.route != 'all' && fromJSON(format('["{0}"]', github.event.inputs.route)) || fromJSON('["staff", "student"]') }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 35 & Build Tools
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build production AAB — ${{ matrix.route }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
+          SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+        run: |
+          node scripts/build-android.mjs "${{ matrix.route }}" aab
+
+      - name: Upload AAB artifact to GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: "cyfamod-${{ matrix.route }}-release-aab-${{ github.sha }}"
+          path: local-builds/android/**/*.aab
+          # Keep release builds for 90 days
+          retention-days: 90
+
+      - name: Publish to Google Play Console
+        # Only publish when triggered from main, or when manually triggered with dispatch
+        # Requires PLAY_STORE_SERVICE_ACCOUNT_JSON secret to be configured
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: com.cyfamod.${{ matrix.route }}
+          releaseFiles: local-builds/android/**/*.aab
+          track: ${{ github.event.inputs.play_store_track || 'internal' }}
+          status: completed
+          # Map which whats-new/ file to use per route
+          whatsNewDirectory: docs/releases/${{ matrix.route }}/
