@@ -349,7 +349,6 @@ jobs:
               "content": (
                   "🚀 **Latest Android builds are ready**\n"
                   f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
-                  f"Commit: `{os.environ['GITHUB_SHA'][:7]}`\n"
                   f"Run: {os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n\n"
                   f"**Latest Staff app build:** {os.environ['STAFF_URL']}\n"
                   f"**Latest Student app build:** {os.environ['STUDENT_URL']}"
