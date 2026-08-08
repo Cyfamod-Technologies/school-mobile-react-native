@@ -147,11 +147,94 @@ jobs:
           EXPO_PUBLIC_DEMO_MODE=${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
           EOF
 
+      - name: Print runner resources before builds
+        run: |
+          echo "CPU cores: $(nproc)"
+          echo
+          echo "CPU details:"
+          lscpu
+          echo
+          echo "Memory:"
+          free -h
+          echo
+          echo "Disk:"
+          df -h
+          echo
+          echo "Top memory processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
+
       - name: Build Staff APK
-        run: node scripts/build-android.mjs staff apk
+        run: |
+          (
+            while true; do
+              echo "::group::Staff build resource sample $(date -u +%H:%M:%S)"
+              free -h
+              df -h /
+              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid="$!"
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          /usr/bin/time -v node scripts/build-android.mjs staff apk
+
+          kill "$monitor_pid" 2>/dev/null || true
+          trap - EXIT
+
+      - name: Print runner resources after Staff APK
+        if: always()
+        run: |
+          echo "Memory after Staff APK:"
+          free -h
+          echo
+          echo "Disk after Staff APK:"
+          df -h
+          echo
+          echo "Top memory processes after Staff APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes after Staff APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
       - name: Build Student APK
-        run: node scripts/build-android.mjs student apk
+        run: |
+          (
+            while true; do
+              echo "::group::Student build resource sample $(date -u +%H:%M:%S)"
+              free -h
+              df -h /
+              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid="$!"
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          /usr/bin/time -v node scripts/build-android.mjs student apk
+
+          kill "$monitor_pid" 2>/dev/null || true
+          trap - EXIT
+
+      - name: Print runner resources after Student APK
+        if: always()
+        run: |
+          echo "Memory after Student APK:"
+          free -h
+          echo
+          echo "Disk after Student APK:"
+          df -h
+          echo
+          echo "Top memory processes after Student APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes after Student APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
       - name: Locate APK outputs
         id: apks
@@ -264,7 +347,7 @@ jobs:
 
           payload = {
               "content": (
-                  "🚀 **Latest Cyfamod-SMS internal Android builds are ready**\n"
+                  "🚀 **Latest Android builds are ready**\n"
                   f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
                   f"Commit: `{os.environ['GITHUB_SHA'][:7]}`\n"
                   f"Run: {os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n\n"
@@ -388,8 +471,7 @@ jobs:
 
           payload = {
               "content": (
-                  "🚀 **Latest Cyfamod-SMS internal Android builds are ready**\n"
-                  f"Source commit: `{os.environ['SOURCE_SHA'][:7]}`\n"
+                  "🚀 **Latest Android builds are ready**\n"
                   f"Notification run: {os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n\n"
                   f"**Latest Staff app build:** {os.environ['STAFF_URL']}\n"
                   f"**Latest Student app build:** {os.environ['STUDENT_URL']}"
