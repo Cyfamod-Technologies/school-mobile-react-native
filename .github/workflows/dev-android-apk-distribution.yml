@@ -148,8 +148,19 @@ jobs:
           EOF
 
       - name: Print runner resources before builds
+        id: runner_resources
         run: |
-          echo "CPU cores: $(nproc)"
+          cpu_cores="$(nproc)"
+          memory_total="$(free -h | awk '/^Mem:/ {print $2}')"
+          memory_available="$(free -h | awk '/^Mem:/ {print $7}')"
+          disk_available="$(df -h / | awk 'NR==2 {print $4}')"
+
+          echo "cpu_cores=$cpu_cores" >> "$GITHUB_OUTPUT"
+          echo "memory_total=$memory_total" >> "$GITHUB_OUTPUT"
+          echo "memory_available=$memory_available" >> "$GITHUB_OUTPUT"
+          echo "disk_available=$disk_available" >> "$GITHUB_OUTPUT"
+
+          echo "CPU cores: $cpu_cores"
           echo
           echo "CPU details:"
           lscpu
@@ -167,6 +178,7 @@ jobs:
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
       - name: Build Staff APK
+        id: staff_build
         run: |
           (
             while true; do
@@ -181,10 +193,21 @@ jobs:
           monitor_pid="$!"
           trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
 
-          /usr/bin/time -v node scripts/build-android.mjs staff apk
+          /usr/bin/time -v -o staff-time.txt node scripts/build-android.mjs staff apk
 
           kill "$monitor_pid" 2>/dev/null || true
           trap - EXIT
+
+          cat staff-time.txt
+
+          elapsed="$(awk -F': ' '/Elapsed \\(wall clock\\) time/ {print $2}' staff-time.txt)"
+          cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' staff-time.txt)"
+          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' staff-time.txt)"
+          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
+
+          echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
+          echo "cpu_percent=$cpu_percent" >> "$GITHUB_OUTPUT"
+          echo "max_rss=$max_rss_mib" >> "$GITHUB_OUTPUT"
 
       - name: Print runner resources after Staff APK
         if: always()
@@ -202,6 +225,7 @@ jobs:
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
       - name: Build Student APK
+        id: student_build
         run: |
           (
             while true; do
@@ -216,10 +240,21 @@ jobs:
           monitor_pid="$!"
           trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
 
-          /usr/bin/time -v node scripts/build-android.mjs student apk
+          /usr/bin/time -v -o student-time.txt node scripts/build-android.mjs student apk
 
           kill "$monitor_pid" 2>/dev/null || true
           trap - EXIT
+
+          cat student-time.txt
+
+          elapsed="$(awk -F': ' '/Elapsed \\(wall clock\\) time/ {print $2}' student-time.txt)"
+          cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' student-time.txt)"
+          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' student-time.txt)"
+          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
+
+          echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
+          echo "cpu_percent=$cpu_percent" >> "$GITHUB_OUTPUT"
+          echo "max_rss=$max_rss_mib" >> "$GITHUB_OUTPUT"
 
       - name: Print runner resources after Student APK
         if: always()
@@ -333,6 +368,16 @@ jobs:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
           STAFF_URL: ${{ steps.s3.outputs.staff_url }}
           STUDENT_URL: ${{ steps.s3.outputs.student_url }}
+          CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
+          MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
+          MEMORY_AVAILABLE: ${{ steps.runner_resources.outputs.memory_available }}
+          DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
+          STAFF_ELAPSED: ${{ steps.staff_build.outputs.elapsed }}
+          STAFF_CPU: ${{ steps.staff_build.outputs.cpu_percent }}
+          STAFF_MAX_RSS: ${{ steps.staff_build.outputs.max_rss }}
+          STUDENT_ELAPSED: ${{ steps.student_build.outputs.elapsed }}
+          STUDENT_CPU: ${{ steps.student_build.outputs.cpu_percent }}
+          STUDENT_MAX_RSS: ${{ steps.student_build.outputs.max_rss }}
         run: |
           if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
             echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
@@ -345,13 +390,34 @@ jobs:
           import urllib.error
           import urllib.request
 
+          run_url = (
+              f"{os.environ['GITHUB_SERVER_URL']}/"
+              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
+              f"{os.environ['GITHUB_RUN_ID']}"
+          )
+
+          signal = (
+              "Review CPU %, peak memory, and 60s samples in the run logs "
+              "to decide whether CPU, RAM, or disk is the bottleneck."
+          )
+
           payload = {
               "content": (
                   "🚀 **Latest Android builds are ready**\n"
+                  "\n"
+                  "🧪 **Tester links**\n"
+                  f"Staff APK: {os.environ['STAFF_URL']}\n"
+                  f"Student APK: {os.environ['STUDENT_URL']}\n"
+                  "\n"
+                  "📊 **Build monitoring**\n"
                   f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
-                  f"Run: {os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n\n"
-                  f"**Latest Staff app build:** {os.environ['STAFF_URL']}\n"
-                  f"**Latest Student app build:** {os.environ['STUDENT_URL']}"
+                  f"Runner: `ubuntu-latest` | CPU cores: {os.environ['CPU_CORES']}\n"
+                  f"Memory before build: {os.environ['MEMORY_TOTAL']} total / {os.environ['MEMORY_AVAILABLE']} available\n"
+                  f"Disk before build: {os.environ['DISK_AVAILABLE']} available\n"
+                  f"Staff build: {os.environ['STAFF_ELAPSED']} | CPU: {os.environ['STAFF_CPU']} | Peak memory: {os.environ['STAFF_MAX_RSS']}\n"
+                  f"Student build: {os.environ['STUDENT_ELAPSED']} | CPU: {os.environ['STUDENT_CPU']} | Peak memory: {os.environ['STUDENT_MAX_RSS']}\n"
+                  f"Signal: {signal}\n"
+                  f"Run logs: {run_url}"
               )
           }
 
