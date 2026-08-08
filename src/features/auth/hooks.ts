@@ -172,9 +172,7 @@ export function useLogout() {
       // right around now purely because the user chose to log out.
       setLoggingOut(true);
       queryClient.cancelQueries();
-      return token
-        ? AuthService.logout(role ?? undefined)
-        : Promise.resolve();
+      return token ? AuthService.logout(role ?? undefined) : Promise.resolve();
     },
     onSuccess: async () => {
       clearAuthToken();

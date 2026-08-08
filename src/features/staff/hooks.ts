@@ -79,7 +79,9 @@ export function useInvalidateDashboardOnSessionChange() {
       lastSessionId.current !== undefined &&
       lastSessionId.current !== sessionId
     ) {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.staffDashboard.root });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.staffDashboard.root,
+      });
     }
     lastSessionId.current = sessionId;
   }, [school?.currentSession?.id, queryClient]);

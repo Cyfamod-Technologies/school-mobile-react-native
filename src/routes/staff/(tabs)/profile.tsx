@@ -74,7 +74,7 @@ function ProfileAvatar({
 
   return (
     <View>
-      <View className="h-28 w-28 items-center justify-center overflow-hidden rounded-full border-4 border-card bg-primary/20">
+      <View className="bg-primary/20 h-28 w-28 items-center justify-center overflow-hidden rounded-full border-4 border-card">
         {imageUrl ? (
           <Image
             source={{ uri: imageUrl }}
