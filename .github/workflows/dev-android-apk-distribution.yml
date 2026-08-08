@@ -1,0 +1,562 @@
+name: Dev — Build APKs and Upload to S3
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+    inputs:
+      notification_only:
+        description: "Post Discord links for APKs already uploaded to S3, without rebuilding"
+        required: true
+        default: false
+        type: boolean
+      source_sha:
+        description: "Commit SHA whose uploaded APKs should be announced when notification_only is true"
+        required: false
+        type: string
+
+concurrency:
+  group: dev-android-apk-distribution-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-upload-notify:
+    name: "Build Staff + Student APKs, upload to S3, notify Discord"
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.notification_only != true }}
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 36 & Build Tools
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle', 'package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Validate required GitHub secrets
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY: ${{ secrets.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY }}
+          EXPO_PUBLIC_SENTRY_DSN_STAFF: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STAFF }}
+          EXPO_PUBLIC_SENTRY_DSN_STUDENT: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STUDENT }}
+          EXPO_PUBLIC_ENABLE_THEME_SWITCH: ${{ secrets.EXPO_PUBLIC_ENABLE_THEME_SWITCH }}
+          EXPO_PUBLIC_ENABLE_ASSIGNMENTS: ${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
+          EXPO_PUBLIC_DEMO_MODE: ${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
+          SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+        run: |
+          missing=0
+          required_vars=(
+            EXPO_PUBLIC_API_BASE_URL
+            EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL
+            EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL
+            EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY
+            EXPO_PUBLIC_SENTRY_DSN_STAFF
+            EXPO_PUBLIC_SENTRY_DSN_STUDENT
+            EXPO_PUBLIC_ENABLE_THEME_SWITCH
+            EXPO_PUBLIC_ENABLE_ASSIGNMENTS
+            EXPO_PUBLIC_DEMO_MODE
+            SENTRY_AUTH_TOKEN
+            SENTRY_PROJECT_STAFF
+            SENTRY_PROJECT_STUDENT
+            AWS_ACCESS_KEY_ID
+            AWS_SECRET_ACCESS_KEY
+            AWS_REGION
+            AWS_S3_BUCKET
+            AWS_S3_PUBLIC_BASE_URL
+            DISCORD_BUILD_WEBHOOK_URL
+          )
+
+          for name in "${required_vars[@]}"; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret: ${name}"
+              missing=1
+            fi
+          done
+
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+          case "$EXPO_PUBLIC_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_SENTRY_DSN_STAFF" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STAFF must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_SENTRY_DSN_STUDENT" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STUDENT must start with https://"; exit 1 ;; esac
+          case "$AWS_S3_PUBLIC_BASE_URL" in http://*|https://*) ;; *) echo "::error::AWS_S3_PUBLIC_BASE_URL must start with http:// or https://"; exit 1 ;; esac
+          case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+      - name: Create production env file for native builds
+        run: |
+          cat > .env.prod <<'EOF'
+          EXPO_PUBLIC_API_BASE_URL=${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL=${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL=${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY=${{ secrets.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY }}
+          EXPO_PUBLIC_SENTRY_DSN_STAFF=${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STAFF }}
+          EXPO_PUBLIC_SENTRY_DSN_STUDENT=${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STUDENT }}
+          SENTRY_PROJECT_STAFF=${{ secrets.SENTRY_PROJECT_STAFF }}
+          SENTRY_PROJECT_STUDENT=${{ secrets.SENTRY_PROJECT_STUDENT }}
+          SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_PUBLIC_ENABLE_THEME_SWITCH=${{ secrets.EXPO_PUBLIC_ENABLE_THEME_SWITCH }}
+          EXPO_PUBLIC_ENABLE_ASSIGNMENTS=${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
+          EXPO_PUBLIC_DEMO_MODE=${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
+          EOF
+
+      - name: Print runner resources before builds
+        id: runner_resources
+        run: |
+          cpu_cores="$(nproc)"
+          memory_total="$(free -h | awk '/^Mem:/ {print $2}')"
+          memory_available="$(free -h | awk '/^Mem:/ {print $7}')"
+          disk_available="$(df -h / | awk 'NR==2 {print $4}')"
+
+          echo "cpu_cores=$cpu_cores" >> "$GITHUB_OUTPUT"
+          echo "memory_total=$memory_total" >> "$GITHUB_OUTPUT"
+          echo "memory_available=$memory_available" >> "$GITHUB_OUTPUT"
+          echo "disk_available=$disk_available" >> "$GITHUB_OUTPUT"
+
+          echo "CPU cores: $cpu_cores"
+          echo
+          echo "CPU details:"
+          lscpu
+          echo
+          echo "Memory:"
+          free -h
+          echo
+          echo "Disk:"
+          df -h
+          echo
+          echo "Top memory processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
+
+      - name: Build Staff APK
+        id: staff_build
+        run: |
+          (
+            while true; do
+              echo "::group::Staff build resource sample $(date -u +%H:%M:%S)"
+              free -h
+              df -h /
+              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid="$!"
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          /usr/bin/time -v -o staff-time.txt node scripts/build-android.mjs staff apk
+
+          kill "$monitor_pid" 2>/dev/null || true
+          trap - EXIT
+
+          cat staff-time.txt
+
+          elapsed="$(awk -F': ' '/Elapsed \\(wall clock\\) time/ {print $2}' staff-time.txt)"
+          cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' staff-time.txt)"
+          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' staff-time.txt)"
+          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
+
+          echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
+          echo "cpu_percent=$cpu_percent" >> "$GITHUB_OUTPUT"
+          echo "max_rss=$max_rss_mib" >> "$GITHUB_OUTPUT"
+
+      - name: Print runner resources after Staff APK
+        if: always()
+        run: |
+          echo "Memory after Staff APK:"
+          free -h
+          echo
+          echo "Disk after Staff APK:"
+          df -h
+          echo
+          echo "Top memory processes after Staff APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes after Staff APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
+
+      - name: Build Student APK
+        id: student_build
+        run: |
+          (
+            while true; do
+              echo "::group::Student build resource sample $(date -u +%H:%M:%S)"
+              free -h
+              df -h /
+              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid="$!"
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          /usr/bin/time -v -o student-time.txt node scripts/build-android.mjs student apk
+
+          kill "$monitor_pid" 2>/dev/null || true
+          trap - EXIT
+
+          cat student-time.txt
+
+          elapsed="$(awk -F': ' '/Elapsed \\(wall clock\\) time/ {print $2}' student-time.txt)"
+          cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' student-time.txt)"
+          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' student-time.txt)"
+          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
+
+          echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
+          echo "cpu_percent=$cpu_percent" >> "$GITHUB_OUTPUT"
+          echo "max_rss=$max_rss_mib" >> "$GITHUB_OUTPUT"
+
+      - name: Print runner resources after Student APK
+        if: always()
+        run: |
+          echo "Memory after Student APK:"
+          free -h
+          echo
+          echo "Disk after Student APK:"
+          df -h
+          echo
+          echo "Top memory processes after Student APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes after Student APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
+
+      - name: Locate APK outputs
+        id: apks
+        shell: bash
+        run: |
+          staff_apk="$(find local-builds/android -type f -name 'cyfamod-staff-preview-*.apk' | sort | tail -n 1)"
+          student_apk="$(find local-builds/android -type f -name 'cyfamod-student-preview-*.apk' | sort | tail -n 1)"
+
+          if [[ -z "$staff_apk" || -z "$student_apk" ]]; then
+            echo "Could not find both APK outputs."
+            find local-builds/android -type f -name '*.apk' -print
+            exit 1
+          fi
+
+          echo "staff_apk=$staff_apk" >> "$GITHUB_OUTPUT"
+          echo "student_apk=$student_apk" >> "$GITHUB_OUTPUT"
+          echo "staff_name=$(basename "$staff_apk")" >> "$GITHUB_OUTPUT"
+          echo "student_name=$(basename "$student_apk")" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.2.3
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Verify S3 bucket access
+        env:
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+        run: aws s3api head-bucket --bucket "$AWS_S3_BUCKET"
+
+      - name: Upload APKs to S3
+        id: s3
+        shell: bash
+        env:
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          AWS_S3_PREFIX: ${{ secrets.AWS_S3_PREFIX }}
+          AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
+          S3_PRESIGN_EXPIRES_SECONDS: ${{ secrets.S3_PRESIGN_EXPIRES_SECONDS }}
+          STAFF_APK: ${{ steps.apks.outputs.staff_apk }}
+          STAFF_NAME: ${{ steps.apks.outputs.staff_name }}
+          STUDENT_APK: ${{ steps.apks.outputs.student_apk }}
+          STUDENT_NAME: ${{ steps.apks.outputs.student_name }}
+        run: |
+          if [[ -z "$AWS_S3_BUCKET" ]]; then
+            echo "AWS_S3_BUCKET secret is required."
+            exit 1
+          fi
+
+          prefix="${AWS_S3_PREFIX:-mobile/dev-builds}"
+          prefix="${prefix%/}"
+          build_path="${prefix}/${GITHUB_SHA}"
+          staff_key="${build_path}/${STAFF_NAME}"
+          student_key="${build_path}/${STUDENT_NAME}"
+
+          aws s3 cp "$STAFF_APK" "s3://${AWS_S3_BUCKET}/${staff_key}" \
+            --content-type application/vnd.android.package-archive
+          aws s3 cp "$STUDENT_APK" "s3://${AWS_S3_BUCKET}/${student_key}" \
+            --content-type application/vnd.android.package-archive
+
+          if [[ -n "$AWS_S3_PUBLIC_BASE_URL" ]]; then
+            public_base="${AWS_S3_PUBLIC_BASE_URL%/}"
+            staff_url="${public_base}/${staff_key}"
+            student_url="${public_base}/${student_key}"
+          else
+            expires="${S3_PRESIGN_EXPIRES_SECONDS:-604800}"
+            staff_url="$(aws s3 presign "s3://${AWS_S3_BUCKET}/${staff_key}" --expires-in "$expires")"
+            student_url="$(aws s3 presign "s3://${AWS_S3_BUCKET}/${student_key}" --expires-in "$expires")"
+          fi
+
+          echo "staff_key=$staff_key" >> "$GITHUB_OUTPUT"
+          echo "student_key=$student_key" >> "$GITHUB_OUTPUT"
+          echo "staff_url=$staff_url" >> "$GITHUB_OUTPUT"
+          echo "student_url=$student_url" >> "$GITHUB_OUTPUT"
+
+      - name: Verify APK download links
+        env:
+          STAFF_URL: ${{ steps.s3.outputs.staff_url }}
+          STUDENT_URL: ${{ steps.s3.outputs.student_url }}
+        run: |
+          curl --fail --location --head "$STAFF_URL"
+          curl --fail --location --head "$STUDENT_URL"
+
+      - name: Upload APKs to GitHub Actions artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: "cyfamod-dev-apks-${{ github.sha }}"
+          path: |
+            ${{ steps.apks.outputs.staff_apk }}
+            ${{ steps.apks.outputs.student_apk }}
+          retention-days: 14
+
+      - name: Notify Discord build channel
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          STAFF_URL: ${{ steps.s3.outputs.staff_url }}
+          STUDENT_URL: ${{ steps.s3.outputs.student_url }}
+          CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
+          MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
+          MEMORY_AVAILABLE: ${{ steps.runner_resources.outputs.memory_available }}
+          DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
+          STAFF_ELAPSED: ${{ steps.staff_build.outputs.elapsed }}
+          STAFF_CPU: ${{ steps.staff_build.outputs.cpu_percent }}
+          STAFF_MAX_RSS: ${{ steps.staff_build.outputs.max_rss }}
+          STUDENT_ELAPSED: ${{ steps.student_build.outputs.elapsed }}
+          STUDENT_CPU: ${{ steps.student_build.outputs.cpu_percent }}
+          STUDENT_MAX_RSS: ${{ steps.student_build.outputs.max_rss }}
+        run: |
+          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
+            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
+            exit 0
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          run_url = (
+              f"{os.environ['GITHUB_SERVER_URL']}/"
+              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
+              f"{os.environ['GITHUB_RUN_ID']}"
+          )
+
+          signal = (
+              "Review CPU %, peak memory, and 60s samples in the run logs "
+              "to decide whether CPU, RAM, or disk is the bottleneck."
+          )
+
+          payload = {
+              "content": (
+                  "🚀 **Latest Android builds are ready**\n"
+                  "\n"
+                  "🧪 **Tester links**\n"
+                  f"Staff APK: {os.environ['STAFF_URL']}\n"
+                  f"Student APK: {os.environ['STUDENT_URL']}\n"
+                  "\n"
+                  "📊 **Build monitoring**\n"
+                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Runner: `ubuntu-latest` | CPU cores: {os.environ['CPU_CORES']}\n"
+                  f"Memory before build: {os.environ['MEMORY_TOTAL']} total / {os.environ['MEMORY_AVAILABLE']} available\n"
+                  f"Disk before build: {os.environ['DISK_AVAILABLE']} available\n"
+                  f"Staff build: {os.environ['STAFF_ELAPSED']} | CPU: {os.environ['STAFF_CPU']} | Peak memory: {os.environ['STAFF_MAX_RSS']}\n"
+                  f"Student build: {os.environ['STUDENT_ELAPSED']} | CPU: {os.environ['STUDENT_CPU']} | Peak memory: {os.environ['STUDENT_MAX_RSS']}\n"
+                  f"Signal: {signal}\n"
+                  f"Run logs: {run_url}"
+              )
+          }
+
+          request = urllib.request.Request(
+              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "Cyfamod-Build-Bot/1.0",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status >= 300:
+                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
+          PY
+
+  notify-existing-apks:
+    name: "Notify Discord for existing S3 APKs"
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.notification_only == true }}
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Validate notification inputs and secrets
+        env:
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          if [[ -z "$SOURCE_SHA" ]]; then
+            echo "::error::source_sha is required when notification_only is true."
+            exit 1
+          fi
+
+          missing=0
+          for name in AWS_S3_BUCKET AWS_S3_PUBLIC_BASE_URL DISCORD_BUILD_WEBHOOK_URL; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret: ${name}"
+              missing=1
+            fi
+          done
+
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+          case "$AWS_S3_PUBLIC_BASE_URL" in http://*|https://*) ;; *) echo "::error::AWS_S3_PUBLIC_BASE_URL must start with http:// or https://"; exit 1 ;; esac
+          case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.2.3
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Locate existing APKs in S3
+        id: existing_apks
+        shell: bash
+        env:
+          AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+          AWS_S3_PREFIX: ${{ secrets.AWS_S3_PREFIX }}
+          AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          prefix="${AWS_S3_PREFIX:-mobile/dev-builds}"
+          prefix="${prefix%/}"
+          build_path="${prefix}/${SOURCE_SHA}"
+
+          staff_key="$(aws s3api list-objects-v2 \
+            --bucket "$AWS_S3_BUCKET" \
+            --prefix "$build_path/" \
+            --query "reverse(sort_by(Contents[?contains(Key, 'cyfamod-staff-preview-') && ends_with(Key, '.apk')], &LastModified))[0].Key" \
+            --output text)"
+          student_key="$(aws s3api list-objects-v2 \
+            --bucket "$AWS_S3_BUCKET" \
+            --prefix "$build_path/" \
+            --query "reverse(sort_by(Contents[?contains(Key, 'cyfamod-student-preview-') && ends_with(Key, '.apk')], &LastModified))[0].Key" \
+            --output text)"
+
+          if [[ -z "$staff_key" || "$staff_key" == "None" || -z "$student_key" || "$student_key" == "None" ]]; then
+            echo "::error::Could not find Staff and Student APKs under s3://${AWS_S3_BUCKET}/${build_path}/"
+            exit 1
+          fi
+
+          public_base="${AWS_S3_PUBLIC_BASE_URL%/}"
+          staff_url="${public_base}/${staff_key}"
+          student_url="${public_base}/${student_key}"
+
+          curl --fail --location --head "$staff_url"
+          curl --fail --location --head "$student_url"
+
+          echo "staff_url=$staff_url" >> "$GITHUB_OUTPUT"
+          echo "student_url=$student_url" >> "$GITHUB_OUTPUT"
+
+      - name: Notify Discord build channel
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          STAFF_URL: ${{ steps.existing_apks.outputs.staff_url }}
+          STUDENT_URL: ${{ steps.existing_apks.outputs.student_url }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          payload = {
+              "content": (
+                  "🚀 **Latest Android builds are ready**\n"
+                  f"Notification run: {os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n\n"
+                  f"**Latest Staff app build:** {os.environ['STAFF_URL']}\n"
+                  f"**Latest Student app build:** {os.environ['STUDENT_URL']}"
+              )
+          }
+
+          request = urllib.request.Request(
+              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "Cyfamod-Build-Bot/1.0",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status >= 300:
+                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
+          PY
