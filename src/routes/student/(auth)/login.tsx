@@ -1,5 +1,5 @@
 import { View, Text } from "react-native";
-import { useState } from "react";
+// import { useState } from "react";
 // import { Link } from "expo-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -7,29 +7,29 @@ import { AuthShell } from "~/components/auth-shell";
 import { Logo } from "~/components/logo";
 import { FormField } from "~/components/forms/form-field";
 import { Button } from "~/components/ui/button";
-import { SegmentedControl } from "~/components/ui/segmented-control";
+// import { SegmentedControl } from "~/components/ui/segmented-control";
 import {
   useFindAccount,
-  useLogin,
+  // useLogin,
   useStudentLogin,
 } from "~/features/auth/hooks";
 import {
   studentLoginSchema,
-  parentLoginSchema,
+  // parentLoginSchema,
   type StudentLoginFormValues,
-  type ParentLoginFormValues,
+  // type ParentLoginFormValues,
 } from "~/features/auth/schemas";
 import { DEMO_CREDENTIALS } from "~/features/auth/demo-data";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import { isAccountLookupEnabled } from "~/lib/config/features";
 import { notifyError } from "~/lib/utils/toast";
 
-type LoginType = "student" | "parent";
+// type LoginType = "student" | "parent";
 
-const LOGIN_TYPE_OPTIONS = [
-  { label: "Student", value: "student" },
-  { label: "Parent", value: "parent" },
-];
+// const LOGIN_TYPE_OPTIONS = [
+//   { label: "Student", value: "student" },
+//   { label: "Parent", value: "parent" },
+// ];
 
 function StudentLoginForm() {
   const { mutate: login, isPending } = useStudentLogin();
@@ -119,67 +119,67 @@ function StudentLoginForm() {
   );
 }
 
-function ParentLoginForm() {
-  const { mutate: login, isPending } = useLogin("parent");
+// function ParentLoginForm() {
+//   const { mutate: login, isPending } = useLogin("parent");
 
-  const {
-    control,
-    handleSubmit,
-    setValue,
-    formState: { isSubmitting },
-  } = useForm<ParentLoginFormValues>({
-    resolver: zodResolver(parentLoginSchema),
-    defaultValues: { email: "", password: "" },
-  });
+//   const {
+//     control,
+//     handleSubmit,
+//     setValue,
+//     formState: { isSubmitting },
+//   } = useForm<ParentLoginFormValues>({
+//     resolver: zodResolver(parentLoginSchema),
+//     defaultValues: { email: "", password: "" },
+//   });
 
-  const fillDemoCredentials = () => {
-    setValue("email", DEMO_CREDENTIALS.parent.email);
-    setValue("password", DEMO_CREDENTIALS.parent.password);
-  };
+//   const fillDemoCredentials = () => {
+//     setValue("email", DEMO_CREDENTIALS.parent.email);
+//     setValue("password", DEMO_CREDENTIALS.parent.password);
+//   };
 
-  return (
-    <View className="gap-4">
-      <FormField
-        control={control}
-        name="email"
-        type="email"
-        variant="auth"
-        label="Email"
-        placeholder="you@example.com"
-      />
+//   return (
+//     <View className="gap-4">
+//       <FormField
+//         control={control}
+//         name="email"
+//         type="email"
+//         variant="auth"
+//         label="Email"
+//         placeholder="you@example.com"
+//       />
 
-      <FormField
-        control={control}
-        name="password"
-        type="password"
-        variant="auth"
-        label="Password"
-        placeholder="••••••••"
-      />
+//       <FormField
+//         control={control}
+//         name="password"
+//         type="password"
+//         variant="auth"
+//         label="Password"
+//         placeholder="••••••••"
+//       />
 
-      <LoginOptionsRow />
+//       <LoginOptionsRow />
 
-      <Button
-        onPress={handleSubmit((values) => login(values))}
-        loading={isPending || isSubmitting}
-        size="lg"
-      >
-        Login
-      </Button>
+//       <Button
+//         onPress={handleSubmit((values) => login(values))}
+//         loading={isPending || isSubmitting}
+//         size="lg"
+//       >
+//         Login
+//       </Button>
 
-      {isDemoModeEnabled && (
-        <Button
-          variant="outline"
-          className="!w-fit"
-          size="sm"
-          onPress={fillDemoCredentials}
-        >
-          Use demo login
-        </Button>
-      )}
-    </View>
-  );
-}
+//       {isDemoModeEnabled && (
+//         <Button
+//           variant="outline"
+//           className="!w-fit"
+//           size="sm"
+//           onPress={fillDemoCredentials}
+//         >
+//           Use demo login
+//         </Button>
+//       )}
+//     </View>
+//   );
+// }
 
 function LoginOptionsRow() {
   return (

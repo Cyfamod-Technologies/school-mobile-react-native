@@ -1,5 +1,5 @@
-import { isAxiosError } from "axios";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
+import { getApiErrorMessage } from "~/lib/utils/error-handler";
 import { axiosPrivate } from "~/lib/config/axios";
 import { DEMO_STAFF_STUDENTS } from "./demo-data";
 import type {
@@ -388,11 +388,10 @@ const StaffStudentService = {
     const saved = results.length - failures.length;
 
     if (failures.length > 0) {
-      const firstReason = failures[0].reason;
-      const firstMessage = isAxiosError(firstReason)
-        ? ((firstReason.response?.data as { message?: string } | undefined)
-            ?.message ?? firstReason.message)
-        : "One or more skill ratings could not be saved.";
+      const firstMessage = getApiErrorMessage(
+        failures[0].reason,
+        "One or more skill ratings could not be saved.",
+      );
 
       throw new Error(
         saved > 0

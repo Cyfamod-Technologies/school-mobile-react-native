@@ -13,7 +13,6 @@ import * as ImagePicker from "expo-image-picker";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
-import { BackButton } from "~/components/back-button";
 import { LogoutCard } from "~/components/logout-card";
 import { PrivacyPolicyCard } from "~/components/privacy-policy-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
@@ -852,7 +851,7 @@ export default function StaffProfileScreen() {
   const isAdmin = useIsAdmin();
   const [changePasswordVisible, setChangePasswordVisible] = useState(false);
 
-  const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
+  // const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
   const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 

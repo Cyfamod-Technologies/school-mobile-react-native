@@ -15,7 +15,14 @@ overlap, AGENTS.md wins. For setup, env vars, and scripts see
 
 - **Prefer editing existing files** over adding new ones; reach for the existing
   primitives (`src/components/ui`, `Screen`, `FormField`, `QUERY_KEYS`,
-  `useThemeColors`, `cn`) before writing new abstractions.
+  `useThemeColors`, `cn`) before writing new abstractions. Release records under
+  `docs/releases/` are the exception — see below.
+- **Release records are append-only.** Every fix, change, or feature gets a
+  brand-new record under `docs/releases/staff/` _and_ `docs/releases/student/`.
+  Never edit a record that is already committed, not even to reword one line —
+  it describes a build that already shipped. See
+  [AGENTS.md](AGENTS.md#release-records) and
+  [docs/releases/RELEASE_TEMPLATE.md](docs/releases/RELEASE_TEMPLATE.md).
 - **Use the `~/*` import alias**, never deep relative paths.
 - **Don't run destructive git or EAS commands.** Merging into `main` deploys
   preview and merging into `prod` deploys production — don't push to those

@@ -3,11 +3,10 @@ import { isAxiosError, type AxiosError } from "axios";
 import { router } from "expo-router";
 import { axiosPrivate, setLoggingOut } from "~/lib/config/axios";
 import { saveToken, deleteToken } from "~/lib/secure-storage";
-import { handleApiError } from "~/lib/utils/error-handler";
+import { getApiErrorMessage, handleApiError } from "~/lib/utils/error-handler";
 import { notifyError, notifySuccess } from "~/lib/utils/toast";
 import { useAuthStore, type UserRole } from "~/hooks/use-auth-store";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
-import type { ApiErrorResponse } from "~/types/api";
 import AuthService, {
   AccountLookupAmbiguousError,
   AccountLookupConfigurationError,
@@ -51,7 +50,7 @@ export function useFindAccount() {
           error.failedEndpointTypes.length === error.totalEndpointCount;
         notifyError({
           message: allUnreachable
-            ? "We couldn't reach any school service right now. Check your internet connection and try again."
+            ? "Check your internet connection and try again."
             : "One of our school services is temporarily unavailable. Please try again in a moment.",
         });
         return;
@@ -65,14 +64,12 @@ export function useFindAccount() {
       }
 
       handleApiError(error, {
+        // A 401 here is the lookup credential failing, not the user's input —
+        // the backend's own "Unauthenticated." would mean nothing to them.
         401: () =>
           notifyError({
             message:
               "Account verification is unavailable. Please try again later.",
-          }),
-        422: () =>
-          notifyError({
-            message: "Check your account details and try again.",
           }),
       });
     },
@@ -101,27 +98,20 @@ export function useLogin(role?: UserRole) {
       router.replace("/(tabs)");
     },
     onError: (error) => {
-      const response = (error as AxiosError).response;
-      const errorData = response?.data as ApiErrorResponse;
-      if (response?.status === 403) {
+      if ((error as AxiosError).response?.status === 403) {
         notifyError({
-          message: errorData?.message || "This is not a parent account.",
+          message: getApiErrorMessage(error, "This is not a parent account."),
         });
         return;
       }
       handleApiError(error, {
+        // The backend answers an unknown email/password pair with a bare
+        // "Not found.", which reads like the app is broken rather than like
+        // a wrong password.
         404: () =>
           notifyError({
             message:
               "Invalid credentials, please check your inputs and try again",
-          }),
-        401: () =>
-          notifyError({
-            message: errorData?.message || "Authentication failed",
-          }),
-        403: () =>
-          notifyError({
-            message: "Account not activated. Please check your email.",
           }),
       });
     },
@@ -143,17 +133,11 @@ export function useStudentLogin() {
       router.replace("/(tabs)");
     },
     onError: (error) => {
-      const errorData = (error as AxiosError).response
-        ?.data as ApiErrorResponse;
       handleApiError(error, {
         404: () =>
           notifyError({
             message:
               "Invalid credentials, please check your inputs and try again",
-          }),
-        401: () =>
-          notifyError({
-            message: errorData?.message || "Authentication failed",
           }),
       });
     },
@@ -223,15 +207,11 @@ export function useResetPassword() {
       router.replace("/(auth)/login");
     },
     onError: (error) => {
-      handleApiError(error, {
-        400: () =>
-          notifyError({
-            message: "Reset token is invalid or has expired. Please try again.",
-          }),
-        401: () =>
-          notifyError({
-            message: "Reset token is invalid or has expired. Please try again.",
-          }),
+      notifyError({
+        message: getApiErrorMessage(
+          error,
+          "Reset token is invalid or has expired. Please try again.",
+        ),
       });
     },
   });
@@ -245,7 +225,16 @@ export function useChangePassword() {
     },
     onError: (error) => {
       handleApiError(error, {
-        401: () => notifyError({ message: "Current password is incorrect." }),
+        // A 401 here is business logic ("Current password is incorrect"),
+        // not the session guard — keep it local so the axios interceptor's
+        // "Unauthenticated." handling doesn't claim it.
+        401: () =>
+          notifyError({
+            message: getApiErrorMessage(
+              error,
+              "Current password is incorrect.",
+            ),
+          }),
       });
     },
   });
@@ -259,7 +248,16 @@ export function useChangePasswordStudent() {
     },
     onError: (error) => {
       handleApiError(error, {
-        401: () => notifyError({ message: "Current password is incorrect." }),
+        // A 401 here is business logic ("Current password is incorrect"),
+        // not the session guard — keep it local so the axios interceptor's
+        // "Unauthenticated." handling doesn't claim it.
+        401: () =>
+          notifyError({
+            message: getApiErrorMessage(
+              error,
+              "Current password is incorrect.",
+            ),
+          }),
       });
     },
   });
