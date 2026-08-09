@@ -18,6 +18,7 @@ import {
   useGetStudentDashboard,
   useStudentSessions,
 } from "~/features/student/hooks";
+import { formatFullName } from "~/features/student/utils";
 import { useGetProfile } from "~/features/auth/hooks";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
@@ -230,7 +231,7 @@ export default function DashboardScreen() {
   }
 
   const dashboard = data;
-  const firstName = dashboard.profile.fullName.split(" ")[0] ?? "Student";
+  const firstName = dashboard.profile.firstName || "Student";
   const subjects = [...new Set(dashboard.subjects)];
 
   // Assignments is deliberately absent: the feature is hidden from the tab bar
@@ -284,7 +285,7 @@ export default function DashboardScreen() {
               accessibilityLabel="Open profile"
             >
               <Avatar
-                value={dashboard.profile.fullName}
+                value={formatFullName(dashboard.profile)}
                 src={dashboard.profile.profileImageUrl}
                 size="lg"
               />

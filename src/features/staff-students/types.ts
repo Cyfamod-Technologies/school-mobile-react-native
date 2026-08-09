@@ -19,6 +19,7 @@ export interface StaffStudentSummary {
  */
 export interface UpdateStaffStudentPayload {
   firstName: string;
+  middleName?: string;
   lastName: string;
   gender: string;
   dateOfBirth: string;
@@ -138,6 +139,13 @@ export interface StaffStudentDetail extends StaffStudentSummary {
   // Fields the update endpoint requires but the sheet doesn't edit — kept so an
   // update can preserve them (a full PUT). See updateStudent in api.ts.
   firstName?: string;
+  /**
+   * Carried purely so the full-replace PUT can send it back unchanged.
+   * `StudentController@update` types `middle_name` as `nullable` rather than
+   * `sometimes`, so leaving it out of the payload risked clearing a student's
+   * stored middle name on every biodata save.
+   */
+  middleName?: string;
   lastName?: string;
   currentSessionId?: string;
   currentTermId?: string;

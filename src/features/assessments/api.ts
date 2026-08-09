@@ -85,8 +85,14 @@ const AssessmentService = {
         data: Record<string, unknown>[];
       }>("/students", {
         params: {
-          session_id: filters.sessionId,
-          term_id: filters.termId,
+          // Roster call — `current_session_id`/`current_term_id` keep this to
+          // the class as it is enrolled now. `session_id` would widen it to
+          // anyone holding a result row in the session and would stop
+          // `school_class_id`/`class_arm_id` filtering (see
+          // `StudentController@index`), so scores could be typed against
+          // students who have since left the class.
+          current_session_id: filters.sessionId,
+          current_term_id: filters.termId,
           school_class_id: filters.classId,
           class_arm_id: filters.classArmId,
           per_page: 100,
@@ -99,6 +105,8 @@ const AssessmentService = {
           total_score?: number | string | null;
         }[];
       }>("/results", {
+        // Results genuinely are session/term rows, so this one stays on
+        // `session_id`/`term_id` — `ResultController@index` reads those.
         params: {
           session_id: filters.sessionId,
           term_id: filters.termId,

@@ -90,9 +90,9 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
   return {
     profile: {
       admissionNumber: student.admission_no ?? "",
-      fullName: [student.first_name, student.middle_name, student.last_name]
-        .filter(Boolean)
-        .join(" "),
+      firstName: student.first_name ?? "",
+      middleName: student.middle_name ?? "",
+      lastName: student.last_name ?? "",
       // Students do not have phone/email fields in the current API. These
       // contact values belong to their linked parent/guardian.
       email: parent?.email ?? "",
@@ -124,16 +124,6 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
       .map((subject) => subject.name ?? "")
       .filter(Boolean),
   };
-}
-
-function splitName(fullName: string) {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  const firstName = parts[0] ?? "";
-  const lastName =
-    parts.length > 1 ? (parts[parts.length - 1] ?? "") : firstName;
-  const middleName = parts.length > 2 ? parts.slice(1, -1).join(" ") : "";
-
-  return { firstName, middleName, lastName };
 }
 
 function toStudentParent(parent: BackendParent): StudentParent {
@@ -306,7 +296,9 @@ const StudentService = {
     const next = { ...current, ...changes };
     const isPhotoUpload = isLocalImageUri(changes.profileImageUrl);
     const studentChanged = [
-      "fullName",
+      "firstName",
+      "middleName",
+      "lastName",
       "address",
       "profileImageUrl",
       "dateOfBirth",
@@ -321,27 +313,10 @@ const StudentService = {
     const requests: Promise<unknown>[] = [];
 
     if (studentChanged) {
-      // Re-splitting a single combined "full name" field is ambiguous when
-      // the edited value collapses to one word — assume the student only
-      // meant to change their first name and keep the previously known
-      // middle/last names instead of silently overwriting the surname with
-      // the first name (see splitName below).
-      const editedWordCount = next.fullName
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean).length;
-      const name =
-        editedWordCount >= 2
-          ? splitName(next.fullName)
-          : {
-              ...splitName(current.fullName),
-              firstName:
-                next.fullName.trim() || splitName(current.fullName).firstName,
-            };
       const payload = {
-        first_name: name.firstName,
-        middle_name: name.middleName || null,
-        last_name: name.lastName,
+        first_name: next.firstName.trim(),
+        middle_name: next.middleName.trim() || null,
+        last_name: next.lastName.trim(),
         address: next.address || null,
         date_of_birth: next.dateOfBirth || null,
         gender: next.gender || null,

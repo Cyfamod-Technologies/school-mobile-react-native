@@ -34,6 +34,7 @@ import {
 } from "~/features/auth/schemas";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import type { StudentProfile } from "~/features/student/types";
+import { formatFullName } from "~/features/student/utils";
 import {
   editableGuardianInfoSchema,
   editablePersonalInfoSchema,
@@ -53,7 +54,9 @@ const GENDER_OPTIONS = [
 
 const EMPTY_PROFILE: StudentProfile = {
   admissionNumber: "",
-  fullName: "",
+  firstName: "",
+  middleName: "",
+  lastName: "",
   email: "",
   phone: "",
   address: "",
@@ -289,6 +292,9 @@ export default function ProfileScreen() {
 
   const formValues = form.watch();
   const visibleProfile = isEditingPersonal ? formValues : currentProfile;
+  // Only the avatar and the heading need the three name columns joined, and
+  // only to render them — nothing here is ever written back.
+  const displayName = formatFullName(visibleProfile);
 
   // `nationality` is stored as a plain display name (matching the backend's
   // free-text column), so the selected country's id has to be looked up
@@ -551,7 +557,7 @@ export default function ProfileScreen() {
       <View className="flex-col items-center gap-4 p-3">
         <View>
           <ProfileAvatar
-            fullName={visibleProfile.fullName}
+            fullName={displayName}
             imageUrl={visibleProfile.profileImageUrl}
           />
           {isEditingPersonal && (
@@ -575,7 +581,7 @@ export default function ProfileScreen() {
             stay clipped until some later re-layout happens to reveal them. */}
         <View className="items-center gap-0.5">
           <Text className="text-xl font-bold text-foreground">
-            {visibleProfile.fullName}
+            {displayName}
           </Text>
           <Text className="text-sm text-muted-foreground">
             {currentProfile.admissionNumber}
@@ -646,8 +652,21 @@ export default function ProfileScreen() {
             </View>
             <FormField
               control={form.control}
-              name="fullName"
-              label="Full name"
+              name="firstName"
+              label="First name"
+              type="text"
+            />
+            <FormField
+              control={form.control}
+              name="middleName"
+              label="Middle name"
+              type="text"
+              hint="Optional."
+            />
+            <FormField
+              control={form.control}
+              name="lastName"
+              label="Last name"
               type="text"
             />
             <FormField
@@ -718,8 +737,18 @@ export default function ProfileScreen() {
         ) : (
           <View className="gap-3">
             <ProfileInfoRow
-              label="Full name"
-              value={currentProfile.fullName}
+              label="First name"
+              value={currentProfile.firstName}
+              icon="person-outline"
+            />
+            <ProfileInfoRow
+              label="Middle name"
+              value={currentProfile.middleName}
+              icon="person-outline"
+            />
+            <ProfileInfoRow
+              label="Last name"
+              value={currentProfile.lastName}
               icon="person-outline"
             />
             <ProfileInfoRow

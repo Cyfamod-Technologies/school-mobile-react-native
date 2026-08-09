@@ -25,6 +25,7 @@ import {
 import {
   CLASS_TEACHER_ONLY_NOTICE,
   useCanAccessStudentDetails,
+  useCurrentAcademicPeriod,
   useIsAdmin,
 } from "~/features/staff/hooks";
 import type { StaffStudentFilters } from "~/features/staff-students/types";
@@ -156,7 +157,6 @@ function StudentNavigationCard({
     router.setParams({
       studentId: id,
       search: filters.search ?? "",
-      sessionId: filters.sessionId ?? "",
       classId: filters.classId ?? "",
       classArmId: filters.classArmId ?? "",
     });
@@ -216,14 +216,17 @@ export default function StudentDetailScreen() {
     | "result-pin"
     | null
   >(null);
-  const { studentId, search, sessionId, classId, classArmId } =
-    useLocalSearchParams<{
-      studentId: string;
-      search?: string;
-      sessionId?: string;
-      classId?: string;
-      classArmId?: string;
-    }>();
+  const { studentId, search, classId, classArmId } = useLocalSearchParams<{
+    studentId: string;
+    search?: string;
+    classId?: string;
+    classArmId?: string;
+  }>();
+  // Only the student-navigation card below needs this — it re-runs the list
+  // query, which is session-scoped. Read live rather than off the route
+  // params so it matches the list screen's own filters exactly and shares
+  // its cache entry instead of keying a parallel one.
+  const { sessionId } = useCurrentAcademicPeriod();
   const {
     data: student,
     isLoading,

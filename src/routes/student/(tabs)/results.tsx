@@ -26,6 +26,7 @@ import {
   type ResultRequestFormValues,
 } from "~/features/student/schemas";
 import { isBioDataComplete } from "~/features/student/types";
+import { formatFullName } from "~/features/student/utils";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 
@@ -112,7 +113,7 @@ export default function ResultsScreen() {
     downloadResult.mutate(
       {
         ...values,
-        studentName: dashboard?.profile.fullName,
+        studentName: dashboard ? formatFullName(dashboard.profile) : undefined,
         sessionName: selectedSession?.name,
         termName: selectedTerm?.name,
       },

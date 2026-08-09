@@ -144,6 +144,7 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
       ?.map((subject) => subject.name ?? "")
       .filter(Boolean),
     firstName: student.first_name ?? undefined,
+    middleName: student.middle_name ?? undefined,
     lastName: student.last_name ?? undefined,
     currentSessionId: student.current_session_id ?? undefined,
     currentTermId: student.current_term_id ?? undefined,
@@ -281,7 +282,15 @@ const StaffStudentService = {
       {
         params: {
           search: filters.search,
-          session_id: filters.sessionId,
+          // `current_session_id`, not `session_id`. The backend treats them as
+          // two different questions: `current_session_id` is a plain
+          // `where current_session_id = ?` (who is enrolled now), while
+          // `session_id` also pulls in anyone with a *result* row in that
+          // session, and diverts `school_class_id`/`class_arm_id` into that
+          // same OR branch so they stop filtering the roster. This is a
+          // roster, so it wants the former — same as the web client's
+          // Students page (`app/(app)/v14/all-students`).
+          current_session_id: filters.sessionId,
           school_class_id: filters.classId,
           class_arm_id: filters.classArmId,
           per_page: 100,
@@ -291,6 +300,12 @@ const StaffStudentService = {
     return data.data.map(mapStudent);
   },
 
+  /**
+   * Deliberately unscoped: `StudentController@show` ignores query params
+   * entirely, and the session/term it returns are `belongsTo` relations on
+   * the student's own `current_session_id`/`current_term_id` columns — so
+   * the record is already the current session's by construction.
+   */
   getStudentDetail: async (
     studentId: string,
   ): Promise<StaffStudentDetail | null> => {
@@ -511,6 +526,11 @@ const StaffStudentService = {
       `/students/${studentId}`,
       {
         first_name: payload.firstName,
+        // Sent even when blank: this is a full replace, and the backend types
+        // `middle_name` as `nullable` (not `sometimes`), so omitting it can
+        // wipe a middle name the sheet never showed the user in the first
+        // place. `null` is the explicit "no middle name" the column expects.
+        middle_name: payload.middleName || null,
         last_name: payload.lastName,
         gender: payload.gender,
         date_of_birth: payload.dateOfBirth,

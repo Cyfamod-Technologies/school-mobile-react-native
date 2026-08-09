@@ -35,7 +35,12 @@ export function createResultRequestSchema(requirePin: boolean) {
 
 export const studentProfileSchema = z.object({
   admissionNumber: z.string().min(1, "Admission number is required"),
-  fullName: z.string().min(2, "Full name is required"),
+  // Mirrors the backend's three columns. `first_name`/`last_name` are what
+  // `POST /student/profile/update` writes; `middle_name` is nullable there,
+  // so it stays optional here.
+  firstName: z.string().min(1, "First name is required"),
+  middleName: z.string(),
+  lastName: z.string().min(1, "Last name is required"),
   email: z.union([
     z.literal(""),
     z.string().email("Enter a valid email address"),
@@ -67,7 +72,9 @@ export const studentProfileSchema = z.object({
 
 // Personal info + bio data are edited together by the student in one form.
 export const editablePersonalInfoSchema = studentProfileSchema.pick({
-  fullName: true,
+  firstName: true,
+  middleName: true,
+  lastName: true,
   address: true,
   profileImageUrl: true,
   dateOfBirth: true,

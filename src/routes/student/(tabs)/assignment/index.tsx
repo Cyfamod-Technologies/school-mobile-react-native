@@ -13,6 +13,7 @@ import { useAuthStore } from "~/hooks/use-auth-store";
 import { useStudentAssignments } from "~/features/assignments/hooks";
 import { getStudentAssignmentStatus } from "~/features/assignments/utils";
 import { useGetStudentDashboard } from "~/features/student/hooks";
+import { formatFullName } from "~/features/student/utils";
 import type { StudentAssignmentListFilter } from "~/features/assignments/types";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 import { AssignmentComingSoon } from "~/components/assignments/assignment-coming-soon";
@@ -50,7 +51,7 @@ function StudentAssignmentFeature() {
   const assignmentsQuery = useStudentAssignments(filter);
   const allAssignmentsQuery = useStudentAssignments("all");
   const { data: dashboard } = useGetStudentDashboard();
-  const studentName = dashboard?.profile.fullName;
+  const studentName = dashboard ? formatFullName(dashboard.profile) : undefined;
 
   const metrics = useMemo(() => {
     const assignments = allAssignmentsQuery.data ?? [];
