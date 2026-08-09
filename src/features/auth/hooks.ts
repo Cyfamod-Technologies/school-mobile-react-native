@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError, type AxiosError } from "axios";
 import { router } from "expo-router";
-import { axiosPrivate } from "~/lib/config/axios";
+import { axiosPrivate, setLoggingOut } from "~/lib/config/axios";
 import { saveToken, deleteToken } from "~/lib/secure-storage";
-import { handleApiError } from "~/lib/utils/error-handler";
+import { getApiErrorMessage, handleApiError } from "~/lib/utils/error-handler";
 import { notifyError, notifySuccess } from "~/lib/utils/toast";
 import { useAuthStore, type UserRole } from "~/hooks/use-auth-store";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
-import type { ApiErrorResponse } from "~/types/api";
 import AuthService, {
   AccountLookupAmbiguousError,
   AccountLookupConfigurationError,
@@ -47,9 +46,12 @@ export function useFindAccount() {
       }
 
       if (error instanceof AccountLookupUnavailableError) {
+        const allUnreachable =
+          error.failedEndpointTypes.length === error.totalEndpointCount;
         notifyError({
-          message:
-            "Not all school services could be reached. Please try again.",
+          message: allUnreachable
+            ? "Check your internet connection and try again."
+            : "One of our school services is temporarily unavailable. Please try again in a moment.",
         });
         return;
       }
@@ -62,14 +64,12 @@ export function useFindAccount() {
       }
 
       handleApiError(error, {
+        // A 401 here is the lookup credential failing, not the user's input —
+        // the backend's own "Unauthenticated." would mean nothing to them.
         401: () =>
           notifyError({
             message:
               "Account verification is unavailable. Please try again later.",
-          }),
-        422: () =>
-          notifyError({
-            message: "Check your account details and try again.",
           }),
       });
     },
@@ -88,6 +88,7 @@ export function useLogin(role?: UserRole) {
     mutationFn: (data: Parameters<typeof AuthService.login>[0]) =>
       AuthService.login(data, role === "parent" ? "parent" : undefined),
     onSuccess: async (data) => {
+      setLoggingOut(false);
       setAuthToken(data);
       if (role) setRole(role);
       else if (data.role) setStaffRole(data.role);
@@ -97,27 +98,20 @@ export function useLogin(role?: UserRole) {
       router.replace("/(tabs)");
     },
     onError: (error) => {
-      const response = (error as AxiosError).response;
-      const errorData = response?.data as ApiErrorResponse;
-      if (response?.status === 403) {
+      if ((error as AxiosError).response?.status === 403) {
         notifyError({
-          message: errorData?.message || "This is not a parent account.",
+          message: getApiErrorMessage(error, "This is not a parent account."),
         });
         return;
       }
       handleApiError(error, {
+        // The backend answers an unknown email/password pair with a bare
+        // "Not found.", which reads like the app is broken rather than like
+        // a wrong password.
         404: () =>
           notifyError({
             message:
               "Invalid credentials, please check your inputs and try again",
-          }),
-        401: () =>
-          notifyError({
-            message: errorData?.message || "Authentication failed",
-          }),
-        403: () =>
-          notifyError({
-            message: "Account not activated. Please check your email.",
           }),
       });
     },
@@ -130,6 +124,7 @@ export function useStudentLogin() {
   return useMutation({
     mutationFn: AuthService.studentLogin,
     onSuccess: async (data) => {
+      setLoggingOut(false);
       setAuthToken(data);
       setRole("student");
       axiosPrivate.defaults.headers.common["Authorization"] =
@@ -138,17 +133,11 @@ export function useStudentLogin() {
       router.replace("/(tabs)");
     },
     onError: (error) => {
-      const errorData = (error as AxiosError).response
-        ?.data as ApiErrorResponse;
       handleApiError(error, {
         404: () =>
           notifyError({
             message:
               "Invalid credentials, please check your inputs and try again",
-          }),
-        401: () =>
-          notifyError({
-            message: errorData?.message || "Authentication failed",
           }),
       });
     },
@@ -160,8 +149,15 @@ export function useLogout() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () =>
-      token ? AuthService.logout(role ?? undefined) : Promise.resolve(),
+    mutationFn: () => {
+      // Set before the network call, not in onSuccess — the server
+      // invalidates the token as soon as this request lands, so any other
+      // in-flight authenticated request can 401 with "Unauthenticated."
+      // right around now purely because the user chose to log out.
+      setLoggingOut(true);
+      queryClient.cancelQueries();
+      return token ? AuthService.logout(role ?? undefined) : Promise.resolve();
+    },
     onSuccess: async () => {
       clearAuthToken();
       queryClient.clear();
@@ -211,15 +207,11 @@ export function useResetPassword() {
       router.replace("/(auth)/login");
     },
     onError: (error) => {
-      handleApiError(error, {
-        400: () =>
-          notifyError({
-            message: "Reset token is invalid or has expired. Please try again.",
-          }),
-        401: () =>
-          notifyError({
-            message: "Reset token is invalid or has expired. Please try again.",
-          }),
+      notifyError({
+        message: getApiErrorMessage(
+          error,
+          "Reset token is invalid or has expired. Please try again.",
+        ),
       });
     },
   });
@@ -233,7 +225,16 @@ export function useChangePassword() {
     },
     onError: (error) => {
       handleApiError(error, {
-        401: () => notifyError({ message: "Current password is incorrect." }),
+        // A 401 here is business logic ("Current password is incorrect"),
+        // not the session guard — keep it local so the axios interceptor's
+        // "Unauthenticated." handling doesn't claim it.
+        401: () =>
+          notifyError({
+            message: getApiErrorMessage(
+              error,
+              "Current password is incorrect.",
+            ),
+          }),
       });
     },
   });
@@ -247,7 +248,16 @@ export function useChangePasswordStudent() {
     },
     onError: (error) => {
       handleApiError(error, {
-        401: () => notifyError({ message: "Current password is incorrect." }),
+        // A 401 here is business logic ("Current password is incorrect"),
+        // not the session guard — keep it local so the axios interceptor's
+        // "Unauthenticated." handling doesn't claim it.
+        401: () =>
+          notifyError({
+            message: getApiErrorMessage(
+              error,
+              "Current password is incorrect.",
+            ),
+          }),
       });
     },
   });

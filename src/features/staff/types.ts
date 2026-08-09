@@ -7,6 +7,7 @@ export interface StaffProfile {
   gender?: string;
   qualifications?: string;
   employmentStartDate?: string;
+  photoUrl?: string;
   schoolName?: string;
   studentPortalLink?: string;
   schoolLogoUrl?: string;

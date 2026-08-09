@@ -60,7 +60,7 @@ export default function LoginScreen() {
       <View className="flex-col items-center gap-2">
         <Logo variant="icon" size="lg" />
         <View className="items-center gap-1">
-          <Text className="text-2xl font-bold text-foreground">
+          <Text className="text-center text-2xl font-bold text-foreground">
             Welcome back
           </Text>
           <Text className="text-center text-sm text-muted-foreground">

@@ -34,6 +34,12 @@ export function useGetStudentDashboard() {
     enabled:
       role === "student" ||
       (role === "parent" && isDemoModeEnabled && !!admissionNumber),
+    // The dashboard's session/term comes from the school's current
+    // session/term, which staff can advance at any time — a student sitting
+    // on a stale copy for up to 5 minutes (the default staleTime) would keep
+    // seeing the old session. `"always"` forces a refetch on app-foreground
+    // regardless of staleness, same as `useStudentSessions` below.
+    refetchOnWindowFocus: "always",
   });
 }
 

@@ -4,6 +4,7 @@ import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
+import { isLocalImageUri } from "~/lib/utils/helpers";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { DEMO_CHILD_DASHBOARDS, DEMO_STUDENT_DASHBOARD } from "./demo-data";
@@ -24,6 +25,22 @@ export interface ValidateResultParams {
   session: string;
   term: string;
   pin: string;
+  // Human-readable labels for the downloaded file's name — `session`/`term`
+  // above are ids, not something a student would recognize in their Files
+  // app. Optional so callers that don't have them yet still get a working
+  // (if less readable) filename.
+  studentName?: string;
+  sessionName?: string;
+  termName?: string;
+}
+
+/** Filesystem-safe: strips characters that are invalid or awkward in a
+ * downloaded filename, without needing to know the target OS's exact rules. */
+function sanitizeForFilename(value: string): string {
+  return value
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 interface BackendParent {
@@ -117,10 +134,6 @@ function splitName(fullName: string) {
   const middleName = parts.length > 2 ? parts.slice(1, -1).join(" ") : "";
 
   return { firstName, middleName, lastName };
-}
-
-function isLocalImage(uri?: string): uri is string {
-  return Boolean(uri && /^(file|content|ph):/i.test(uri));
 }
 
 function toStudentParent(parent: BackendParent): StudentParent {
@@ -291,6 +304,7 @@ const StudentService = {
     }
 
     const next = { ...current, ...changes };
+    const isPhotoUpload = isLocalImageUri(changes.profileImageUrl);
     const studentChanged = [
       "fullName",
       "address",
@@ -337,7 +351,7 @@ const StudentService = {
         blood_group_id: next.bloodGroupId || null,
       };
 
-      if (isLocalImage(changes.profileImageUrl)) {
+      if (isLocalImageUri(changes.profileImageUrl)) {
         const formData = new FormData();
         Object.entries(payload).forEach(([key, value]) => {
           formData.append(key, value ?? "");
@@ -361,7 +375,23 @@ const StudentService = {
     }
 
     await Promise.all(requests);
-    return StudentService.getDashboard();
+    const dashboard = await StudentService.getDashboard();
+    // Upload storage paths are per-user and deterministic, so a fresh
+    // photo's `profileImageUrl` is often byte-identical to the previous
+    // one — `Image`'s `{ uri }` prop wouldn't change and the new photo
+    // would never re-fetch. Append a cache-busting param so it always
+    // looks like a new URI right after an upload.
+    return isPhotoUpload && dashboard.profile.profileImageUrl
+      ? {
+          ...dashboard,
+          profile: {
+            ...dashboard.profile,
+            profileImageUrl: `${dashboard.profile.profileImageUrl}${
+              dashboard.profile.profileImageUrl.includes("?") ? "&" : "?"
+            }v=${Date.now()}`,
+          },
+        }
+      : dashboard;
   },
 
   getSessions: async (): Promise<StudentSessionsResult> => {
@@ -441,22 +471,58 @@ const StudentService = {
   },
 
   /**
-   * `GET /student/results/download.pdf` now validates `pin_code` itself
+   * Validates a result PIN — ownership, session/term match, active, not
+   * expired, usage limit not reached — without consuming a use of it. Called
+   * before `downloadResult` below so a bad PIN gets the API's own error
+   * message instead of `download.pdf`'s bare status code, and so a rejected
+   * PIN never reaches (or burns a use against) the download endpoint.
+   */
+  previewResult: async ({
+    session,
+    term,
+    pin,
+  }: ValidateResultParams): Promise<void> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(200);
+      return;
+    }
+
+    await axiosPrivate.post("/student/results/preview", {
+      session_id: session,
+      term_id: term,
+      pin_code: pin.trim(),
+    });
+  },
+
+  /**
+   * `GET /student/results/download.pdf` also validates `pin_code` itself
    * (active/expired/usage-limit) whenever the school requires one — see
    * `require_pin_for_pdf_download` in `GET /student/sessions`'s `meta` and
    * `GET /settings/result-page`. When a school has turned that requirement
-   * off, `pin_code` is accepted but optional.
+   * off, `pin_code` is accepted but optional. `previewResult` above still
+   * runs first whenever a PIN was entered, since this endpoint only returns
+   * a bare HTTP status on rejection, not the API's actual error message.
    */
   downloadResult: async ({
     session,
     term,
     pin,
+    studentName,
+    sessionName,
+    termName,
   }: ValidateResultParams): Promise<StudentResultDownload> => {
-    const fileName = `student-result-${session}-${term}.pdf`;
+    const fileName =
+      studentName && sessionName && termName
+        ? `${sanitizeForFilename(studentName)}-${sanitizeForFilename(sessionName)}-${sanitizeForFilename(termName)}-term.pdf`
+        : `student-result-${session}-${term}-term.pdf`;
 
     if (isDemoModeEnabled) {
       await demoDelay(450);
       return { fileName };
+    }
+
+    if (pin.trim()) {
+      await StudentService.previewResult({ session, term, pin });
     }
 
     const baseUrl = await getApiBaseUrl();

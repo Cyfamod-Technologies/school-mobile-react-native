@@ -8,8 +8,10 @@ import { Modal } from "~/components/ui/modal";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useGetResultPageSettings } from "~/features/school/hooks";
-import { useGetTermSummary } from "~/features/staff-students/hooks";
-import { useUpdateTermSummary } from "~/features/staff-students/hooks";
+import {
+  useGetTermSummary,
+  useUpdateTermSummary,
+} from "~/features/staff-students/hooks";
 import {
   termCommentsSchema,
   type TermCommentsFormValues,

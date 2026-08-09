@@ -39,7 +39,9 @@
     "build:prod:staff": "eas build --profile production-staff --platform all",
     "build:prod:student": "eas build --profile production-student --platform all",
     "submit:staff": "eas submit --platform all --profile production-staff",
-    "submit:student": "eas submit --platform all --profile production-student"
+    "submit:student": "eas submit --platform all --profile production-student",
+    "aab:staff:eas-local": "node scripts/build-local-eas.mjs staff",
+    "aab:student:eas-local": "node scripts/build-local-eas.mjs student"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.2.3",

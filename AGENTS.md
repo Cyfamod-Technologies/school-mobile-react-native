@@ -76,6 +76,26 @@ These are exactly what CI runs on PRs into `main`
 (`.github/workflows/ci.yml`). If you add a `package.json` script or change the
 workflows/branch model, update [docs/dev.md](docs/dev.md) in the same change.
 
+## Release records
+
+Every fix, change, or feature gets a release record — one under
+`docs/releases/staff/` **and** one under `docs/releases/student/`, both apps,
+every time. Copy [docs/releases/RELEASE_TEMPLATE.md](docs/releases/RELEASE_TEMPLATE.md)
+and follow it; the rules that matter most:
+
+- **Never edit a release record that has already been committed** — not to add
+  a change, not to reword an entry. A committed record describes the build
+  that shipped; new work goes in a new record, including work that changes
+  something an older record described. `git log --oneline -- <record>` tells
+  you whether it is committed. The one exception is a committed record's
+  `Approval Status` line, which is tracking state.
+- **Write both apps' records, not one shared file.** Shared code
+  (`src/lib`, `src/components`, `src/features/auth`) reaches Staff and
+  Student alike, so a fix reported against one app still needs a record in
+  the other, written from that app's point of view.
+- New record, new build number. Build numbers are per app and are never
+  reused.
+
 ## Commits
 
 - **Do not add AI attribution to commits or PRs.** Never include a
@@ -101,3 +121,4 @@ workflows/branch model, update [docs/dev.md](docs/dev.md) in the same change.
 - [docs/setup.md](docs/setup.md) — env vars, scripts, EAS
 - [docs/optimistic-updates.md](docs/optimistic-updates.md) — mutation pattern
 - [docs/student-app-features.md](docs/student-app-features.md) — planned feature spec for the student app
+- [docs/releases/RELEASE_TEMPLATE.md](docs/releases/RELEASE_TEMPLATE.md) — release record format, versioning, and the never-edit-a-committed-record rule

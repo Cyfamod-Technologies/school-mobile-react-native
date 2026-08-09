@@ -33,18 +33,18 @@ const BRAND_ICONS: Record<typeof APP_ROUTE, ImageSourcePropType> = {
 
 const sizes: Record<
   LogoSize,
-  { icon: number; name: string; role: string; gap: string }
+  { icon: number; name: string; role: string; gap: number }
 > = {
-  xs: { icon: 28, name: "text-base", role: "text-xs", gap: "gap-1" },
-  sm: { icon: 36, name: "text-lg", role: "text-xs", gap: "gap-1" },
+  xs: { icon: 28, name: "text-base", role: "text-xs", gap: 4 },
+  sm: { icon: 36, name: "text-lg", role: "text-xs", gap: 4 },
   default: {
     icon: 48,
     name: "text-xl",
     role: "text-xs",
-    gap: "gap-1.5",
+    gap: 6,
   },
-  lg: { icon: 90, name: "text-3xl", role: "text-xl", gap: "gap-2" },
-  xl: { icon: 112, name: "text-4xl", role: "text-2xl", gap: "gap-3" },
+  lg: { icon: 90, name: "text-3xl", role: "text-xl", gap: 8 },
+  xl: { icon: 84, name: "text-4xl", role: "text-2xl", gap: 12 },
 };
 
 export function Logo({
@@ -66,21 +66,32 @@ export function Logo({
 
   return (
     <View
-      className={cn(
-        "flex-row items-center justify-center",
-        // dimensions.gap,
-        className,
-      )}
+      className={cn("flex-row items-center justify-center", className)}
+      style={{ gap: dimensions.gap }}
       accessible
       accessibilityLabel={`${APP_NAME} logo`}
       accessibilityRole="image"
     >
-      <Image
-        source={BRAND_ICONS[APP_ROUTE]}
-        resizeMode="contain"
-        style={{ height: dimensions.icon, width: dimensions.icon }}
-        accessibilityElementsHidden
-      />
+      {/* The icon art has a transparent background with a white cap/book
+          detail — without an opaque backing it disappears on light
+          surfaces (e.g. the auth screens' white card). Give it a solid
+          backdrop so that detail always has contrast. */}
+      <View
+        style={{
+          height: dimensions.icon,
+          width: dimensions.icon,
+          borderRadius: dimensions.icon * 0.22,
+          backgroundColor: colors.secondary,
+          overflow: "hidden",
+        }}
+      >
+        <Image
+          source={BRAND_ICONS[APP_ROUTE]}
+          resizeMode="contain"
+          style={{ height: dimensions.icon, width: dimensions.icon }}
+          accessibilityElementsHidden
+        />
+      </View>
 
       {!isIconOnly && (
         <View className="items-start" accessibilityElementsHidden>

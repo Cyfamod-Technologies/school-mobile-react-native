@@ -1,59 +1,55 @@
 import { useState, useMemo, useEffect } from "react";
 import { Text, View } from "react-native";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "~/components/ui/button";
 import { Modal } from "~/components/ui/modal";
 import { Select, SelectOption } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { ProfileInfoRow } from "~/components/profile-info-row";
-import { useSessions } from "~/features/reference-data/hooks";
-import { useTerms } from "~/features/reference-data/hooks";
-import { useGetStudentSkillTypes } from "~/features/staff-students/hooks";
-import { useGetStudentSkillRatings } from "~/features/staff-students/hooks";
-import { useSubmitStudentSkillRatings } from "~/features/staff-students/hooks";
 import {
-  skillRatingRequestSchema,
-  type SkillRatingRequestFormValues,
-} from "~/features/staff-students/schemas";
+  useGetStudentSkillTypes,
+  useGetStudentSkillRatings,
+  useSubmitStudentSkillRatings,
+} from "~/features/staff-students/hooks";
 
 const RATING_OPTIONS: SelectOption[] = [1, 2, 3, 4, 5].map((rating) => ({
   label: String(rating),
   value: String(rating),
 }));
 
-const toOptions = (items?: { id: string; name: string }[]): SelectOption[] =>
-  (items ?? []).map((item) => ({ label: item.name, value: item.id }));
-
 export default function SkillsBehaviorSheet({
   visible,
   studentId,
+  currentSessionId,
+  currentTermId,
   onClose,
 }: {
   visible: boolean;
   studentId: string;
+  currentSessionId?: string;
+  currentTermId?: string;
   onClose: () => void;
 }) {
-  const { watch, setValue } = useForm<SkillRatingRequestFormValues>({
-    resolver: zodResolver(skillRatingRequestSchema),
-    mode: "onChange",
-    defaultValues: { sessionId: "", termId: "" },
-  });
-  const { sessionId, termId } = watch();
-  const [ratingsOpen, setRatingsOpen] = useState(false);
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
   const [draftRatings, setDraftRatings] = useState<Record<string, string>>({});
   const [baselineRatings, setBaselineRatings] = useState<
     Record<string, string>
   >({});
 
-  const { data: sessions } = useSessions();
-  const { data: terms } = useTerms(sessionId);
+  // Lock to the student's current session/term whenever the sheet opens —
+  // same convention AttendanceSheet/TermCommentsSheet use.
+  useEffect(() => {
+    if (!visible) return;
+    setSessionId(currentSessionId ?? "");
+    setTermId(currentTermId ?? "");
+  }, [visible, currentSessionId, currentTermId]);
+
   const { data: skillTypes, isLoading: isLoadingSkillTypes } =
-    useGetStudentSkillTypes(studentId, visible && ratingsOpen);
+    useGetStudentSkillTypes(studentId, visible && !!sessionId && !!termId);
   const { data: existingRatings, isLoading: isLoadingRatings } =
     useGetStudentSkillRatings(
       { studentId, sessionId, termId },
-      visible && ratingsOpen && !!sessionId && !!termId,
+      visible && !!sessionId && !!termId,
     );
   const { mutate: submitRatings, isPending: isSavingRatings } =
     useSubmitStudentSkillRatings();
@@ -92,13 +88,7 @@ export default function SkillsBehaviorSheet({
   );
 
   useEffect(() => {
-    if (!visible) {
-      setRatingsOpen(false);
-    }
-  }, [visible]);
-
-  useEffect(() => {
-    if (!ratingsOpen || !skillTypes || !existingRatings) return;
+    if (!skillTypes || !existingRatings) return;
 
     const next: Record<string, string> = {};
     for (const skillType of skillTypes) {
@@ -107,15 +97,9 @@ export default function SkillsBehaviorSheet({
     }
     setDraftRatings(next);
     setBaselineRatings(next);
-  }, [existingRatings, ratingsBySkill, ratingsOpen, skillTypes]);
+  }, [existingRatings, ratingsBySkill, skillTypes]);
 
-  const canOpenRatings = !!sessionId && !!termId;
   const canSubmitRatings = changedRatings.length > 0;
-
-  const handleClose = () => {
-    setRatingsOpen(false);
-    onClose();
-  };
 
   const handleSubmitRatings = () => {
     if (!canSubmitRatings) return;
@@ -143,61 +127,26 @@ export default function SkillsBehaviorSheet({
       visible={visible}
       title="Skills & behaviour"
       description="Session and term skill ratings for this student."
-      onClose={handleClose}
+      onClose={onClose}
       footer={
-        ratingsOpen ? (
-          <View className="flex-row gap-3">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onPress={() => setRatingsOpen(false)}
-            >
-              Back
-            </Button>
-            <Button
-              className="flex-1"
-              disabled={!canSubmitRatings}
-              loading={isSavingRatings}
-              onPress={handleSubmitRatings}
-            >
-              Submit ratings
-            </Button>
-          </View>
-        ) : (
+        !sessionId || !termId ? undefined : (
           <Button
-            disabled={!canOpenRatings}
-            onPress={() => setRatingsOpen(true)}
+            disabled={!canSubmitRatings}
+            loading={isSavingRatings}
+            onPress={handleSubmitRatings}
           >
-            Open Skill Ratings
+            Submit ratings
           </Button>
         )
       }
     >
-      {!ratingsOpen ? (
-        <View className="gap-4">
-          <View className="gap-3">
-            <Select
-              label="Session"
-              value={sessionId}
-              onValueChange={(value) => {
-                setValue("sessionId", value, { shouldValidate: true });
-                setValue("termId", "", { shouldValidate: true });
-              }}
-              options={toOptions(sessions)}
-              placeholder="Select session"
-            />
-            <Select
-              label="Term"
-              value={termId}
-              onValueChange={(value) =>
-                setValue("termId", value, { shouldValidate: true })
-              }
-              options={toOptions(terms)}
-              placeholder="Select term"
-              disabled={!sessionId}
-            />
-          </View>
-        </View>
+      {!sessionId || !termId ? (
+        <ProfileInfoRow
+          label="Skill ratings"
+          value=""
+          icon="sparkles-outline"
+          emptyLabel="This student has no current session/term set."
+        />
       ) : isLoadingSkillTypes || isLoadingRatings ? (
         <View className="gap-3">
           <Skeleton className="h-14 rounded-3xl" />

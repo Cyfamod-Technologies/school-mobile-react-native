@@ -1,6 +1,6 @@
 # Mobile Release Record Template
 
-Use this template for every Cyfamod-SMS mobile release that is prepared for internal testing, closed testing, App Store review, Play Store review, or production.
+Use this template for every Cyfamod SMS mobile release that is prepared for internal testing, closed testing, App Store review, Play Store review, or production.
 
 This file is the internal release record. It is not the same as the public store release notes.
 
@@ -77,7 +77,7 @@ Use these fields consistently:
 
 ### App
 
-`Cyfamod-SMS Staff` / `Cyfamod-SMS Student`
+`Cyfamod SMS Staff` / `Cyfamod SMS Student`
 
 ### Platform
 
