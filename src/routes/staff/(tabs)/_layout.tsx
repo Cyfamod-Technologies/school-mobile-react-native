@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { useProfileEditStore } from "~/lib/stores/profile-edit-store";
+import { useInvalidateDashboardOnSessionChange } from "~/features/staff/hooks";
 import { darkColors, lightColors } from "~/lib/colors";
 import { AlertModal } from "~/components/ui/alert-modal";
 
@@ -56,6 +57,8 @@ export default function TabLayout() {
   const theme = useThemeStore((s) => s.theme);
   const palette = theme === "dark" ? darkColors : lightColors;
   const insets = useSafeAreaInsets();
+
+  useInvalidateDashboardOnSessionChange();
 
   const hasUnsavedChanges = useProfileEditStore((s) => s.hasUnsavedChanges);
   const requestDiscard = useProfileEditStore((s) => s.requestDiscard);

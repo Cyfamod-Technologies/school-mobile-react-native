@@ -17,6 +17,13 @@ import type {
   UpdateTermSummaryPayload,
 } from "./types";
 
+/**
+ * `sessionId` gates the query rather than defaulting to "no filter": the
+ * school's current session arrives a tick after mount (it comes from
+ * `useCurrentAcademicPeriod`), and firing without it returns the roster
+ * across every session the student has ever been enrolled in — then caches
+ * that unscoped result under its own key.
+ */
 export function useGetStaffStudents(
   filters: StaffStudentFilters,
   enabled = true,
@@ -24,7 +31,7 @@ export function useGetStaffStudents(
   return useQuery<StaffStudentDetail[], Error>({
     queryKey: QUERY_KEYS.staffStudents.table({ ...filters }),
     queryFn: () => StaffStudentService.getStudents(filters),
-    enabled,
+    enabled: enabled && !!filters.sessionId,
   });
 }
 

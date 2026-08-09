@@ -72,13 +72,3 @@ export const resultPinRequestSchema = z.object({
 });
 
 export type ResultPinRequestFormValues = z.infer<typeof resultPinRequestSchema>;
-
-/** Session/term selection required before opening skill ratings. */
-export const skillRatingRequestSchema = z.object({
-  sessionId: z.string().min(1, "Select a session"),
-  termId: z.string().min(1, "Select a term"),
-});
-
-export type SkillRatingRequestFormValues = z.infer<
-  typeof skillRatingRequestSchema
->;

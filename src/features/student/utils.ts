@@ -1,5 +1,23 @@
 import type { StudentProfile } from "./types";
 
+/**
+ * Joins the three name columns for display only — an avatar's initials, a
+ * greeting, a PDF filename. Nothing derived here is ever written back: the
+ * profile stores `firstName`/`middleName`/`lastName` and posts those, because
+ * a joined string can't be split back apart without guessing (see the
+ * `v1.2.1-b10` release record).
+ */
+export function formatFullName(name: {
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+}): string {
+  return [name.firstName, name.middleName, name.lastName]
+    .map((part) => (part ?? "").trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
 const REQUIRED_BIODATA_FIELDS = [
   "email",
   "address",

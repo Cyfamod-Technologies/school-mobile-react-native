@@ -34,7 +34,6 @@ const androidHome =
   process.env.ANDROID_HOME ?? join(homedir(), "Library", "Android", "sdk");
 const androidStudioJavaHome =
   "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
-const javaHome = process.env.JAVA_HOME ?? androidStudioJavaHome;
 const appVariant = artifact === "apk" ? "preview" : "production";
 const gradleTask =
   artifact === "apk" ? ":app:assembleRelease" : ":app:bundleRelease";
@@ -154,9 +153,84 @@ const buildNumber = canReuseCurrentRelease
   ? previousBuildNumber
   : previousBuildNumber + 1;
 
+// Gradle 8.14.3, pinned by the Expo Android template, cannot run on a JVM
+// newer than Java 24, and Android Studio's bundled runtime has already moved
+// past it. So the JDK is resolved and version-checked instead of assumed:
+// an explicit `JAVA_HOME` first, then a supported JDK registered with macOS,
+// then Android Studio's runtime.
+const MINIMUM_JAVA_MAJOR = 17;
+const MAXIMUM_JAVA_MAJOR = 24;
+const PREFERRED_JAVA_MAJORS = [17, 21];
+
+function getJavaMajorVersion(candidate) {
+  const result = spawnSync(join(candidate, "bin", "java"), ["-version"], {
+    encoding: "utf8",
+  });
+
+  if (result.error || result.status !== 0) return undefined;
+
+  // Version output goes to stderr on most JDKs, stdout on some.
+  const output = `${result.stderr ?? ""}${result.stdout ?? ""}`;
+  const major = Number.parseInt(
+    /version "(?:1\.)?(\d+)/.exec(output)?.[1] ?? "",
+    10,
+  );
+  return Number.isSafeInteger(major) ? major : undefined;
+}
+
+function findRegisteredJavaHome(major) {
+  const result = spawnSync("/usr/libexec/java_home", ["-v", String(major)], {
+    encoding: "utf8",
+  });
+
+  if (result.error || result.status !== 0) return undefined;
+
+  const path = result.stdout.trim();
+  return path.length > 0 ? path : undefined;
+}
+
+function resolveJavaHome() {
+  const explicitJavaHome = process.env.JAVA_HOME?.trim();
+  const candidates = [
+    explicitJavaHome,
+    ...PREFERRED_JAVA_MAJORS.map(findRegisteredJavaHome),
+    androidStudioJavaHome,
+  ].filter(Boolean);
+  const rejected = [];
+
+  for (const candidate of candidates) {
+    if (!existsSync(join(candidate, "bin", "java"))) continue;
+
+    const major = getJavaMajorVersion(candidate);
+
+    if (
+      major !== undefined &&
+      major >= MINIMUM_JAVA_MAJOR &&
+      major <= MAXIMUM_JAVA_MAJOR
+    ) {
+      if (explicitJavaHome && candidate !== explicitJavaHome) {
+        console.warn(
+          `JAVA_HOME (${explicitJavaHome}) is not usable by Gradle. Building with ${candidate} instead.`,
+        );
+      }
+      return candidate;
+    }
+
+    rejected.push(`${candidate} (Java ${major ?? "unreadable"})`);
+  }
+
+  console.error(
+    `No JDK between ${MINIMUM_JAVA_MAJOR} and ${MAXIMUM_JAVA_MAJOR} was found.\n` +
+      `Checked: ${rejected.length > 0 ? rejected.join(", ") : "none"}.\n` +
+      "Install one with `brew install --cask temurin@17`, or set JAVA_HOME to a supported JDK.",
+  );
+  process.exit(1);
+}
+
+const javaHome = resolveJavaHome();
+
 const requiredPaths = [
   [expoCli, "Project Expo CLI"],
-  [join(javaHome, "bin", "java"), "Java runtime"],
   [androidHome, "Android SDK"],
 ];
 

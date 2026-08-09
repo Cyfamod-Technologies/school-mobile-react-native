@@ -1,4 +1,4 @@
-# Cyfamod-SMS mobile brand asset plan
+# Cyfamod SMS mobile brand asset plan
 
 This document is the implementation and release map for the approved `v1.0`
 staff and student brand package under `assets/brand/`.

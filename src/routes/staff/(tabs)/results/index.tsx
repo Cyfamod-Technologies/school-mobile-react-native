@@ -6,6 +6,7 @@ import {
   type ComponentProps,
 } from "react";
 import { View, Text } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { Input } from "~/components/ui/input";
 import { Select, type SelectOption } from "~/components/ui/select";
@@ -29,7 +30,12 @@ import {
   useSubjects,
 } from "~/features/reference-data/hooks";
 import type { ReferenceOption } from "~/features/reference-data/types";
-import { useCurrentAcademicPeriod } from "~/features/staff/hooks";
+import {
+  useCanEditResults,
+  useCurrentAcademicPeriod,
+} from "~/features/staff/hooks";
+import { useDebouncedValue } from "~/hooks/use-debounced-value";
+import { useThemeColors } from "~/lib/colors";
 
 const toOptions = (items?: ReferenceOption[]): SelectOption[] =>
   (items ?? []).map((item) => ({ label: item.name, value: item.id }));
@@ -67,11 +73,27 @@ export default function ResultEntryScreen() {
   );
   const [scores, setScores] = useState<ScoreEntries>({});
   const [saveStatus, setSaveStatus] = useState<Record<string, SaveStatus>>({});
+  const [rosterSearch, setRosterSearch] = useState("");
+  const debouncedRosterSearch = useDebouncedValue(rosterSearch);
 
   // Debounced saves fire outside React's render cycle, so they read the latest
   // scores from a ref rather than a captured `scores` snapshot.
   const scoresRef = useRef<ScoreEntries>({});
   const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Mirrors timersRef's keys so a still-armed timer can be flushed instead of
+  // just cleared when the screen unmounts mid-debounce (see the cleanup
+  // effect below) — same per-key context handleScoreChange already closes
+  // over for the timeout callback.
+  const pendingSavesRef = useRef<
+    Record<
+      string,
+      {
+        student: ResultEntryStudent;
+        filters: ResultEntryFilters;
+        entryComponents: AssessmentComponent[];
+      }
+    >
+  >({});
   const seededContextRef = useRef<string | null>(null);
 
   const {
@@ -96,9 +118,27 @@ export default function ResultEntryScreen() {
     !!activeFilters,
   );
   const { mutate: autosaveResults } = useAutosaveResults();
+  const colors = useThemeColors();
+
+  const subjectName =
+    subjects?.find((subject) => subject.id === subjectId)?.name ?? "";
+  const { canEdit } = useCanEditResults(classId, classArmId, subjectName);
+  const className = classes?.find((item) => item.id === classId)?.name ?? "";
+  const classArmName =
+    classArms?.find((item) => item.id === classArmId)?.name ?? "";
 
   const canLoad =
     !!sessionId && !!termId && !!classId && !!classArmId && !!subjectId;
+
+  const filteredRoster = useMemo(() => {
+    const query = debouncedRosterSearch.trim().toLowerCase();
+    if (!query) return roster;
+    return (roster ?? []).filter(
+      (student) =>
+        student.fullName.toLowerCase().includes(query) ||
+        student.admissionNumber.toLowerCase().includes(query),
+    );
+  }, [roster, debouncedRosterSearch]);
 
   useEffect(() => {
     if (!roster || !activeFilters) return;
@@ -122,12 +162,20 @@ export default function ResultEntryScreen() {
     setSaveStatus({});
   }, [roster, activeFilters]);
 
-  // Timers outlive the rows that scheduled them, so drop any still armed.
+  // Timers outlive the rows that scheduled them. A still-armed timer means an
+  // edit hasn't saved yet — flush it immediately instead of just clearing it,
+  // or navigating away within the debounce window would silently drop it.
   useEffect(() => {
     const timers = timersRef.current;
+    const pending = pendingSavesRef.current;
     return () => {
-      for (const timer of Object.values(timers)) clearTimeout(timer);
+      for (const [key, timer] of Object.entries(timers)) {
+        clearTimeout(timer);
+        const save = pending[key];
+        if (save) saveStudent(save.student, save.filters, save.entryComponents);
+      }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleLoadStudents = () => {
@@ -138,6 +186,11 @@ export default function ResultEntryScreen() {
       classArmId,
       subjectId,
     });
+  };
+
+  const handleChangeContext = () => {
+    setActiveFilters(null);
+    setRosterSearch("");
   };
 
   const saveStudent = (
@@ -183,6 +236,7 @@ export default function ResultEntryScreen() {
     componentId: string,
     value: string,
   ) => {
+    if (!canEdit) return;
     const key = student.admissionNumber;
     const next: ScoreEntries = {
       ...scoresRef.current,
@@ -198,10 +252,12 @@ export default function ResultEntryScreen() {
     // subject or class before the timer fires, and the row belongs to the old one.
     const filters = activeFilters;
     const entryComponents = components ?? [];
+    pendingSavesRef.current[key] = { student, filters, entryComponents };
 
     clearTimeout(timersRef.current[key]);
     timersRef.current[key] = setTimeout(() => {
       delete timersRef.current[key];
+      delete pendingSavesRef.current[key];
       saveStudent(student, filters, entryComponents);
     }, AUTOSAVE_DELAY);
   };
@@ -230,77 +286,131 @@ export default function ResultEntryScreen() {
         </Text>
       </View>
 
-      <Card className="gap-4 rounded-28 p-5">
-        {isLoadingDashboard ? (
+      {!activeFilters && (
+        <Card className="gap-4 rounded-28 p-5">
+          {isLoadingDashboard ? (
+            <View className="flex-row gap-3">
+              <Skeleton className="h-[70px] flex-1 rounded-3xl" />
+              <Skeleton className="h-[70px] flex-1 rounded-3xl" />
+            </View>
+          ) : (
+            <View className="flex-row gap-3">
+              <Input
+                containerClassName="flex-1"
+                label="Current session"
+                value={sessionName || "Not set"}
+                editable={false}
+                accessibilityLabel="Current session"
+              />
+              <Input
+                containerClassName="flex-1"
+                label="Current term"
+                value={termName || "Not set"}
+                editable={false}
+                accessibilityLabel="Current term"
+              />
+            </View>
+          )}
+          {!isLoadingDashboard && (!sessionId || !termId) ? (
+            <Text className="text-xs text-destructive">
+              Ask an administrator to set the school&apos;s current session and
+              term before entering results.
+            </Text>
+          ) : null}
           <View className="flex-row gap-3">
-            <Skeleton className="h-[70px] flex-1 rounded-3xl" />
-            <Skeleton className="h-[70px] flex-1 rounded-3xl" />
-          </View>
-        ) : (
-          <View className="flex-row gap-3">
-            <Input
-              containerClassName="flex-1"
-              label="Current session"
-              value={sessionName || "Not set"}
-              editable={false}
-              accessibilityLabel="Current session"
+            <Select
+              className="flex-1"
+              label="Class"
+              value={classId}
+              onValueChange={(value) => {
+                setClassId(value);
+                setClassArmId("");
+              }}
+              options={toOptions(classes)}
+              placeholder="Select class"
             />
-            <Input
-              containerClassName="flex-1"
-              label="Current term"
-              value={termName || "Not set"}
-              editable={false}
-              accessibilityLabel="Current term"
+            <Select
+              className="flex-1"
+              label="Class Arm"
+              value={classArmId}
+              onValueChange={setClassArmId}
+              options={toOptions(classArms)}
+              placeholder="Select arm"
+              disabled={!classId}
             />
           </View>
-        )}
-        {!isLoadingDashboard && (!sessionId || !termId) ? (
-          <Text className="text-xs text-destructive">
-            Ask an administrator to set the school&apos;s current session and
-            term before entering results.
-          </Text>
-        ) : null}
-        <View className="flex-row gap-3">
           <Select
-            className="flex-1"
-            label="Class"
-            value={classId}
-            onValueChange={(value) => {
-              setClassId(value);
-              setClassArmId("");
-            }}
-            options={toOptions(classes)}
-            placeholder="Select class"
+            label="Subject"
+            value={subjectId}
+            onValueChange={setSubjectId}
+            options={toOptions(subjects)}
+            placeholder="Select subject"
           />
-          <Select
-            className="flex-1"
-            label="Class Arm"
-            value={classArmId}
-            onValueChange={setClassArmId}
-            options={toOptions(classArms)}
-            placeholder="Select arm"
-            disabled={!classId}
-          />
-        </View>
-        <Select
-          label="Subject"
-          value={subjectId}
-          onValueChange={setSubjectId}
-          options={toOptions(subjects)}
-          placeholder="Select subject"
-        />
 
-        <Button
-          disabled={!canLoad}
-          loading={isLoading}
-          onPress={handleLoadStudents}
-        >
-          Load Students
-        </Button>
-      </Card>
+          <Button
+            disabled={!canLoad}
+            loading={isLoading}
+            onPress={handleLoadStudents}
+          >
+            Load Students
+          </Button>
+        </Card>
+      )}
 
       {activeFilters && (
         <View className="gap-3">
+          <Card className="gap-3 rounded-28 p-4">
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-1 gap-0.5">
+                <Text className="text-sm font-semibold text-foreground">
+                  {[className, classArmName].filter(Boolean).join(" ")} •{" "}
+                  {subjectName}
+                </Text>
+                <Text className="text-xs text-muted-foreground">
+                  {sessionName} • {termName}
+                </Text>
+              </View>
+              <Button
+                variant="outline"
+                size="sm"
+                onPress={handleChangeContext}
+                icon={
+                  <Ionicons
+                    name="swap-horizontal-outline"
+                    size={16}
+                    color={colors.foreground}
+                  />
+                }
+              >
+                Change
+              </Button>
+            </View>
+
+            {roster && roster.length > 0 && (
+              <Input
+                placeholder="Search by name or admission number..."
+                value={rosterSearch}
+                onChangeText={setRosterSearch}
+              />
+            )}
+          </Card>
+
+          {!canEdit && (
+            <View className="flex-row items-center gap-3 !rounded-2xl border border-zinc-300 bg-zinc-100 p-4 shadow-none">
+              <View className="h-11 w-11 items-center justify-center rounded-2xl bg-card">
+                <Ionicons name="eye-outline" size={22} color={colors.primary} />
+              </View>
+              <View className="flex-1 gap-0.5">
+                <Text className="text-sm font-bold text-foreground">
+                  View only
+                </Text>
+                <Text className="text-xs leading-5 text-muted-foreground">
+                  You&apos;re not assigned to teach this subject in this
+                  class/arm, so results are shown for viewing only.
+                </Text>
+              </View>
+            </View>
+          )}
           {isLoading ? (
             <>
               <Skeleton className="h-20 rounded-2xl" />
@@ -312,9 +422,15 @@ export default function ResultEntryScreen() {
                 No students found for this class and arm.
               </Text>
             </Card>
+          ) : !filteredRoster || filteredRoster.length === 0 ? (
+            <Card>
+              <Text className="text-center text-sm text-muted-foreground">
+                No students match &quot;{rosterSearch}&quot;.
+              </Text>
+            </Card>
           ) : (
             <>
-              {roster.map((student) => {
+              {filteredRoster.map((student) => {
                 const status = saveStatus[student.admissionNumber];
                 return (
                   <View
@@ -353,6 +469,7 @@ export default function ResultEntryScreen() {
                               keyboardType="numeric"
                               placeholder="0"
                               value={value}
+                              editable={canEdit}
                               error={
                                 isValidScore(value, component.maxScore)
                                   ? undefined

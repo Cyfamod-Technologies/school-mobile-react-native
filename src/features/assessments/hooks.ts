@@ -36,6 +36,12 @@ export function useGetAssessmentComponents(subjectId?: string) {
   });
 }
 
+/**
+ * `sessionId` is required, not optional: both requests behind this roster
+ * (`/students` and `/results`) return every session's rows when it is
+ * missing. The screen's Load button already gates on it, so this is the
+ * backstop for any other caller.
+ */
 export function useGetResultEntryRoster(
   filters: ResultEntryFilters,
   enabled: boolean,
@@ -43,7 +49,7 @@ export function useGetResultEntryRoster(
   return useQuery<ResultEntryStudent[], Error>({
     queryKey: QUERY_KEYS.resultEntry.roster({ ...filters }),
     queryFn: () => AssessmentService.getRoster(filters),
-    enabled,
+    enabled: enabled && !!filters.sessionId,
   });
 }
 

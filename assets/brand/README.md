@@ -1,4 +1,4 @@
-# Cyfamod-SMS brand assets
+# Cyfamod SMS brand assets
 
 Approved mobile brand package, version `v1.0`.
 

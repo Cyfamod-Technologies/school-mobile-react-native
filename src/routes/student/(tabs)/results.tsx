@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
@@ -26,6 +26,7 @@ import {
   type ResultRequestFormValues,
 } from "~/features/student/schemas";
 import { isBioDataComplete } from "~/features/student/types";
+import { formatFullName } from "~/features/student/utils";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 
@@ -103,9 +104,23 @@ export default function ResultsScreen() {
   // that one fetch — neither choice re-hits the backend, since the backend
   // counts each download as one use of the PIN.
   const handleDownload = (values: ResultRequestFormValues) => {
-    downloadResult.mutate(values, {
-      onSuccess: () => setShowDownloadOptions(true),
-    });
+    const selectedSession = sessions?.find(
+      (session) => session.id === values.session,
+    );
+    const selectedTerm = selectedSession?.terms.find(
+      (term) => term.id === values.term,
+    );
+    downloadResult.mutate(
+      {
+        ...values,
+        studentName: dashboard ? formatFullName(dashboard.profile) : undefined,
+        sessionName: selectedSession?.name,
+        termName: selectedTerm?.name,
+      },
+      {
+        onSuccess: () => setShowDownloadOptions(true),
+      },
+    );
   };
 
   const handleSaveToPhone = () => {
@@ -175,13 +190,26 @@ export default function ResultsScreen() {
         onClose={() => setBioDataModalDismissed(true)}
       />
 
-      <View className="gap-1">
-        <Text className="text-3xl font-bold text-foreground">Results</Text>
-        <Text className="text-sm text-muted-foreground">
-          {requirePin
-            ? "Enter your result PIN to download your result."
-            : "Select a session and term to download your result."}
-        </Text>
+      <View className="flex-row items-start justify-between gap-4">
+        <View className="flex-1 gap-1">
+          <Text className="text-3xl font-bold text-foreground">Results</Text>
+          <Text className="text-sm text-muted-foreground">
+            {requirePin
+              ? "Enter your result PIN to download your result."
+              : "Select a session and term to download your result."}
+          </Text>
+        </View>
+        {requirePin && (
+          <Pressable
+            onPress={() => router.push("./result-pins")}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="View your result PINs"
+            className="h-11 w-11 items-center justify-center rounded-full bg-card active:opacity-70"
+          >
+            <Ionicons name="key-outline" size={20} color={colors.foreground} />
+          </Pressable>
+        )}
       </View>
 
       <Card className="gap-4 rounded-28 p-5">

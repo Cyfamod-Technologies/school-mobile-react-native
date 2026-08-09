@@ -18,6 +18,7 @@ import {
   getStudentAssignmentStatus,
 } from "~/features/assignments/utils";
 import { useGetStudentDashboard } from "~/features/student/hooks";
+import { formatFullName } from "~/features/student/utils";
 
 function DetailRow({
   icon,
@@ -113,8 +114,9 @@ export default function StudentAssignmentDetailScreen() {
         <Card className="bg-primary/10 flex-row items-center gap-3 rounded-[24px] p-4">
           <Ionicons name="eye-outline" size={22} color={colors.primary} />
           <Text className="flex-1 text-sm text-foreground">
-            Viewing for {dashboard?.profile.fullName ?? "your child"}. Parent
-            access is read-only.
+            Viewing for{" "}
+            {dashboard ? formatFullName(dashboard.profile) : "your child"}.
+            Parent access is read-only.
           </Text>
         </Card>
       )}

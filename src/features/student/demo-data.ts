@@ -1,9 +1,12 @@
 import type { StudentDashboard, StudentSummary } from "./types";
+import { formatFullName } from "./utils";
 
 export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
   profile: {
     admissionNumber: "DIS006-2024/2025/83",
-    fullName: "Aisha Abdullahi",
+    firstName: "Aisha",
+    middleName: "",
+    lastName: "Abdullahi",
     email: "aisha.abdullahi@student.cyfamod.test",
     phone: "+234 801 234 5678",
     address: "12 School Road, Lagos",
@@ -52,7 +55,9 @@ export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
 const DEMO_SECOND_CHILD_DASHBOARD: StudentDashboard = {
   profile: {
     admissionNumber: "DIS006-2024/2025/84",
-    fullName: "Ibrahim Abdullahi",
+    firstName: "Ibrahim",
+    middleName: "",
+    lastName: "Abdullahi",
     email: "ibrahim.abdullahi@student.cyfamod.test",
     phone: "+234 803 456 7890",
     address: "12 School Road, Lagos",
@@ -99,7 +104,7 @@ export const DEMO_PARENT_CHILDREN: StudentSummary[] = Object.values(
   DEMO_CHILD_DASHBOARDS,
 ).map(({ profile }) => ({
   admissionNumber: profile.admissionNumber,
-  fullName: profile.fullName,
+  fullName: formatFullName(profile),
   class: profile.class,
   classArm: profile.classArm,
   profileImageUrl: profile.profileImageUrl,

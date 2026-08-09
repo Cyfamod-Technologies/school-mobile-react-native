@@ -102,7 +102,11 @@ export default function DashboardScreen() {
               accessibilityRole="button"
               accessibilityLabel="Open profile"
             >
-              <Avatar value={dashboard.profile.name} size="lg" />
+              <Avatar
+                src={dashboard.profile.photoUrl}
+                value={dashboard.profile.name}
+                size="lg"
+              />
             </Pressable>
           </View>
         </View>
