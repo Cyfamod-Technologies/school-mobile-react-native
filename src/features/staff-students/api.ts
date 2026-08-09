@@ -144,6 +144,7 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
       ?.map((subject) => subject.name ?? "")
       .filter(Boolean),
     firstName: student.first_name ?? undefined,
+    middleName: student.middle_name ?? undefined,
     lastName: student.last_name ?? undefined,
     currentSessionId: student.current_session_id ?? undefined,
     currentTermId: student.current_term_id ?? undefined,
@@ -525,6 +526,11 @@ const StaffStudentService = {
       `/students/${studentId}`,
       {
         first_name: payload.firstName,
+        // Sent even when blank: this is a full replace, and the backend types
+        // `middle_name` as `nullable` (not `sometimes`), so omitting it can
+        // wipe a middle name the sheet never showed the user in the first
+        // place. `null` is the explicit "no middle name" the column expects.
+        middle_name: payload.middleName || null,
         last_name: payload.lastName,
         gender: payload.gender,
         date_of_birth: payload.dateOfBirth,

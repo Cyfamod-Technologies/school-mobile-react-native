@@ -144,6 +144,7 @@ export default function StudentInfoSheet({
     updateStudent.mutate(
       {
         firstName: student.firstName ?? "",
+        middleName: student.middleName,
         lastName: student.lastName ?? "",
         gender: data.gender,
         dateOfBirth: data.dateOfBirth,
