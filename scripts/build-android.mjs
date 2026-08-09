@@ -361,6 +361,75 @@ function run(command, args, cwd = projectRoot) {
   }
 }
 
+function requireEnvironmentValue(name) {
+  const value = environment[name]?.trim();
+
+  if (!value) {
+    console.error(`${name} is required to sign production Android AAB builds.`);
+    process.exit(1);
+  }
+
+  return value;
+}
+
+function configureAndroidReleaseSigning() {
+  if (artifact !== "aab") return;
+
+  requireEnvironmentValue("ANDROID_UPLOAD_KEYSTORE_FILE");
+  requireEnvironmentValue("ANDROID_UPLOAD_STORE_PASSWORD");
+  requireEnvironmentValue("ANDROID_UPLOAD_KEY_ALIAS");
+  requireEnvironmentValue("ANDROID_UPLOAD_KEY_PASSWORD");
+
+  const buildGradlePath = join(androidDirectory, "app", "build.gradle");
+
+  if (!existsSync(buildGradlePath)) {
+    console.error(
+      `Android app Gradle file was not found at ${buildGradlePath}`,
+    );
+    process.exit(1);
+  }
+
+  let buildGradle = readFileSync(buildGradlePath, "utf8");
+  const debugSigningBlock = `        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+`;
+  const releaseSigningBlock = `${debugSigningBlock}        release {
+            storeFile file(System.getenv("ANDROID_UPLOAD_KEYSTORE_FILE"))
+            storePassword System.getenv("ANDROID_UPLOAD_STORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_UPLOAD_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_UPLOAD_KEY_PASSWORD")
+        }
+`;
+
+  if (!buildGradle.includes(debugSigningBlock)) {
+    console.error(
+      "Unable to locate the generated Android debug signing block. The Expo Android template may have changed.",
+    );
+    process.exit(1);
+  }
+
+  buildGradle = buildGradle.replace(debugSigningBlock, releaseSigningBlock);
+
+  const debugReleaseSigning = `            // Caution! In production, you need to generate your own keystore file.
+            // see https://reactnative.dev/docs/signed-apk-android.
+            signingConfig signingConfigs.debug`;
+  const uploadReleaseSigning = `            signingConfig signingConfigs.release`;
+
+  if (!buildGradle.includes(debugReleaseSigning)) {
+    console.error(
+      "Unable to locate the generated Android release signing config. The Expo Android template may have changed.",
+    );
+    process.exit(1);
+  }
+
+  buildGradle = buildGradle.replace(debugReleaseSigning, uploadReleaseSigning);
+  writeFileSync(buildGradlePath, buildGradle);
+}
+
 run(process.execPath, [
   expoCli,
   "prebuild",
@@ -369,6 +438,8 @@ run(process.execPath, [
   "--clean",
   "--no-install",
 ]);
+
+configureAndroidReleaseSigning();
 
 run(
   join(androidDirectory, "gradlew"),

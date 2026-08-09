@@ -1,14 +1,27 @@
 name: Release — Build & Publish Android
 
 on:
-  # Only trigger when a Pull Request targeting main is merged (not on direct pushes)
+  # Pull requests to dev run a credential/signing preflight only.
+  # Merged pull requests to main run the real Play Store release.
   # This is a safety net: without branch protection on the free tier, a direct push
   # to main would silently land code but will NOT fire this workflow.
   pull_request:
     branches:
+      - dev
       - main
     types:
+      - opened
+      - synchronize
+      - reopened
       - closed
+    paths:
+      - ".github/workflows/release-android.yml"
+      - "app.config.ts"
+      - "assets/**"
+      - "eas.json"
+      - "package-lock.json"
+      - "package.json"
+      - "src/**"
   # Also allow triggering manually in case a hotfix is needed outside the normal cycle
   workflow_dispatch:
     inputs:
@@ -23,14 +36,18 @@ on:
           - all
       play_store_track:
         description: "Google Play track to publish to"
+        required: false
+        default: ""
+        type: string
+      preflight_only:
+        description: "Validate secrets and upload-key fingerprints without building or submitting"
         required: true
-        default: "internal"
-        type: choice
-        options:
-          - internal
-          - alpha
-          - beta
-          - production
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
@@ -39,59 +56,38 @@ jobs:
   # A PR that is closed without merging will NOT trigger a build.
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
-    name: "Release Build — Android (${{ github.event.inputs.route || 'staff + student' }})"
+    name: "Release Build — Android (${{ matrix.route }})"
     runs-on: ubuntu-latest
-    # Guard: only run if the PR was actually merged, or if manually dispatched
-    if: github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch'
+    # Guard:
+    # - PRs targeting dev run preflight only.
+    # - merged PRs targeting main run the real Play release.
+    # - manual dispatch can run either preflight-only or a real release.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.action != 'closed') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.merged == true)
     # Grant write permission so the action can create a GitHub Release tag
     permissions:
       contents: write
 
     strategy:
+      fail-fast: false
       # Build both routes in parallel when triggered from a merged PR
       matrix:
         route: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.route != 'all' && fromJSON(format('["{0}"]', github.event.inputs.route)) || fromJSON('["staff", "student"]') }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: "npm"
           cache-dependency-path: package-lock.json
 
-      - name: Setup Java JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: "17"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Platform 36 & Build Tools
-        run: |
-          sdkmanager --install \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Install Node dependencies
-        run: npm ci
-
-      - name: Validate required GitHub secrets
+      - name: Validate required release secrets
         env:
           EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
           EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
@@ -106,6 +102,18 @@ jobs:
           SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
           SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
           PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_KEY_ALIAS_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STUDENT }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
+          ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
         run: |
           missing=0
           required_vars=(
@@ -122,7 +130,27 @@ jobs:
             SENTRY_PROJECT_STAFF
             SENTRY_PROJECT_STUDENT
             PLAY_STORE_SERVICE_ACCOUNT_JSON
+            DISCORD_BUILD_WEBHOOK_URL
+            PLAY_STORE_TRACK
           )
+
+          if [[ "${{ matrix.route }}" == "staff" ]]; then
+            required_vars+=(
+              ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF
+              ANDROID_UPLOAD_STORE_PASSWORD_STAFF
+              ANDROID_UPLOAD_KEY_ALIAS_STAFF
+              ANDROID_UPLOAD_KEY_PASSWORD_STAFF
+              ANDROID_UPLOAD_SHA1_STAFF
+            )
+          else
+            required_vars+=(
+              ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT
+              ANDROID_UPLOAD_STORE_PASSWORD_STUDENT
+              ANDROID_UPLOAD_KEY_ALIAS_STUDENT
+              ANDROID_UPLOAD_KEY_PASSWORD_STUDENT
+              ANDROID_UPLOAD_SHA1_STUDENT
+            )
+          fi
 
           for name in "${required_vars[@]}"; do
             if [[ -z "${!name}" ]]; then
@@ -140,8 +168,81 @@ jobs:
           case "$EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL must start with https://"; exit 1 ;; esac
           case "$EXPO_PUBLIC_SENTRY_DSN_STAFF" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STAFF must start with https://"; exit 1 ;; esac
           case "$EXPO_PUBLIC_SENTRY_DSN_STUDENT" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STUDENT must start with https://"; exit 1 ;; esac
+          case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Verify Android upload key fingerprint — ${{ matrix.route }}
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_KEY_ALIAS_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STUDENT }}
+          ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
+          ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
+        run: |
+          if [[ "${{ matrix.route }}" == "staff" ]]; then
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STAFF"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STAFF"
+            expected_sha1="$ANDROID_UPLOAD_SHA1_STAFF"
+          else
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STUDENT"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STUDENT"
+            expected_sha1="$ANDROID_UPLOAD_SHA1_STUDENT"
+          fi
+
+          keystore_path="$RUNNER_TEMP/cyfamod-${{ matrix.route }}-upload-key-check.jks"
+          printf '%s' "$keystore_base64" | base64 --decode > "$keystore_path"
+
+          keytool_output="$(keytool -list -v \
+            -keystore "$keystore_path" \
+            -storepass "$store_password" \
+            -alias "$key_alias")"
+
+          if ! grep -Fq "SHA1: $expected_sha1" <<< "$keytool_output"; then
+            echo "::error::${{ matrix.route }} upload key SHA1 does not match Play Console/EAS expected SHA1."
+            echo "::error::Expected SHA1: $expected_sha1"
+            echo "$keytool_output" | grep -E "SHA1:|Alias name:"
+            exit 1
+          fi
+
+          echo "${{ matrix.route }} upload key fingerprint matches expected SHA1."
+
+      - name: Setup Android SDK
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 36 & Build Tools
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Cache Gradle dependencies
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle', 'package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Create production env file for native build
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
         run: |
           cat > .env.prod <<'EOF'
           EXPO_PUBLIC_API_BASE_URL=${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
@@ -159,30 +260,147 @@ jobs:
           EOF
 
       - name: Build production AAB — ${{ matrix.route }}
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
           SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_KEY_ALIAS_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STUDENT }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
         run: |
+          if [[ "${{ matrix.route }}" == "staff" ]]; then
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STAFF"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STAFF"
+            key_password="$ANDROID_UPLOAD_KEY_PASSWORD_STAFF"
+          else
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STUDENT"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STUDENT"
+            key_password="$ANDROID_UPLOAD_KEY_PASSWORD_STUDENT"
+          fi
+
+          keystore_path="$RUNNER_TEMP/cyfamod-${{ matrix.route }}-upload-key.jks"
+          printf '%s' "$keystore_base64" | base64 --decode > "$keystore_path"
+
+          ANDROID_UPLOAD_KEYSTORE_FILE="$keystore_path" \
+          ANDROID_UPLOAD_STORE_PASSWORD="$store_password" \
+          ANDROID_UPLOAD_KEY_ALIAS="$key_alias" \
+          ANDROID_UPLOAD_KEY_PASSWORD="$key_password" \
           node scripts/build-android.mjs "${{ matrix.route }}" aab
 
       - name: Upload AAB artifact to GitHub
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
         uses: actions/upload-artifact@v4
         with:
           name: "cyfamod-${{ matrix.route }}-release-aab-${{ github.sha }}"
           path: local-builds/android/**/*.aab
-          # Keep release builds for 90 days
-          retention-days: 90
+          retention-days: 30
 
       - name: Publish to Google Play Console
-        # Only publish when triggered from main, or when manually triggered with dispatch
-        # Requires PLAY_STORE_SERVICE_ACCOUNT_JSON secret to be configured
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: com.cyfamod.${{ matrix.route }}
           releaseFiles: local-builds/android/**/*.aab
-          track: ${{ github.event.inputs.play_store_track || 'internal' }}
+          track: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
           status: completed
-          # Map which whats-new/ file to use per route
           whatsNewDirectory: docs/releases/${{ matrix.route }}/
+
+  notify-release:
+    name: "Notify Discord — Play release result"
+    runs-on: ubuntu-latest
+    needs: release-android
+    if: >-
+      always() &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.action != 'closed') ||
+        (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.merged == true)
+      )
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Notify Discord build channel
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          RELEASE_RESULT: ${{ needs.release-android.result }}
+          PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
+          PREFLIGHT_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev') }}
+        run: |
+          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
+            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
+            exit 0
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          run_url = (
+              f"{os.environ['GITHUB_SERVER_URL']}/"
+              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
+              f"{os.environ['GITHUB_RUN_ID']}"
+          )
+          result = os.environ["RELEASE_RESULT"]
+          track = os.environ["PLAY_STORE_TRACK"]
+
+          preflight_only = os.environ["PREFLIGHT_ONLY"] == "true"
+
+          if result == "success" and preflight_only:
+              title = "✅ **Play Store Android release preflight passed**"
+              body = (
+                  f"Track: `{track}`\n"
+                  "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
+                  "No AAB was built or submitted.\n"
+                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Run logs: {run_url}"
+              )
+          elif result == "success":
+              title = "🚀 **Play Store Android release submitted**"
+              body = (
+                  f"Track: `{track}`\n"
+                  "Apps: `Staff` and `Student`\n"
+                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Run logs: {run_url}"
+              )
+          else:
+              title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
+              body = (
+                  f"Track: `{track}`\n"
+                  "Apps: `Staff` and/or `Student`\n"
+                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Run logs: {run_url}\n"
+                  "Please check the failed EAS build/submit step before retrying."
+              )
+
+          payload = {"content": f"{title}\n{body}"}
+
+          request = urllib.request.Request(
+              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "Cyfamod-Build-Bot/1.0",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status >= 300:
+                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
+          PY
