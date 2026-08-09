@@ -56,7 +56,6 @@ function StudentRow({
       params: {
         studentId: student.id,
         search: filters.search ?? "",
-        sessionId: filters.sessionId ?? "",
         classId: filters.classId ?? "",
         classArmId: filters.classArmId ?? "",
       },
