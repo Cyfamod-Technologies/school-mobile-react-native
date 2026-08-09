@@ -1,6 +1,10 @@
 /** Minimal shape of a child shown in a parent's child switcher. */
 export interface StudentSummary {
   admissionNumber: string;
+  /**
+   * Display-only, built with `formatFullName` — this type is never edited or
+   * posted, so unlike `StudentProfile` it can carry a joined name safely.
+   */
   fullName: string;
   class: string;
   classArm: string;
@@ -9,7 +13,16 @@ export interface StudentSummary {
 
 export interface StudentProfile {
   admissionNumber: string;
-  fullName: string;
+  // The student's own name is three columns on the backend, same as the
+  // guardian's below, and the profile deliberately carries no joined
+  // "full name" alongside them — a joined string invites being edited and
+  // re-split, which can't be done without guessing ("Peace added cycy"
+  // edited down to "Unaware" can't tell you whether the middle and last
+  // names were dropped or merely left out). Where a single display string
+  // is genuinely needed, build it with `formatFullName` at the point of use.
+  firstName: string;
+  middleName: string;
+  lastName: string;
   email: string;
   phone: string;
   address: string;
