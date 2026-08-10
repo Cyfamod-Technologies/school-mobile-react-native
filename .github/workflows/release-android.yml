@@ -376,6 +376,12 @@ jobs:
           RELEASE_RESULT: ${{ needs.release-android.result }}
           PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
           PREFLIGHT_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev') }}
+          # For pull_request events, GITHUB_REF_NAME is the synthetic
+          # "<PR number>/merge" ref GitHub tests against, not the actual PR
+          # branch -- github.head_ref is the real one, but it's only set for
+          # pull_request events, so fall back to github.ref_name (the real
+          # branch) for workflow_dispatch runs.
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: |
           if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
             echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
@@ -418,7 +424,7 @@ jobs:
                   f"Track: `{track}`\n"
                   "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
                   "No AAB was built or submitted.\n"
-                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
                   f"Run logs: {run_url}"
               )
           elif result == "success":
@@ -426,7 +432,7 @@ jobs:
               body = (
                   f"Track: `{track}`\n"
                   "Apps: `Staff` and `Student`\n"
-                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
                   f"Run logs: {run_url}"
                   f"{mismatch_section}"
               )
@@ -435,7 +441,7 @@ jobs:
               body = (
                   f"Track: `{track}`\n"
                   "Apps: `Staff` and/or `Student`\n"
-                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
                   f"Run logs: {run_url}\n"
                   "Please check the failed Play build/publish step before retrying."
               )
