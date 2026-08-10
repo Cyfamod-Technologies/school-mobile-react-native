@@ -294,23 +294,6 @@ jobs:
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ matrix.route }}: $version_code"
           echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
 
-      # A single global "Track:" line in the Discord message can no longer
-      # be accurate now that staff and student can use different tracks --
-      # the notify-release job (a separate job, with no matrix/route context
-      # of its own) reads this back to show each app's actual track instead
-      # of guessing at one shared value.
-      - name: Record resolved track — ${{ matrix.route }}
-        run: |
-          mkdir -p local-builds/android
-          printf '{"route":"%s","track":"%s"}\n' "${{ matrix.route }}" "$TRACK" > local-builds/android/release-track.json
-
-      - name: Upload resolved track info — ${{ matrix.route }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: "release-track-${{ matrix.route }}"
-          path: local-builds/android/release-track.json
-          retention-days: 7
-
       - name: Build production AAB — ${{ matrix.route }}
         if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
         env:
@@ -379,6 +362,29 @@ jobs:
           tracks: ${{ env.TRACK }}
           status: completed
           whatsNewDirectory: docs/releases/${{ matrix.route }}/
+
+      # needs.release-android.result on the whole matrix job is "failure" if
+      # EITHER app failed, even when the other succeeded -- that's what
+      # produced the always-vague "Apps: Staff and/or Student" message.
+      # failure() here reports specifically whether *this* route's steps
+      # failed, so notify-release (a separate job with no matrix/route
+      # context) can show each app's real outcome. if: always() runs this
+      # even when an earlier step in this same route failed, which is
+      # exactly the case that needs recording.
+      - name: Record release result — ${{ matrix.route }}
+        if: always()
+        run: |
+          mkdir -p local-builds/android
+          result="${{ failure() && 'failure' || 'success' }}"
+          printf '{"route":"%s","track":"%s","result":"%s"}\n' "${{ matrix.route }}" "$TRACK" "$result" > local-builds/android/release-track.json
+
+      - name: Upload release result — ${{ matrix.route }}
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "release-track-${{ matrix.route }}"
+          path: local-builds/android/release-track.json
+          retention-days: 7
 
   notify-release:
     name: "Notify Discord — Play release result"
@@ -457,19 +463,26 @@ jobs:
 
           preflight_only = os.environ["PREFLIGHT_ONLY"] == "true"
 
-          # Staff and student can use different tracks, so this is built per
-          # app from what each matrix leg actually resolved and uploaded,
-          # instead of a single shared value that can no longer be accurate.
-          tracks_by_route = {}
+          # needs.release-android.result is "failure" if EITHER app failed,
+          # even when the other succeeded -- that's what made "Apps: Staff
+          # and/or Student" permanently vague. Each matrix leg now uploads
+          # its own route/track/result, independent of whether other legs
+          # failed (see "Record release result" -- if: always()), so this
+          # can show exactly which app(s) actually failed and which didn't.
+          apps_by_route = {}
           for path in sorted(glob.glob("release-tracks/*.json")):
               with open(path, encoding="utf-8") as track_file:
                   info = json.load(track_file)
-              tracks_by_route[info["route"]] = info["track"]
-          tracks_line = (
-              "Tracks: " + ", ".join(f"{route} → `{track}`" for route, track in sorted(tracks_by_route.items())) + "\n"
-              if tracks_by_route
-              else ""
-          )
+              apps_by_route[info["route"]] = info
+
+          def app_line(info):
+              icon = "✅" if info.get("result") == "success" else "❌"
+              return f"{icon} **{info['route']}**: {info.get('result', 'unknown')} (track: `{info['track']}`)"
+
+          if apps_by_route:
+              apps_section = "\n".join(app_line(info) for _, info in sorted(apps_by_route.items())) + "\n"
+          else:
+              apps_section = "Apps: `Staff` and/or `Student`\n"
 
           # A PR link is strictly more useful than a branch name -- one
           # click gets the diff, description, and checks -- but only exists
@@ -494,7 +507,7 @@ jobs:
           if result == "success" and preflight_only:
               title = "✅ **Play Store Android release preflight passed**"
               body = (
-                  tracks_line
+                  apps_section
                   + "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
                   "No AAB was built or submitted.\n"
                   + location_line
@@ -503,8 +516,7 @@ jobs:
           elif result == "success":
               title = "🚀 **Play Store Android release submitted**"
               body = (
-                  tracks_line
-                  + "Apps: `Staff` and `Student`\n"
+                  apps_section
                   + location_line
                   + f"Run logs: {run_url}"
                   + mismatch_section
@@ -512,8 +524,7 @@ jobs:
           else:
               title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
               body = (
-                  tracks_line
-                  + "Apps: `Staff` and/or `Student`\n"
+                  apps_section
                   + location_line
                   + f"Run logs: {run_url}\n"
                   "Please check the failed Play build/publish step before retrying."
