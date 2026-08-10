@@ -18,9 +18,11 @@ on:
       - ".github/workflows/release-android.yml"
       - "app.config.ts"
       - "assets/**"
+      - "docs/releases/**"
       - "eas.json"
       - "package-lock.json"
       - "package.json"
+      - "scripts/**"
       - "src/**"
   # Also allow triggering manually in case a hotfix is needed outside the normal cycle
   workflow_dispatch:
@@ -77,6 +79,25 @@ jobs:
         route: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.route != 'all' && fromJSON(format('["{0}"]', github.event.inputs.route)) || fromJSON('["staff", "student"]') }}
 
     steps:
+      # Staff and student don't necessarily share one Play track: staff has
+      # several unused default tracks (production/beta/alpha/internal, all
+      # empty) alongside a custom-named one, "Cyfamod SMS Staff Beta", that
+      # actually has testers and country availability configured. Student's
+      # real track happens to literally be "alpha". A single PLAY_STORE_TRACK
+      # variable can't express "different track per app", so each route gets
+      # its own variable, resolved once here instead of repeating the
+      # fallback logic at every step that needs it.
+      - name: Resolve release track — ${{ matrix.route }}
+        run: |
+          if [[ -n "${{ github.event.inputs.play_store_track }}" ]]; then
+            track="${{ github.event.inputs.play_store_track }}"
+          elif [[ "${{ matrix.route }}" == "staff" ]]; then
+            track="${{ vars.PLAY_STORE_TRACK_STAFF }}"
+          else
+            track="${{ vars.PLAY_STORE_TRACK_STUDENT }}"
+          fi
+          echo "TRACK=$track" >> "$GITHUB_ENV"
+
       - name: Checkout repository
         uses: actions/checkout@v5
 
@@ -103,7 +124,7 @@ jobs:
           SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
           PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-          PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
+          PLAY_STORE_TRACK: ${{ env.TRACK }}
           ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
           ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
           ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
@@ -269,9 +290,26 @@ jobs:
         env:
           PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
         run: |
-          version_code="$(node scripts/get-play-version-code.mjs com.cyfamod.${{ matrix.route }} "${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}")"
+          version_code="$(node scripts/get-play-version-code.mjs com.cyfamod.${{ matrix.route }} "$TRACK")"
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ matrix.route }}: $version_code"
           echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+
+      # A single global "Track:" line in the Discord message can no longer
+      # be accurate now that staff and student can use different tracks --
+      # the notify-release job (a separate job, with no matrix/route context
+      # of its own) reads this back to show each app's actual track instead
+      # of guessing at one shared value.
+      - name: Record resolved track — ${{ matrix.route }}
+        run: |
+          mkdir -p local-builds/android
+          printf '{"route":"%s","track":"%s"}\n' "${{ matrix.route }}" "$TRACK" > local-builds/android/release-track.json
+
+      - name: Upload resolved track info — ${{ matrix.route }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: "release-track-${{ matrix.route }}"
+          path: local-builds/android/release-track.json
+          retention-days: 7
 
       - name: Build production AAB — ${{ matrix.route }}
         if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
@@ -338,7 +376,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: com.cyfamod.${{ matrix.route }}
           releaseFiles: local-builds/android/**/*.aab
-          tracks: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
+          tracks: ${{ env.TRACK }}
           status: completed
           whatsNewDirectory: docs/releases/${{ matrix.route }}/
 
@@ -370,11 +408,23 @@ jobs:
           merge-multiple: true
         continue-on-error: true
 
+      # Staff and student can use different tracks (see "Resolve release
+      # track" in the release-android job), so there's no single track value
+      # this job -- which has no matrix/route context of its own -- could
+      # otherwise report. Each matrix leg always uploads its resolved track,
+      # preflight or not, specifically so this download works in every case.
+      - name: Download resolved track info
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-track-*
+          path: release-tracks
+          merge-multiple: true
+        continue-on-error: true
+
       - name: Notify Discord build channel
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
           RELEASE_RESULT: ${{ needs.release-android.result }}
-          PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
           PREFLIGHT_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev') }}
           # For pull_request events, GITHUB_REF_NAME is the synthetic
           # "<PR number>/merge" ref GitHub tests against, not the actual PR
@@ -404,9 +454,22 @@ jobs:
               f"{os.environ['GITHUB_RUN_ID']}"
           )
           result = os.environ["RELEASE_RESULT"]
-          track = os.environ["PLAY_STORE_TRACK"]
 
           preflight_only = os.environ["PREFLIGHT_ONLY"] == "true"
+
+          # Staff and student can use different tracks, so this is built per
+          # app from what each matrix leg actually resolved and uploaded,
+          # instead of a single shared value that can no longer be accurate.
+          tracks_by_route = {}
+          for path in sorted(glob.glob("release-tracks/*.json")):
+              with open(path, encoding="utf-8") as track_file:
+                  info = json.load(track_file)
+              tracks_by_route[info["route"]] = info["track"]
+          tracks_line = (
+              "Tracks: " + ", ".join(f"{route} → `{track}`" for route, track in sorted(tracks_by_route.items())) + "\n"
+              if tracks_by_route
+              else ""
+          )
 
           # A PR link is strictly more useful than a branch name -- one
           # click gets the diff, description, and checks -- but only exists
@@ -431,8 +494,8 @@ jobs:
           if result == "success" and preflight_only:
               title = "✅ **Play Store Android release preflight passed**"
               body = (
-                  f"Track: `{track}`\n"
-                  "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
+                  tracks_line
+                  + "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
                   "No AAB was built or submitted.\n"
                   + location_line
                   + f"Run logs: {run_url}"
@@ -440,8 +503,8 @@ jobs:
           elif result == "success":
               title = "🚀 **Play Store Android release submitted**"
               body = (
-                  f"Track: `{track}`\n"
-                  "Apps: `Staff` and `Student`\n"
+                  tracks_line
+                  + "Apps: `Staff` and `Student`\n"
                   + location_line
                   + f"Run logs: {run_url}"
                   + mismatch_section
@@ -449,8 +512,8 @@ jobs:
           else:
               title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
               body = (
-                  f"Track: `{track}`\n"
-                  "Apps: `Staff` and/or `Student`\n"
+                  tracks_line
+                  + "Apps: `Staff` and/or `Student`\n"
                   + location_line
                   + f"Run logs: {run_url}\n"
                   "Please check the failed Play build/publish step before retrying."
