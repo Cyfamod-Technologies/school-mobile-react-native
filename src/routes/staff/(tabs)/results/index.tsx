@@ -122,7 +122,7 @@ export default function ResultEntryScreen() {
 
   const subjectName =
     subjects?.find((subject) => subject.id === subjectId)?.name ?? "";
-  const { canEdit } = useCanEditResults(classId, classArmId, subjectName);
+  const { canEdit } = useCanEditResults(classId, classArmId, subjectId);
   const className = classes?.find((item) => item.id === classId)?.name ?? "";
   const classArmName =
     classArms?.find((item) => item.id === classArmId)?.name ?? "";

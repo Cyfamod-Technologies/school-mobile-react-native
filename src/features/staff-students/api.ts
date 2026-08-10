@@ -1,5 +1,6 @@
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { getApiErrorMessage } from "~/lib/utils/error-handler";
+import { toDateInputValue } from "~/lib/utils/helpers";
 import { axiosPrivate } from "~/lib/config/axios";
 import { DEMO_STAFF_STUDENTS } from "./demo-data";
 import type {
@@ -129,8 +130,10 @@ const mapStudent = (student: BackendStudent): StaffStudentDetail => {
     parentEmail:
       student.parent?.user?.email ?? student.parent?.email ?? undefined,
     gender: student.gender ?? undefined,
-    dateOfBirth: student.date_of_birth ?? undefined,
-    admissionDate: student.admission_date ?? undefined,
+    // Date-only: the API sends a full timestamp, but these seed a `DateField`
+    // and are posted straight back from it.
+    dateOfBirth: toDateInputValue(student.date_of_birth),
+    admissionDate: toDateInputValue(student.admission_date),
     nationality: student.nationality ?? undefined,
     stateOfOrigin: student.state_of_origin ?? undefined,
     lgaOfOrigin: student.lga_of_origin ?? undefined,

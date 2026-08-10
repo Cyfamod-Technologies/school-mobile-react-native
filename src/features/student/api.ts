@@ -4,7 +4,7 @@ import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
-import { isLocalImageUri } from "~/lib/utils/helpers";
+import { isLocalImageUri, toDateInputValue } from "~/lib/utils/helpers";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { DEMO_CHILD_DASHBOARDS, DEMO_STUDENT_DASHBOARD } from "./demo-data";
@@ -107,7 +107,9 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
       term: student.current_term?.name ?? "",
       class: student.school_class?.name ?? "",
       classArm: student.class_arm?.name ?? "",
-      dateOfBirth: student.date_of_birth ?? "",
+      // Same treatment as the Staff app's student mapper: this seeds the Bio
+      // data `DateField`, which would otherwise show the raw timestamp.
+      dateOfBirth: toDateInputValue(student.date_of_birth) ?? "",
       // The backend accessor returns "Male"/"Female"/"Others", but the edit
       // form's select options (and the write payload the API validates) are
       // lowercase — without normalising here the select finds no matching
