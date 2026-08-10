@@ -371,12 +371,24 @@ jobs:
       # context) can show each app's real outcome. if: always() runs this
       # even when an earlier step in this same route failed, which is
       # exactly the case that needs recording.
-      - name: Record release result — ${{ matrix.route }}
+      # failure()/success() are only valid inside an `if:` condition, not in
+      # an arbitrary ${{ }} expression elsewhere -- that's an invalid
+      # workflow file (0 jobs run, not just a failed step) if attempted
+      # inline in a run: command, which is what the first version of this
+      # step did. Two if:-gated steps setting the same env var instead.
+      - name: Record release result — success — ${{ matrix.route }}
+        if: success()
+        run: echo "ROUTE_RESULT=success" >> "$GITHUB_ENV"
+
+      - name: Record release result — failure — ${{ matrix.route }}
+        if: failure()
+        run: echo "ROUTE_RESULT=failure" >> "$GITHUB_ENV"
+
+      - name: Write release result — ${{ matrix.route }}
         if: always()
         run: |
           mkdir -p local-builds/android
-          result="${{ failure() && 'failure' || 'success' }}"
-          printf '{"route":"%s","track":"%s","result":"%s"}\n' "${{ matrix.route }}" "$TRACK" "$result" > local-builds/android/release-track.json
+          printf '{"route":"%s","track":"%s","result":"%s"}\n' "${{ matrix.route }}" "$TRACK" "${ROUTE_RESULT:-cancelled}" > local-builds/android/release-track.json
 
       - name: Upload release result — ${{ matrix.route }}
         if: always()
