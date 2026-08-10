@@ -80,6 +80,17 @@ try {
 
   const highest = versionCodes.length > 0 ? Math.max(...versionCodes) : 0;
 
+  // Print every track this app has, not just the configured one -- a
+  // package can have more tracks than PLAY_STORE_TRACK names (e.g. a
+  // custom-named closed-testing track alongside an unused default "alpha"
+  // one), and the workflow will silently keep publishing to the wrong one
+  // if nobody ever compares them against what Play Console actually shows.
+  for (const trackEntry of data.tracks ?? []) {
+    console.error(
+      `[diagnostic] ${packageName} all tracks — "${trackEntry.track}": ${JSON.stringify(trackEntry.releases ?? [])}`,
+    );
+  }
+
   if (track) {
     try {
       const { data: availability } =

@@ -1,10 +1,15 @@
 name: Release — Build & Publish Android
 
 on:
-  # Pull requests to dev run a credential/signing preflight only.
-  # Merged pull requests to main run the real Play Store release.
-  # This is a safety net: without branch protection on the free tier, a direct push
-  # to main would silently land code but will NOT fire this workflow.
+  # Every pull_request run -- against dev or main -- is preflight only:
+  # secrets/signing/Play-track checks, no AAB build, no Play publish.
+  # "Code is merged to main" and "this app gets released to Play" are
+  # deliberately different events. The only way a real build+publish ever
+  # happens is workflow_dispatch below, with preflight_only left unchecked,
+  # choosing exactly which app(s) to ship. That's what a merge to main used
+  # to do automatically for both apps at once -- which is exactly what
+  # broke here: an unrelated fix for one app forced a rebuild and Play
+  # resubmission of the other, mid-review, for nothing.
   pull_request:
     branches:
       - dev
@@ -18,9 +23,11 @@ on:
       - ".github/workflows/release-android.yml"
       - "app.config.ts"
       - "assets/**"
+      - "docs/releases/**"
       - "eas.json"
       - "package-lock.json"
       - "package.json"
+      - "scripts/**"
       - "src/**"
   # Also allow triggering manually in case a hotfix is needed outside the normal cycle
   workflow_dispatch:
@@ -51,21 +58,21 @@ concurrency:
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
-  # Job: Build the release AAB and upload to Google Play Console
-  # This runs ONLY when a PR is merged into main or manually dispatched.
-  # A PR that is closed without merging will NOT trigger a build.
+  # Job: preflight-check every dev/main PR; build + publish to Play only on
+  # an explicit workflow_dispatch with preflight_only left unchecked.
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
     name: "Release Build — Android (${{ matrix.route }})"
     runs-on: ubuntu-latest
-    # Guard:
-    # - PRs targeting dev run preflight only.
-    # - merged PRs targeting main run the real Play release.
-    # - manual dispatch can run either preflight-only or a real release.
+    # Any qualifying PR (see the paths filter above) runs preflight only,
+    # for either base branch, as long as it isn't the "closed" action.
+    # workflow_dispatch is the only path that can reach a real build/publish
+    # -- see the "skip on preflight" condition on the build/publish steps
+    # below, which is true only for workflow_dispatch with preflight_only
+    # not set to true.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.action != 'closed') ||
-      (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.merged == true)
+      (github.event_name == 'pull_request' && github.event.action != 'closed')
     # Grant write permission so the action can create a GitHub Release tag
     permissions:
       contents: write
@@ -77,6 +84,25 @@ jobs:
         route: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.route != 'all' && fromJSON(format('["{0}"]', github.event.inputs.route)) || fromJSON('["staff", "student"]') }}
 
     steps:
+      # Staff and student don't necessarily share one Play track: staff has
+      # several unused default tracks (production/beta/alpha/internal, all
+      # empty) alongside a custom-named one, "Cyfamod SMS Staff Beta", that
+      # actually has testers and country availability configured. Student's
+      # real track happens to literally be "alpha". A single PLAY_STORE_TRACK
+      # variable can't express "different track per app", so each route gets
+      # its own variable, resolved once here instead of repeating the
+      # fallback logic at every step that needs it.
+      - name: Resolve release track — ${{ matrix.route }}
+        run: |
+          if [[ -n "${{ github.event.inputs.play_store_track }}" ]]; then
+            track="${{ github.event.inputs.play_store_track }}"
+          elif [[ "${{ matrix.route }}" == "staff" ]]; then
+            track="${{ vars.PLAY_STORE_TRACK_STAFF }}"
+          else
+            track="${{ vars.PLAY_STORE_TRACK_STUDENT }}"
+          fi
+          echo "TRACK=$track" >> "$GITHUB_ENV"
+
       - name: Checkout repository
         uses: actions/checkout@v5
 
@@ -103,7 +129,7 @@ jobs:
           SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
           PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-          PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
+          PLAY_STORE_TRACK: ${{ env.TRACK }}
           ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
           ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
           ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
@@ -220,18 +246,18 @@ jobs:
           echo "${{ matrix.route }} upload key fingerprint matches expected SHA1."
 
       - name: Setup Android SDK
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: android-actions/setup-android@v3
 
       - name: Install Android SDK Platform 36 & Build Tools
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         run: |
           sdkmanager --install \
             "platforms;android-36" \
             "build-tools;36.0.0"
 
       - name: Cache Gradle dependencies
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: actions/cache@v4
         with:
           path: |
@@ -242,7 +268,7 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Create production env file for native build
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         run: |
           cat > .env.prod <<'EOF'
           EXPO_PUBLIC_API_BASE_URL=${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
@@ -269,12 +295,12 @@ jobs:
         env:
           PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
         run: |
-          version_code="$(node scripts/get-play-version-code.mjs com.cyfamod.${{ matrix.route }} "${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}")"
+          version_code="$(node scripts/get-play-version-code.mjs com.cyfamod.${{ matrix.route }} "$TRACK")"
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ matrix.route }}: $version_code"
           echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
 
       - name: Build production AAB — ${{ matrix.route }}
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
@@ -310,7 +336,7 @@ jobs:
           node scripts/build-android.mjs "${{ matrix.route }}" aab
 
       - name: Upload AAB artifact to GitHub
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: actions/upload-artifact@v4
         with:
           name: "cyfamod-${{ matrix.route }}-release-aab-${{ github.sha }}"
@@ -323,7 +349,7 @@ jobs:
       # job's logs) downloads these to fold the mismatch into the Discord
       # message so it's not something only visible to whoever reads Actions.
       - name: Upload version-mismatch info — ${{ matrix.route }}
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: actions/upload-artifact@v4
         with:
           name: "version-mismatch-${{ matrix.route }}"
@@ -332,15 +358,50 @@ jobs:
           retention-days: 7
 
       - name: Publish to Google Play Console
-        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: com.cyfamod.${{ matrix.route }}
           releaseFiles: local-builds/android/**/*.aab
-          tracks: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
+          tracks: ${{ env.TRACK }}
           status: completed
           whatsNewDirectory: docs/releases/${{ matrix.route }}/
+
+      # needs.release-android.result on the whole matrix job is "failure" if
+      # EITHER app failed, even when the other succeeded -- that's what
+      # produced the always-vague "Apps: Staff and/or Student" message.
+      # failure() here reports specifically whether *this* route's steps
+      # failed, so notify-release (a separate job with no matrix/route
+      # context) can show each app's real outcome. if: always() runs this
+      # even when an earlier step in this same route failed, which is
+      # exactly the case that needs recording.
+      # failure()/success() are only valid inside an `if:` condition, not in
+      # an arbitrary ${{ }} expression elsewhere -- that's an invalid
+      # workflow file (0 jobs run, not just a failed step) if attempted
+      # inline in a run: command, which is what the first version of this
+      # step did. Two if:-gated steps setting the same env var instead.
+      - name: Record release result — success — ${{ matrix.route }}
+        if: success()
+        run: echo "ROUTE_RESULT=success" >> "$GITHUB_ENV"
+
+      - name: Record release result — failure — ${{ matrix.route }}
+        if: failure()
+        run: echo "ROUTE_RESULT=failure" >> "$GITHUB_ENV"
+
+      - name: Write release result — ${{ matrix.route }}
+        if: always()
+        run: |
+          mkdir -p local-builds/android
+          printf '{"route":"%s","track":"%s","result":"%s"}\n' "${{ matrix.route }}" "$TRACK" "${ROUTE_RESULT:-cancelled}" > local-builds/android/release-track.json
+
+      - name: Upload release result — ${{ matrix.route }}
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "release-track-${{ matrix.route }}"
+          path: local-builds/android/release-track.json
+          retention-days: 7
 
   notify-release:
     name: "Notify Discord — Play release result"
@@ -350,8 +411,7 @@ jobs:
       always() &&
       (
         github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.action != 'closed') ||
-        (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.merged == true)
+        (github.event_name == 'pull_request' && github.event.action != 'closed')
       )
 
     permissions:
@@ -370,12 +430,24 @@ jobs:
           merge-multiple: true
         continue-on-error: true
 
+      # Staff and student can use different tracks (see "Resolve release
+      # track" in the release-android job), so there's no single track value
+      # this job -- which has no matrix/route context of its own -- could
+      # otherwise report. Each matrix leg always uploads its resolved track,
+      # preflight or not, specifically so this download works in every case.
+      - name: Download resolved track info
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-track-*
+          path: release-tracks
+          merge-multiple: true
+        continue-on-error: true
+
       - name: Notify Discord build channel
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
           RELEASE_RESULT: ${{ needs.release-android.result }}
-          PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track || vars.PLAY_STORE_TRACK }}
-          PREFLIGHT_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev') }}
+          PREFLIGHT_ONLY: ${{ !(github.event_name == 'workflow_dispatch' && inputs.preflight_only != true) }}
           # For pull_request events, GITHUB_REF_NAME is the synthetic
           # "<PR number>/merge" ref GitHub tests against, not the actual PR
           # branch -- github.head_ref is the real one, but it's only set for
@@ -404,9 +476,29 @@ jobs:
               f"{os.environ['GITHUB_RUN_ID']}"
           )
           result = os.environ["RELEASE_RESULT"]
-          track = os.environ["PLAY_STORE_TRACK"]
 
           preflight_only = os.environ["PREFLIGHT_ONLY"] == "true"
+
+          # needs.release-android.result is "failure" if EITHER app failed,
+          # even when the other succeeded -- that's what made "Apps: Staff
+          # and/or Student" permanently vague. Each matrix leg now uploads
+          # its own route/track/result, independent of whether other legs
+          # failed (see "Record release result" -- if: always()), so this
+          # can show exactly which app(s) actually failed and which didn't.
+          apps_by_route = {}
+          for path in sorted(glob.glob("release-tracks/*.json")):
+              with open(path, encoding="utf-8") as track_file:
+                  info = json.load(track_file)
+              apps_by_route[info["route"]] = info
+
+          def app_line(info):
+              icon = "✅" if info.get("result") == "success" else "❌"
+              return f"{icon} **{info['route']}**: {info.get('result', 'unknown')} (track: `{info['track']}`)"
+
+          if apps_by_route:
+              apps_section = "\n".join(app_line(info) for _, info in sorted(apps_by_route.items())) + "\n"
+          else:
+              apps_section = "Apps: `Staff` and/or `Student`\n"
 
           # A PR link is strictly more useful than a branch name -- one
           # click gets the diff, description, and checks -- but only exists
@@ -431,8 +523,8 @@ jobs:
           if result == "success" and preflight_only:
               title = "✅ **Play Store Android release preflight passed**"
               body = (
-                  f"Track: `{track}`\n"
-                  "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
+                  apps_section
+                  + "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
                   "No AAB was built or submitted.\n"
                   + location_line
                   + f"Run logs: {run_url}"
@@ -440,8 +532,7 @@ jobs:
           elif result == "success":
               title = "🚀 **Play Store Android release submitted**"
               body = (
-                  f"Track: `{track}`\n"
-                  "Apps: `Staff` and `Student`\n"
+                  apps_section
                   + location_line
                   + f"Run logs: {run_url}"
                   + mismatch_section
@@ -449,8 +540,7 @@ jobs:
           else:
               title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
               body = (
-                  f"Track: `{track}`\n"
-                  "Apps: `Staff` and/or `Student`\n"
+                  apps_section
                   + location_line
                   + f"Run logs: {run_url}\n"
                   "Please check the failed Play build/publish step before retrying."
