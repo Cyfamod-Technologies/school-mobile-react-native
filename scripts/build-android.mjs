@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import {
+  appendFileSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -109,6 +110,35 @@ function saveVersionState(state) {
   renameSync(temporaryPath, versionStatePath);
 }
 
+const RELEASE_FILENAME_PATTERN = /^v(\d+\.\d+\.\d+)-b(\d+)-\d{8}\.md$/;
+
+// Production releases are named for a specific version by a human, ahead of
+// time, in a release-notes file that is committed to git — e.g.
+// docs/releases/staff/v1.1.1-b10-20260809.md. That filename is the only
+// record of "what version this release is supposed to be" that survives a
+// fresh CI runner, so it is the source of truth for the versionName shipped
+// to Play, not the local, gitignored build counter below (which is what
+// silently shipped v1.0.1-b2 instead of the intended v1.1.1-b10 previously).
+function getLatestDocumentedRelease(forRoute) {
+  const releasesDirectory = join(projectRoot, "docs", "releases", forRoute);
+
+  if (!existsSync(releasesDirectory)) return undefined;
+
+  const releases = readdirSync(releasesDirectory)
+    .map((filename) => RELEASE_FILENAME_PATTERN.exec(filename))
+    .filter(Boolean)
+    .map(([, version, buildNumber]) => ({
+      version,
+      buildNumber: Number(buildNumber),
+    }));
+
+  if (releases.length === 0) return undefined;
+
+  return releases.reduce((latest, candidate) =>
+    candidate.buildNumber > latest.buildNumber ? candidate : latest,
+  );
+}
+
 const packageJson = readJson(join(projectRoot, "package.json"), {});
 const versionState = migrateVersionState(readJson(versionStatePath, {}));
 const storedBuild = versionState[appVariant];
@@ -142,16 +172,98 @@ if (!Number.isSafeInteger(previousBuildNumber) || previousBuildNumber < 1) {
   process.exit(1);
 }
 
-const canReuseCurrentRelease =
-  storedBuild &&
-  storedBuild.buildDate === buildDate &&
-  !existsSync(getOutputArtifact(storedBuild));
-const buildVersion = canReuseCurrentRelease
-  ? storedBuild.version
-  : incrementPatchVersion(previousBuild.version);
-const buildNumber = canReuseCurrentRelease
-  ? previousBuildNumber
-  : previousBuildNumber + 1;
+// The state file above is local to whatever machine last ran a build — it is
+// gitignored and does not survive a fresh CI runner. Play Console itself is
+// the only durable record of what versionCode has actually shipped (whether
+// this script uploaded it or a human did it by hand), so CI passes that in
+// as a floor via PLAY_MAX_VERSION_CODE. Without it (e.g. local `apk:*`/
+// `aab:*` runs that never touch Play) this is 0 and has no effect.
+const playMaxVersionCodeRaw = process.env.PLAY_MAX_VERSION_CODE;
+let playMaxVersionCode = 0;
+
+if (playMaxVersionCodeRaw !== undefined && playMaxVersionCodeRaw !== "") {
+  playMaxVersionCode = Number(playMaxVersionCodeRaw);
+
+  if (!Number.isSafeInteger(playMaxVersionCode) || playMaxVersionCode < 0) {
+    console.error(
+      `Invalid PLAY_MAX_VERSION_CODE "${playMaxVersionCodeRaw}". Expected a non-negative integer.`,
+    );
+    process.exit(1);
+  }
+}
+
+let buildVersion;
+let buildNumber;
+let canReuseCurrentRelease = false;
+
+if (artifact === "aab") {
+  // Play only enforces that versionCode strictly increases — it has no
+  // opinion on versionName — so the release-notes file supplies the name
+  // and Play's own history supplies the number. Neither depends on the
+  // local counter, so this is deterministic on a fresh runner every time.
+  const documentedRelease = getLatestDocumentedRelease(route);
+
+  if (!documentedRelease) {
+    console.error(
+      `No release notes found in docs/releases/${route}/ matching vX.Y.Z-bN-YYYYMMDD.md.\n` +
+        "Add one (see docs/releases/RELEASE_TEMPLATE.md) before building a production release — its filename is the source of truth for the version name shipped to Play.",
+    );
+    process.exit(1);
+  }
+
+  buildVersion = documentedRelease.version;
+  buildNumber = playMaxVersionCode + 1;
+
+  if (buildNumber !== documentedRelease.buildNumber) {
+    // A plain console.warn is easy to lose in 45 minutes of Gradle output,
+    // and the mismatch has no other consequence Play will surface on its
+    // own, so it needs to surface somewhere a human is actually looking:
+    // a GitHub Actions annotation (shows up on the PR/commit checks tab)
+    // and the job summary (shows up on the run's own overview page).
+    const message =
+      `docs/releases/${route}/ is named for build ${documentedRelease.buildNumber}, but Play's highest known versionCode for this app is ${playMaxVersionCode}, so this release will actually ship as versionCode ${buildNumber}. ` +
+      "Rename the release-notes file (and any build-number mentions inside it) to match once you've confirmed the number that shipped.";
+
+    console.warn(`::warning::${message}`);
+
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `\n⚠️ **Release-notes/versionCode mismatch — ${route}**: ${message}\n`,
+      );
+    }
+
+    // Also written as a small file so the Discord notification (a separate
+    // job, which can't see this job's console output or step summary) can
+    // pick it up too — see the "Upload version-mismatch info" workflow step
+    // and the notify-release job that downloads it.
+    mkdirSync(outputDirectory, { recursive: true });
+    writeFileSync(
+      join(outputDirectory, "version-mismatch.json"),
+      `${JSON.stringify(
+        {
+          route,
+          documentedBuildNumber: documentedRelease.buildNumber,
+          actualVersionCode: buildNumber,
+          playMaxVersionCode,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  }
+} else {
+  canReuseCurrentRelease =
+    storedBuild &&
+    storedBuild.buildDate === buildDate &&
+    !existsSync(getOutputArtifact(storedBuild));
+  buildVersion = canReuseCurrentRelease
+    ? storedBuild.version
+    : incrementPatchVersion(previousBuild.version);
+  buildNumber = canReuseCurrentRelease
+    ? previousBuildNumber
+    : previousBuildNumber + 1;
+}
 
 // Gradle 8.14.3, pinned by the Expo Android template, cannot run on a JVM
 // newer than Java 24, and Android Studio's bundled runtime has already moved
