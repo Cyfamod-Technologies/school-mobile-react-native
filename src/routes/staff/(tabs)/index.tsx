@@ -151,10 +151,14 @@ export default function DashboardScreen() {
                   label="Classes"
                   value={String(dashboard.assignedClassesCount)}
                 />
-                <HeroStat
-                  label="Subjects"
-                  value={String(dashboard.subjectsCount)}
-                />
+                {/* Hidden rather than shown as "0" — a teacher with no
+                    subject assigned has nothing to read off this tile. */}
+                {dashboard.subjectsCount > 0 && (
+                  <HeroStat
+                    label="Subjects"
+                    value={String(dashboard.subjectsCount)}
+                  />
+                )}
                 {/* Active-assignment count isn't wanted on the overview card.
                     Kept for when/if it's wanted back. */}
                 {/* <HeroStat label="Active" value={activeAssignmentsLabel} /> */}
@@ -223,11 +227,19 @@ export default function DashboardScreen() {
                       {c.session}
                     </Text>
                   </View>
-                  <View className="flex-row flex-wrap gap-2">
-                    {c.subjects.map((subject) => (
-                      <Badge key={subject} label={subject} variant="outline" />
-                    ))}
-                  </View>
+                  {/* Skipped entirely when the class carries no subjects, so
+                      the row doesn't leave an empty gap under the heading. */}
+                  {c.subjects.length > 0 && (
+                    <View className="flex-row flex-wrap gap-2">
+                      {c.subjects.map((subject) => (
+                        <Badge
+                          key={subject}
+                          label={subject}
+                          variant="outline"
+                        />
+                      ))}
+                    </View>
+                  )}
                 </View>
               ))}
             </View>
