@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - dev
+    paths:
+      - ".github/workflows/dev-android-apk-distribution.yml"
+      - "app.config.ts"
+      - "assets/**"
+      - "eas.json"
+      - "package-lock.json"
+      - "package.json"
+      - "scripts/build-android.mjs"
+      - "src/**"
   workflow_dispatch:
     inputs:
       notification_only:
@@ -31,42 +40,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: "npm"
-          cache-dependency-path: package-lock.json
-
-      - name: Setup Java JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: "17"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Platform 36 & Build Tools
-        run: |
-          sdkmanager --install \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle', 'package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Install Node dependencies
-        run: npm ci
+        uses: actions/checkout@v5
 
       - name: Validate required GitHub secrets
         env:
@@ -129,6 +103,41 @@ jobs:
           case "$EXPO_PUBLIC_SENTRY_DSN_STUDENT" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STUDENT must start with https://"; exit 1 ;; esac
           case "$AWS_S3_PUBLIC_BASE_URL" in http://*|https://*) ;; *) echo "::error::AWS_S3_PUBLIC_BASE_URL must start with http:// or https://"; exit 1 ;; esac
           case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 36 & Build Tools
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle', 'package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install Node dependencies
+        run: npm ci
 
       - name: Create production env file for native builds
         run: |
@@ -205,9 +214,9 @@ jobs:
           max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' staff-time.txt)"
           max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
 
-          echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
-          echo "cpu_percent=$cpu_percent" >> "$GITHUB_OUTPUT"
-          echo "max_rss=$max_rss_mib" >> "$GITHUB_OUTPUT"
+          echo "elapsed=${elapsed:-unavailable}" >> "$GITHUB_OUTPUT"
+          echo "cpu_percent=${cpu_percent:-unavailable}" >> "$GITHUB_OUTPUT"
+          echo "max_rss=${max_rss_mib:-unavailable}" >> "$GITHUB_OUTPUT"
 
       - name: Print runner resources after Staff APK
         if: always()
@@ -252,9 +261,9 @@ jobs:
           max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' student-time.txt)"
           max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
 
-          echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
-          echo "cpu_percent=$cpu_percent" >> "$GITHUB_OUTPUT"
-          echo "max_rss=$max_rss_mib" >> "$GITHUB_OUTPUT"
+          echo "elapsed=${elapsed:-unavailable}" >> "$GITHUB_OUTPUT"
+          echo "cpu_percent=${cpu_percent:-unavailable}" >> "$GITHUB_OUTPUT"
+          echo "max_rss=${max_rss_mib:-unavailable}" >> "$GITHUB_OUTPUT"
 
       - name: Print runner resources after Student APK
         if: always()
@@ -396,28 +405,74 @@ jobs:
               f"{os.environ['GITHUB_RUN_ID']}"
           )
 
-          signal = (
-              "Review CPU %, peak memory, and 60s samples in the run logs "
-              "to decide whether CPU, RAM, or disk is the bottleneck."
+          payload = {
+              "content": (
+                  "🚀 **Dev Android APKs are ready for testing**\n"
+                  "\n"
+                  "**Download links**\n"
+                  f"Staff APK: {os.environ['STAFF_URL']}\n"
+                  f"Student APK: {os.environ['STUDENT_URL']}\n"
+                  "\n"
+                  "**Build summary**\n"
+                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
+                  f"Runner: `ubuntu-latest` ({os.environ['CPU_CORES']} CPU cores, {os.environ['MEMORY_TOTAL']} RAM)\n"
+                  f"Staff build time: {os.environ['STAFF_ELAPSED']} | Peak memory: {os.environ['STAFF_MAX_RSS']}\n"
+                  f"Student build time: {os.environ['STUDENT_ELAPSED']} | Peak memory: {os.environ['STUDENT_MAX_RSS']}\n"
+                  f"Disk available before build: {os.environ['DISK_AVAILABLE']}\n"
+                  "\n"
+                  "**What to watch**\n"
+                  "If build time keeps increasing, CPU is likely the bottleneck. "
+                  "If peak memory is close to total RAM, the runner needs more RAM.\n"
+                  f"Run logs: {run_url}"
+              )
+          }
+
+          request = urllib.request.Request(
+              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "Cyfamod-Build-Bot/1.0",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status >= 300:
+                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", errors="replace")
+              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
+          PY
+
+      - name: Notify Discord when dev APK workflow fails
+        if: failure()
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+        run: |
+          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
+            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping failure notification."
+            exit 0
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          run_url = (
+              f"{os.environ['GITHUB_SERVER_URL']}/"
+              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
+              f"{os.environ['GITHUB_RUN_ID']}"
           )
 
           payload = {
               "content": (
-                  "🚀 **Latest Android builds are ready**\n"
-                  "\n"
-                  "🧪 **Tester links**\n"
-                  f"Staff APK: {os.environ['STAFF_URL']}\n"
-                  f"Student APK: {os.environ['STUDENT_URL']}\n"
-                  "\n"
-                  "📊 **Build monitoring**\n"
+                  "🚨 **Dev Android APK build failed**\n"
                   f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
-                  f"Runner: `ubuntu-latest` | CPU cores: {os.environ['CPU_CORES']}\n"
-                  f"Memory before build: {os.environ['MEMORY_TOTAL']} total / {os.environ['MEMORY_AVAILABLE']} available\n"
-                  f"Disk before build: {os.environ['DISK_AVAILABLE']} available\n"
-                  f"Staff build: {os.environ['STAFF_ELAPSED']} | CPU: {os.environ['STAFF_CPU']} | Peak memory: {os.environ['STAFF_MAX_RSS']}\n"
-                  f"Student build: {os.environ['STUDENT_ELAPSED']} | CPU: {os.environ['STUDENT_CPU']} | Peak memory: {os.environ['STUDENT_MAX_RSS']}\n"
-                  f"Signal: {signal}\n"
-                  f"Run logs: {run_url}"
+                  f"Run logs: {run_url}\n"
+                  "Please check the failed step before sharing APK links."
               )
           }
 
