@@ -855,46 +855,6 @@ export default function StaffProfileScreen() {
   const requestDiscard = useProfileEditStore((s) => s.requestDiscard);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 
-  const { mutate: updateProfile, isPending: isUploadingPhoto } =
-    useUpdateStaffProfile();
-  const [pendingPhotoUrl, setPendingPhotoUrl] = useState<string | undefined>(
-    undefined,
-  );
-
-  const pickProfilePhoto = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-    if (!permission.granted) {
-      Alert.alert(
-        "Permission needed",
-        "Allow photo access to update your profile image.",
-      );
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-      mediaTypes: ["images"],
-    });
-
-    if (result.canceled || !result.assets[0]?.uri) return;
-
-    const uri = result.assets[0].uri;
-    setPendingPhotoUrl(uri);
-    // Keep showing the locally-picked image after the mutation succeeds —
-    // `useUpdateStaffProfile`'s onSuccess only *starts* a background
-    // dashboard refetch via invalidateQueries, it doesn't wait for it, so
-    // clearing this on success (or onSettled) races that refetch and
-    // flashes back to the stale/blank avatar until it resolves. Only clear
-    // it on error, so the user can see what failed to save and retry.
-    updateProfile(
-      { ...profile, photoUrl: uri },
-      { onError: () => setPendingPhotoUrl(undefined) },
-    );
-  };
-
   return (
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
@@ -910,12 +870,9 @@ export default function StaffProfileScreen() {
       /> */}
 
       <View className="items-center gap-4">
-        <ProfileAvatar
-          fullName={profile.name}
-          imageUrl={pendingPhotoUrl ?? profile.photoUrl}
-          onPress={pickProfilePhoto}
-          isUploading={isUploadingPhoto}
-        />
+        {/* Profile image updates are disabled — render the avatar read-only
+            (no `onPress`, so `ProfileAvatar` hides the camera button). */}
+        <ProfileAvatar fullName={profile.name} imageUrl={profile.photoUrl} />
         <View className="items-center">
           <Text className="text-xl font-bold text-foreground">
             {capitalize(profile.name)}

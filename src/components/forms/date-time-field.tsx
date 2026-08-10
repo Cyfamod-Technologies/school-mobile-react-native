@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { parseISO, format } from "date-fns";
+import { parseISO, format, isValid } from "date-fns";
 import { Platform, View, Text, Pressable } from "react-native";
 import DateTimePicker, {
   type DateTimePickerEvent,
@@ -30,6 +30,15 @@ export default function DateTimeField({
 }) {
   const outputFormat = dateOnly ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm";
   const colors = useThemeColors();
+  // The form stores the machine format the API wants; the field shows the
+  // readable one, so an edit form reads like the display rows above it. A
+  // value that won't parse is shown as-is rather than hidden.
+  const displayValue = (() => {
+    if (!value) return "";
+    const parsed = parseISO(value.replace(" ", "T"));
+    if (!isValid(parsed)) return value;
+    return format(parsed, dateOnly ? "d MMM yyyy" : "d MMM yyyy, HH:mm");
+  })();
   const { theme } = useThemeStore();
   const [show, setShow] = useState(false);
   const [mode, setMode] = useState<"date" | "time">("date");
@@ -97,7 +106,9 @@ export default function DateTimeField({
           }`}
         >
           {value ? (
-            <Text className="flex-1 text-base text-foreground">{value}</Text>
+            <Text className="flex-1 text-base text-foreground">
+              {displayValue}
+            </Text>
           ) : (
             <Text className="flex-1 text-base text-muted-foreground">
               Tap to select

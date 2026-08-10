@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
-import { formatDistanceToNow, parseISO } from "date-fns";
+import { format, formatDistanceToNow, isValid, parseISO } from "date-fns";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -195,6 +195,25 @@ export function timeAgo(dateInput: string | Date | null | undefined): string {
   } catch {
     return "-";
   }
+}
+
+/**
+ * Narrows an API date to the "yyyy-MM-dd" a `DateField` expects.
+ *
+ * The API answers date columns with a full timestamp
+ * (`2023-11-21T00:00:00.000000Z`), which is fine for a read-only row that
+ * runs it through a display formatter but wrong for an edit form: the field
+ * renders its stored value verbatim, and an untouched field posts that
+ * timestamp straight back.
+ *
+ * Anything unparseable is returned as-is rather than blanked — a value we
+ * don't recognise is still the user's data, and dropping it silently would
+ * clear the column on the next save.
+ */
+export function toDateInputValue(value?: string | null) {
+  if (!value) return undefined;
+  const parsed = parseISO(value);
+  return isValid(parsed) ? format(parsed, "yyyy-MM-dd") : value;
 }
 
 export const buildQueryString = (params: Record<string, any>): string => {
