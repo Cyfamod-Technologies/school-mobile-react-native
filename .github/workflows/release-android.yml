@@ -317,6 +317,20 @@ jobs:
           path: local-builds/android/**/*.aab
           retention-days: 30
 
+      # Only exists if scripts/build-android.mjs detected the docs/releases
+      # filename doesn't match the versionCode Play actually required. The
+      # notify-release job (a separate job, with no visibility into this
+      # job's logs) downloads these to fold the mismatch into the Discord
+      # message so it's not something only visible to whoever reads Actions.
+      - name: Upload version-mismatch info — ${{ matrix.route }}
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: "version-mismatch-${{ matrix.route }}"
+          path: local-builds/android/version-mismatch.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Publish to Google Play Console
         if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.preflight_only == true) || (github.event_name == 'pull_request' && github.base_ref == 'dev')) }}
         uses: r0adkll/upload-google-play@v1
@@ -342,8 +356,20 @@ jobs:
 
     permissions:
       contents: read
+      actions: read
 
     steps:
+      # No-op (leaves version-mismatches/ empty) when neither app has a
+      # mismatch, or when this run never reached the build step at all
+      # (preflight-only runs) — nothing for the Discord step below to find.
+      - name: Download version-mismatch info, if any
+        uses: actions/download-artifact@v4
+        with:
+          pattern: version-mismatch-*
+          path: version-mismatches
+          merge-multiple: true
+        continue-on-error: true
+
       - name: Notify Discord build channel
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
@@ -357,6 +383,7 @@ jobs:
           fi
 
           python - <<'PY'
+          import glob
           import json
           import os
           import urllib.error
@@ -371,6 +398,19 @@ jobs:
           track = os.environ["PLAY_STORE_TRACK"]
 
           preflight_only = os.environ["PREFLIGHT_ONLY"] == "true"
+
+          mismatch_lines = []
+          for path in sorted(glob.glob("version-mismatches/*.json")):
+              with open(path, encoding="utf-8") as mismatch_file:
+                  info = json.load(mismatch_file)
+              mismatch_lines.append(
+                  f"⚠️ **{info['route']}**: release notes say build "
+                  f"{info['documentedBuildNumber']}, but this shipped as "
+                  f"versionCode {info['actualVersionCode']} (Play's prior "
+                  f"highest was {info['playMaxVersionCode']}). Update "
+                  f"docs/releases/{info['route']}/ to match."
+              )
+          mismatch_section = ("\n\n" + "\n".join(mismatch_lines)) if mismatch_lines else ""
 
           if result == "success" and preflight_only:
               title = "✅ **Play Store Android release preflight passed**"
@@ -388,6 +428,7 @@ jobs:
                   "Apps: `Staff` and `Student`\n"
                   f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
                   f"Run logs: {run_url}"
+                  f"{mismatch_section}"
               )
           else:
               title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"

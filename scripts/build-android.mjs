@@ -232,6 +232,25 @@ if (artifact === "aab") {
         `\n⚠️ **Release-notes/versionCode mismatch — ${route}**: ${message}\n`,
       );
     }
+
+    // Also written as a small file so the Discord notification (a separate
+    // job, which can't see this job's console output or step summary) can
+    // pick it up too — see the "Upload version-mismatch info" workflow step
+    // and the notify-release job that downloads it.
+    mkdirSync(outputDirectory, { recursive: true });
+    writeFileSync(
+      join(outputDirectory, "version-mismatch.json"),
+      `${JSON.stringify(
+        {
+          route,
+          documentedBuildNumber: documentedRelease.buildNumber,
+          actualVersionCode: buildNumber,
+          playMaxVersionCode,
+        },
+        null,
+        2,
+      )}\n`,
+    );
   }
 } else {
   canReuseCurrentRelease =
