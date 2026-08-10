@@ -48,7 +48,9 @@ let credentials;
 try {
   credentials = JSON.parse(serviceAccountJson);
 } catch (error) {
-  console.error(`PLAY_STORE_SERVICE_ACCOUNT_JSON is not valid JSON: ${error.message}`);
+  console.error(
+    `PLAY_STORE_SERVICE_ACCOUNT_JSON is not valid JSON: ${error.message}`,
+  );
   process.exit(1);
 }
 

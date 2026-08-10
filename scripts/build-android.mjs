@@ -193,6 +193,7 @@ if (playMaxVersionCodeRaw !== undefined && playMaxVersionCodeRaw !== "") {
 
 let buildVersion;
 let buildNumber;
+let canReuseCurrentRelease = false;
 
 if (artifact === "aab") {
   // Play only enforces that versionCode strictly increases — it has no
@@ -219,7 +220,7 @@ if (artifact === "aab") {
     );
   }
 } else {
-  const canReuseCurrentRelease =
+  canReuseCurrentRelease =
     storedBuild &&
     storedBuild.buildDate === buildDate &&
     !existsSync(getOutputArtifact(storedBuild));
