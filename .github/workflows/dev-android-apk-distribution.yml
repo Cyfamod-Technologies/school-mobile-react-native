@@ -209,7 +209,7 @@ jobs:
 
           cat staff-time.txt
 
-          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' staff-time.txt)"
+          elapsed="$(awk -F': ' '/Elapsed \\(wall clock\\) time/ {print $2}' staff-time.txt)"
           cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' staff-time.txt)"
           max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' staff-time.txt)"
           max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
@@ -256,7 +256,7 @@ jobs:
 
           cat student-time.txt
 
-          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' student-time.txt)"
+          elapsed="$(awk -F': ' '/Elapsed \\(wall clock\\) time/ {print $2}' student-time.txt)"
           cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' student-time.txt)"
           max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' student-time.txt)"
           max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
