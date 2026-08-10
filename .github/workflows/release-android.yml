@@ -382,6 +382,9 @@ jobs:
           # pull_request events, so fall back to github.ref_name (the real
           # branch) for workflow_dispatch runs.
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          # Only set for pull_request events -- empty for workflow_dispatch,
+          # where there is no PR to link to.
+          PR_URL: ${{ github.event.pull_request.html_url }}
         run: |
           if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
             echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
@@ -405,6 +408,13 @@ jobs:
 
           preflight_only = os.environ["PREFLIGHT_ONLY"] == "true"
 
+          # A PR link is strictly more useful than a branch name -- one
+          # click gets the diff, description, and checks -- but only exists
+          # for pull_request-triggered runs. workflow_dispatch runs have no
+          # PR, so fall back to the branch name there.
+          pr_url = os.environ.get("PR_URL", "")
+          location_line = f"PR: {pr_url}\n" if pr_url else f"Branch: `{os.environ['BRANCH_NAME']}`\n"
+
           mismatch_lines = []
           for path in sorted(glob.glob("version-mismatches/*.json")):
               with open(path, encoding="utf-8") as mismatch_file:
@@ -424,25 +434,25 @@ jobs:
                   f"Track: `{track}`\n"
                   "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
                   "No AAB was built or submitted.\n"
-                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                  f"Run logs: {run_url}"
+                  + location_line
+                  + f"Run logs: {run_url}"
               )
           elif result == "success":
               title = "🚀 **Play Store Android release submitted**"
               body = (
                   f"Track: `{track}`\n"
                   "Apps: `Staff` and `Student`\n"
-                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                  f"Run logs: {run_url}"
-                  f"{mismatch_section}"
+                  + location_line
+                  + f"Run logs: {run_url}"
+                  + mismatch_section
               )
           else:
               title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
               body = (
                   f"Track: `{track}`\n"
                   "Apps: `Staff` and/or `Student`\n"
-                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                  f"Run logs: {run_url}\n"
+                  + location_line
+                  + f"Run logs: {run_url}\n"
                   "Please check the failed Play build/publish step before retrying."
               )
 
