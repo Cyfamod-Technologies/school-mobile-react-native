@@ -396,7 +396,7 @@ jobs:
                   "Apps: `Staff` and/or `Student`\n"
                   f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
                   f"Run logs: {run_url}\n"
-                  "Please check the failed EAS build/submit step before retrying."
+                  "Please check the failed Play build/publish step before retrying."
               )
 
           payload = {"content": f"{title}\n{body}"}

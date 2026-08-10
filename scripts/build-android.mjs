@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import {
+  appendFileSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -214,10 +215,23 @@ if (artifact === "aab") {
   buildNumber = playMaxVersionCode + 1;
 
   if (buildNumber !== documentedRelease.buildNumber) {
-    console.warn(
+    // A plain console.warn is easy to lose in 45 minutes of Gradle output,
+    // and the mismatch has no other consequence Play will surface on its
+    // own, so it needs to surface somewhere a human is actually looking:
+    // a GitHub Actions annotation (shows up on the PR/commit checks tab)
+    // and the job summary (shows up on the run's own overview page).
+    const message =
       `docs/releases/${route}/ is named for build ${documentedRelease.buildNumber}, but Play's highest known versionCode for this app is ${playMaxVersionCode}, so this release will actually ship as versionCode ${buildNumber}. ` +
-        "Once you know the number that actually shipped, rename the release-notes file to match so the two stay in sync.",
-    );
+      "Rename the release-notes file (and any build-number mentions inside it) to match once you've confirmed the number that shipped.";
+
+    console.warn(`::warning::${message}`);
+
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `\n⚠️ **Release-notes/versionCode mismatch — ${route}**: ${message}\n`,
+      );
+    }
   }
 } else {
   canReuseCurrentRelease =
