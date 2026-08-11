@@ -4,7 +4,7 @@ import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
 import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
-import { isLocalImageUri } from "~/lib/utils/helpers";
+import { isLocalImageUri, toDateInputValue } from "~/lib/utils/helpers";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { DEMO_CHILD_DASHBOARDS, DEMO_STUDENT_DASHBOARD } from "./demo-data";
@@ -61,8 +61,8 @@ interface BackendStudent {
   address?: string | null;
   photo_url?: string | null;
   parent?: BackendParent | null;
-  current_session?: { name?: string | null } | null;
-  current_term?: { name?: string | null } | null;
+  current_session?: { id?: string | null; name?: string | null } | null;
+  current_term?: { id?: string | null; name?: string | null } | null;
   school_class?: { name?: string | null } | null;
   class_arm?: { name?: string | null } | null;
   subjects?: { name?: string | null }[];
@@ -107,7 +107,9 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
       term: student.current_term?.name ?? "",
       class: student.school_class?.name ?? "",
       classArm: student.class_arm?.name ?? "",
-      dateOfBirth: student.date_of_birth ?? "",
+      // Same treatment as the Staff app's student mapper: this seeds the Bio
+      // data `DateField`, which would otherwise show the raw timestamp.
+      dateOfBirth: toDateInputValue(student.date_of_birth) ?? "",
       // The backend accessor returns "Male"/"Female"/"Others", but the edit
       // form's select options (and the write payload the API validates) are
       // lowercase — without normalising here the select finds no matching
@@ -123,6 +125,11 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
     subjects: (student.subjects ?? [])
       .map((subject) => subject.name ?? "")
       .filter(Boolean),
+    // The attendance screen defaults its session/term selectors to the
+    // student's current period, and can only match the `/student/sessions`
+    // options on id — the names above won't do.
+    currentSessionId: student.current_session?.id ?? "",
+    currentTermId: student.current_term?.id ?? "",
   };
 }
 

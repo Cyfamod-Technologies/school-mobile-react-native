@@ -155,6 +155,24 @@ export function useCanAccessStudentDetails() {
  * subject in that class/arm — a class teacher isn't automatically allowed to
  * edit results for subjects they don't teach.
  *
+ * Matched on subject *id*, not name. The dashboard's `subjects` array is a
+ * display list: for a class teacher `summarizeAssignments` folds in every
+ * subject on the class (flagged `is_subject_teacher: false`), so matching a
+ * name against it made a class teacher editable on their whole class — the
+ * opposite of the rule above. `taughtSubjectIds` carries only the flagged
+ * entries.
+ *
+ * An assignment with no arm covers every arm of the class, matching the
+ * backend's `TeacherAssignmentScope::matchesContext` (a null `class_arm_id`
+ * there skips the arm comparison). Requiring an exact arm match denied a
+ * subject teacher assigned across a whole class.
+ *
+ * Deliberately stricter than the backend on one point: `allowsStudentSubject`
+ * falls back to a class-teacher allocation when no subject assignment matches,
+ * so the API *will* accept scores from a class teacher for a subject they
+ * don't teach. This hook doesn't offer that, so the UI reflects the intended
+ * rule; closing it properly is a backend change.
+ *
  * Same "courtesy pre-check" stance as `useCanAccessStudentDetails`: this only
  * withholds edit access on positive evidence of denial, never blocks while
  * assignment data hasn't loaded yet, and real enforcement is still expected
@@ -163,7 +181,7 @@ export function useCanAccessStudentDetails() {
 export function useCanEditResults(
   classId: string,
   classArmId: string,
-  subjectName: string,
+  subjectId: string,
 ) {
   const isAdmin = useIsAdmin();
   const { data: dashboard, isLoading } = useGetStaffDashboard();
@@ -172,16 +190,15 @@ export function useCanEditResults(
     return { canEdit: true, isCheckReady: true };
   }
   // No assignments yet, or no class/arm/subject selected — nothing to judge.
-  if (!dashboard || !classId || !classArmId || !subjectName) {
+  if (!dashboard || !classId || !classArmId || !subjectId) {
     return { canEdit: true, isCheckReady: !isLoading };
   }
 
-  const arm = (value?: string) => value ?? "";
   const canEdit = dashboard.classes.some(
     (staffClass) =>
       staffClass.classId === classId &&
-      arm(staffClass.classArmId) === arm(classArmId) &&
-      staffClass.subjects.includes(subjectName),
+      (!staffClass.classArmId || staffClass.classArmId === classArmId) &&
+      staffClass.taughtSubjectIds.includes(subjectId),
   );
 
   return { canEdit, isCheckReady: true };

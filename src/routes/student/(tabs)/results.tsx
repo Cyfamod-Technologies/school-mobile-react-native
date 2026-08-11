@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -199,16 +199,25 @@ export default function ResultsScreen() {
               : "Select a session and term to download your result."}
           </Text>
         </View>
+        {/* Labelled rather than a bare key icon: on its own the icon didn't
+            say where it went, and this is how a student finds the PIN the
+            field below is asking them for. */}
         {requirePin && (
-          <Pressable
+          <Button
+            variant="outline"
+            size="sm"
+            className="bg-card"
             onPress={() => router.push("./result-pins")}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="View your result PINs"
-            className="h-11 w-11 items-center justify-center rounded-full bg-card active:opacity-70"
+            icon={
+              <Ionicons
+                name="key-outline"
+                size={16}
+                color={colors.foreground}
+              />
+            }
           >
-            <Ionicons name="key-outline" size={20} color={colors.foreground} />
-          </Pressable>
+            My PINs
+          </Button>
         )}
       </View>
 

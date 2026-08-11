@@ -149,6 +149,10 @@ export default function TabLayout() {
         ))}
 
         <Tabs.Screen name="assignment" options={{ href: null }} />
+        {/* Attendance is reached from the dashboard's quick actions, not the
+            tab bar: it's class-teacher-only, and a tab that vanishes for most
+            staff reads as a broken app. */}
+        <Tabs.Screen name="attendance" options={{ href: null }} />
       </Tabs>
 
       <AlertModal

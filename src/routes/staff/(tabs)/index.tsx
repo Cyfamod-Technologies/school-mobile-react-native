@@ -19,6 +19,7 @@ import {
 } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
+import { useClassTeacherAssignments } from "~/features/attendance/hooks";
 import { useGetSchoolBranding } from "~/features/school/hooks";
 
 type Icon = React.ComponentProps<typeof Ionicons>["name"];
@@ -51,6 +52,7 @@ export default function DashboardScreen() {
   // the school request that carries the term is still in flight.
   const isLoadingSummary =
     isLoading || period.isLoading || (!isAdmin && isLoadingAssignments);
+  const { canTakeAttendance } = useClassTeacherAssignments();
   const adminTotalStudents = dashboard.adminStats?.totalStudents;
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
   const adminTotalParents = dashboard.adminStats?.totalParents;
@@ -70,6 +72,17 @@ export default function DashboardScreen() {
       icon: "people-outline",
       onPress: () => router.push("./students" as Href),
     },
+    // Class teachers only — the backend refuses attendance writes from anyone
+    // else, so offering it to a subject teacher would be a dead end.
+    ...(canTakeAttendance
+      ? [
+          {
+            label: "Attendance",
+            icon: "checkbox-outline" as Icon,
+            onPress: () => router.push("./attendance" as Href),
+          },
+        ]
+      : []),
     {
       label: "Profile",
       icon: "person-outline",
@@ -151,10 +164,14 @@ export default function DashboardScreen() {
                   label="Classes"
                   value={String(dashboard.assignedClassesCount)}
                 />
-                <HeroStat
-                  label="Subjects"
-                  value={String(dashboard.subjectsCount)}
-                />
+                {/* Hidden rather than shown as "0" — a teacher with no
+                    subject assigned has nothing to read off this tile. */}
+                {dashboard.subjectsCount > 0 && (
+                  <HeroStat
+                    label="Subjects"
+                    value={String(dashboard.subjectsCount)}
+                  />
+                )}
                 {/* Active-assignment count isn't wanted on the overview card.
                     Kept for when/if it's wanted back. */}
                 {/* <HeroStat label="Active" value={activeAssignmentsLabel} /> */}
@@ -169,9 +186,18 @@ export default function DashboardScreen() {
         <Text className="text-sm font-semibold text-muted-foreground">
           Quick actions
         </Text>
-        <View className="flex-row gap-3">
-          {quickActions.map((action) => (
-            <QuickAction key={action.label} {...action} />
+        <View className="gap-3">
+          {/* RN has no CSS grid — row of 3, or two rows of 2 when Attendance
+              is included so four tiles don't crush into one line. */}
+          {(canTakeAttendance
+            ? [quickActions.slice(0, 2), quickActions.slice(2)]
+            : [quickActions]
+          ).map((row, rowIndex) => (
+            <View key={rowIndex} className="flex-row gap-3">
+              {row.map((action) => (
+                <QuickAction key={action.label} {...action} />
+              ))}
+            </View>
           ))}
         </View>
       </View>
@@ -223,11 +249,19 @@ export default function DashboardScreen() {
                       {c.session}
                     </Text>
                   </View>
-                  <View className="flex-row flex-wrap gap-2">
-                    {c.subjects.map((subject) => (
-                      <Badge key={subject} label={subject} variant="outline" />
-                    ))}
-                  </View>
+                  {/* Skipped entirely when the class carries no subjects, so
+                      the row doesn't leave an empty gap under the heading. */}
+                  {c.subjects.length > 0 && (
+                    <View className="flex-row flex-wrap gap-2">
+                      {c.subjects.map((subject) => (
+                        <Badge
+                          key={subject}
+                          label={subject}
+                          variant="outline"
+                        />
+                      ))}
+                    </View>
+                  )}
                 </View>
               ))}
             </View>
