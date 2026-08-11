@@ -430,7 +430,11 @@ jobs:
                       f"Branch: `{os.environ['BRANCH_NAME']}`\n"
                       f"Runner: `ubuntu-latest` ({any_info['cpuCores']} CPU cores, {any_info['memoryTotal']} RAM) -- staff and student now build on separate runners\n"
                       f"{build_stats}\n"
+                      f"Disk available before build: {any_info['diskAvailable']}\n"
                       "\n"
+                      "**What to watch**\n"
+                      "If build time keeps increasing, CPU is likely the bottleneck. "
+                      "If peak memory is close to total RAM, the runner needs more RAM.\n"
                       f"Run logs: {run_url}"
                   )
               }
