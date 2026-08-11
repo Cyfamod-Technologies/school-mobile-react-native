@@ -587,7 +587,7 @@ jobs:
               return amount * 1024 if unit == "G" else amount
 
           def app_line(info):
-              icon = "✅" if info.get("result") == "success" else "❌"
+              icon = {"success": "✅", "cancelled": "⏹️"}.get(info.get("result"), "❌")
               line = f"{icon} **{info['route']}**: {info.get('result', 'unknown')} (track: `{info['track']}`)"
 
               elapsed = info.get("elapsed")
@@ -646,6 +646,19 @@ jobs:
                   + location_line
                   + f"Run logs: {run_url}"
                   + mismatch_section
+              )
+          elif result == "cancelled":
+              # needs.release-android.result is "cancelled", not "failure",
+              # when a run is deliberately cancelled (e.g. to save CI minutes
+              # on a run superseded by a newer dispatch). Treating that the
+              # same as a real failure reads as "something broke" when
+              # nothing did -- distinct, calmer wording instead.
+              title = "⏹️ **Play Store Android release cancelled**"
+              body = (
+                  apps_section
+                  + location_line
+                  + f"Run logs: {run_url}\n"
+                  "This run was deliberately cancelled -- nothing failed."
               )
           else:
               title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
