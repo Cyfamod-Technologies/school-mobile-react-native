@@ -714,11 +714,7 @@ function PersonalInfoCard() {
             icon="briefcase-outline"
           />
           <ProfileInfoRow
-            label={
-              classTeacherClasses.length > 1
-                ? "Class teacher classes"
-                : "Class teacher class"
-            }
+            label={classTeacherClasses.length > 1 ? "Classes" : "Class"}
             value={classTeacherClassLabel}
             icon="people-outline"
             emptyLabel="Not assigned as class teacher"

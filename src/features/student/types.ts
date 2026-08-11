@@ -129,4 +129,12 @@ export interface StudentBloodGroup {
 export interface StudentDashboard {
   profile: StudentProfile;
   subjects: string[];
+  /**
+   * Ids for the session and term `profile` names. They live here rather than
+   * on `profile` because `profile` doubles as the edit form's value shape —
+   * anything added there gets posted back on save, and these are read-only
+   * context. Empty when the school has set no current period.
+   */
+  currentSessionId: string;
+  currentTermId: string;
 }
