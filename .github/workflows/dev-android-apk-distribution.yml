@@ -412,7 +412,20 @@ jobs:
                   info = json.load(f)
               apps[info["route"]] = info
 
-          if result != "success" or not apps:
+          if result == "cancelled":
+              # A deliberately cancelled run (e.g. superseded by a newer
+              # dispatch, or cancelled to save CI minutes) is not a failure
+              # -- treating it as one reads as "something broke" when
+              # nothing did.
+              payload = {
+                  "content": (
+                      "⏹️ **Dev Android APK build cancelled**\n"
+                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
+                      f"Run logs: {run_url}\n"
+                      "This run was deliberately cancelled -- nothing failed."
+                  )
+              }
+          elif result != "success" or not apps:
               payload = {
                   "content": (
                       "🚨 **Dev Android APK build failed**\n"
