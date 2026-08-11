@@ -176,15 +176,30 @@ jobs:
         run: |
           cpu_cores="$(nproc)"
           memory_total="$(free -h | awk '/^Mem:/ {print $2}')"
+          memory_available="$(free -h | awk '/^Mem:/ {print $7}')"
           disk_available="$(df -h / | awk 'NR==2 {print $4}')"
 
           echo "cpu_cores=$cpu_cores" >> "$GITHUB_OUTPUT"
           echo "memory_total=$memory_total" >> "$GITHUB_OUTPUT"
+          echo "memory_available=$memory_available" >> "$GITHUB_OUTPUT"
           echo "disk_available=$disk_available" >> "$GITHUB_OUTPUT"
 
           echo "CPU cores: $cpu_cores"
+          echo
+          echo "CPU details:"
+          lscpu
+          echo
+          echo "Memory:"
           free -h
+          echo
+          echo "Disk:"
           df -h
+          echo
+          echo "Top memory processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
       - name: Build ${{ matrix.route }} APK
         id: build
@@ -221,9 +236,17 @@ jobs:
       - name: Print runner resources after build
         if: always()
         run: |
+          echo "Memory after ${{ matrix.route }} APK:"
           free -h
+          echo
+          echo "Disk after ${{ matrix.route }} APK:"
           df -h
+          echo
+          echo "Top memory processes after ${{ matrix.route }} APK:"
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes after ${{ matrix.route }} APK:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
       - name: Locate APK output
         id: apk
