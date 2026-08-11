@@ -353,7 +353,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: "version-mismatch-${{ matrix.route }}"
-          path: local-builds/android/version-mismatch.json
+          path: "local-builds/android/version-mismatch-${{ matrix.route }}.json"
           if-no-files-found: ignore
           retention-days: 7
 
@@ -393,14 +393,14 @@ jobs:
         if: always()
         run: |
           mkdir -p local-builds/android
-          printf '{"route":"%s","track":"%s","result":"%s"}\n' "${{ matrix.route }}" "$TRACK" "${ROUTE_RESULT:-cancelled}" > local-builds/android/release-track.json
+          printf '{"route":"%s","track":"%s","result":"%s"}\n' "${{ matrix.route }}" "$TRACK" "${ROUTE_RESULT:-cancelled}" > "local-builds/android/release-track-${{ matrix.route }}.json"
 
       - name: Upload release result — ${{ matrix.route }}
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: "release-track-${{ matrix.route }}"
-          path: local-builds/android/release-track.json
+          path: "local-builds/android/release-track-${{ matrix.route }}.json"
           retention-days: 7
 
   notify-release:
