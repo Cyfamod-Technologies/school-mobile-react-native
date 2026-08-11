@@ -26,6 +26,8 @@ export const DEMO_STUDENT_DASHBOARD: StudentDashboard = {
     bloodGroupId: "demo-blood-group-o-positive",
     schoolName: "Bright Future Academy",
   },
+  currentSessionId: "demo-session-2024",
+  currentTermId: "demo-term-3",
   subjects: [
     "Christian Religious Studies",
     "Agricultural Science",
@@ -79,6 +81,8 @@ const DEMO_SECOND_CHILD_DASHBOARD: StudentDashboard = {
     bloodGroupId: "",
     schoolName: "Bright Future Academy",
   },
+  currentSessionId: "demo-session-2024",
+  currentTermId: "demo-term-3",
   subjects: [
     "Christian Religious Studies",
     "Basic Science",

@@ -54,6 +54,7 @@ interface BackendStaff {
 }
 
 interface BackendAssignment {
+  context_key?: string | null;
   class?: { id: string; name?: string | null } | null;
   class_arm?: { id: string; name?: string | null } | null;
   class_section?: { id: string; name?: string | null } | null;
@@ -189,9 +190,21 @@ const buildTeacherDashboard = (data: DashboardResponse): StaffDashboard => {
     },
     profile: mapProfile(data.teacher),
     classes: data.assignments.map((assignment) => ({
+      // Falls back to the parts the backend builds the key from, so a payload
+      // without `context_key` still yields something unique per assignment
+      // rather than every row sharing "".
+      contextKey:
+        assignment.context_key ??
+        [
+          assignment.class?.id,
+          assignment.class_arm?.id,
+          assignment.class_section?.id,
+          assignment.session?.id,
+        ].join(":"),
       className: assignment.class?.name ?? "Unassigned class",
       arm: assignment.class_arm?.name ?? "",
       session: assignment.session?.name ?? "",
+      sessionId: assignment.session?.id ?? "",
       subjects: (assignment.subjects ?? [])
         .map((subject) => subject.name ?? "")
         .filter(Boolean),
@@ -205,6 +218,7 @@ const buildTeacherDashboard = (data: DashboardResponse): StaffDashboard => {
       classId: assignment.class?.id ?? "",
       classArmId: assignment.class_arm?.id ?? "",
       classSection: assignment.class_section?.name ?? undefined,
+      classSectionId: assignment.class_section?.id ?? undefined,
       isClassTeacher: assignment.is_class_teacher ?? false,
     })),
   };

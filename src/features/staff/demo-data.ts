@@ -19,9 +19,11 @@ export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
   },
   classes: [
     {
+      contextKey: "demo-context-ss3-a",
       className: "SS 3",
       arm: "A",
       session: "2024/2025",
+      sessionId: "demo-session-2024",
       subjects: ["Physics"],
       taughtSubjectIds: ["demo-subject-physics"],
       classId: "demo-class-ss3",
@@ -31,9 +33,11 @@ export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
     {
       // Class teacher: `subjects` lists the class's whole curriculum the way
       // the backend sends it, but only Physics is actually taught here.
+      contextKey: "demo-context-ss2-a",
       className: "SS 2",
       arm: "A",
       session: "2024/2025",
+      sessionId: "demo-session-2024",
       subjects: ["Physics", "English Language", "Agric Science", "Chemistry"],
       taughtSubjectIds: ["demo-subject-physics"],
       classId: "demo-class-ss2",
@@ -41,9 +45,11 @@ export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
       isClassTeacher: true,
     },
     {
+      contextKey: "demo-context-ss1-b",
       className: "SS 1",
       arm: "B",
       session: "2024/2025",
+      sessionId: "demo-session-2024",
       subjects: ["Agric Science"],
       taughtSubjectIds: ["demo-subject-agric"],
       classId: "demo-class-ss1",
@@ -51,9 +57,11 @@ export const DEMO_STAFF_DASHBOARD: StaffDashboard = {
       isClassTeacher: false,
     },
     {
+      contextKey: "demo-context-primary3-main",
       className: "Primary 3",
       arm: "Main",
       session: "2024/2025",
+      sessionId: "demo-session-2024",
       subjects: ["Civic Education"],
       taughtSubjectIds: ["demo-subject-civic"],
       classId: "demo-class-primary3",

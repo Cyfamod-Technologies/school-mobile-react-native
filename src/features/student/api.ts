@@ -61,8 +61,8 @@ interface BackendStudent {
   address?: string | null;
   photo_url?: string | null;
   parent?: BackendParent | null;
-  current_session?: { name?: string | null } | null;
-  current_term?: { name?: string | null } | null;
+  current_session?: { id?: string | null; name?: string | null } | null;
+  current_term?: { id?: string | null; name?: string | null } | null;
   school_class?: { name?: string | null } | null;
   class_arm?: { name?: string | null } | null;
   subjects?: { name?: string | null }[];
@@ -125,6 +125,11 @@ function mapStudentDashboard(student: BackendStudent): StudentDashboard {
     subjects: (student.subjects ?? [])
       .map((subject) => subject.name ?? "")
       .filter(Boolean),
+    // The attendance screen defaults its session/term selectors to the
+    // student's current period, and can only match the `/student/sessions`
+    // options on id — the names above won't do.
+    currentSessionId: student.current_session?.id ?? "",
+    currentTermId: student.current_term?.id ?? "",
   };
 }
 

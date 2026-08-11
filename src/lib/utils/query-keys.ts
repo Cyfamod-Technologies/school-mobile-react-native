@@ -72,6 +72,23 @@ export const QUERY_KEYS = {
     termSummary: (searchParams?: SearchParams) =>
       ["staffStudents", "termSummary", searchParams] as const,
   },
+  // Typed shapes rather than `SearchParams`: the whole context identifies the
+  // register, and a key built from a loose bag is one typo away from two
+  // screens reading different cache entries for the same class and date.
+  attendance: {
+    /** A class register for one date — see `useAttendanceRegister`. */
+    register: (context: {
+      date: string;
+      sessionId: string;
+      termId: string;
+      classId: string;
+      classArmId?: string;
+      classSectionId?: string;
+    }) => ["attendance", "register", context] as const,
+    /** The signed-in student's own attendance for a session/term/month. */
+    mine: (filters: { sessionId: string; termId: string; month: string }) =>
+      ["attendance", "mine", filters] as const,
+  },
   resultEntry: {
     components: (subjectId?: string) =>
       ["resultEntry", "components", subjectId ?? "all"] as const,

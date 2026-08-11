@@ -166,6 +166,11 @@ export default function TabLayout() {
           route still has to be registered here, or the router falls back to
           listing it in the tab bar with a default label. */}
         <Tabs.Screen name="result-pins" options={{ href: null }} />
+
+        {/* Reached from the dashboard's quick actions. Off the tab bar because
+          a parent account has no attendance of its own to show — the endpoint
+          resolves the student from the token. */}
+        <Tabs.Screen name="attendance" options={{ href: null }} />
       </Tabs>
 
       <AlertModal
