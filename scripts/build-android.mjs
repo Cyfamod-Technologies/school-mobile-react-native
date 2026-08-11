@@ -35,7 +35,12 @@ const androidHome =
   process.env.ANDROID_HOME ?? join(homedir(), "Library", "Android", "sdk");
 const androidStudioJavaHome =
   "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
-const appVariant = artifact === "apk" ? "preview" : "production";
+// Keyed per-app, not just per-artifact-type: staff and student each need
+// their own independent build-number sequence. A shared "preview"/
+// "production" key here previously meant whichever app built first each day
+// claimed the number, and the other app silently reused it -- two different
+// APKs both labeled the exact same build number, on every single run.
+const appVariant = `${route}-${artifact === "apk" ? "preview" : "production"}`;
 const gradleTask =
   artifact === "apk" ? ":app:assembleRelease" : ":app:bundleRelease";
 
@@ -62,31 +67,6 @@ function incrementPatchVersion(version) {
 
   const [, major, minor, patch] = match;
   return `${major}.${minor}.${Number(patch) + 1}`;
-}
-
-function migrateVersionState(state) {
-  const migratedState = { ...state };
-
-  for (const variant of ["preview", "production"]) {
-    const candidates = [
-      state[variant],
-      state[`staff-${variant}`],
-      state[`student-${variant}`],
-    ].filter(Boolean);
-
-    if (candidates.length > 0) {
-      migratedState[variant] = candidates.reduce((latest, candidate) =>
-        Number(candidate.buildNumber) > Number(latest.buildNumber)
-          ? candidate
-          : latest,
-      );
-    }
-
-    delete migratedState[`staff-${variant}`];
-    delete migratedState[`student-${variant}`];
-  }
-
-  return migratedState;
 }
 
 function getLocalBuildDate() {
@@ -140,7 +120,7 @@ function getLatestDocumentedRelease(forRoute) {
 }
 
 const packageJson = readJson(join(projectRoot, "package.json"), {});
-const versionState = migrateVersionState(readJson(versionStatePath, {}));
+const versionState = readJson(versionStatePath, {});
 const storedBuild = versionState[appVariant];
 const previousBuild = storedBuild ?? {
   version: packageJson.version ?? "1.0.0",
