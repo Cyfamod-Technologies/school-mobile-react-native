@@ -30,13 +30,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-upload-notify:
-    name: "Build Staff + Student APKs, upload to S3, notify Discord"
+  # Staff and student each get their own runner -- previously both built
+  # sequentially on ONE shared machine, which meant Metro's on-disk bundler
+  # cache (which staff's build populates first) could be reused for
+  # student's build right after, even though EXPO_PUBLIC_ROUTE had changed.
+  # metro.config.js and src/lib/colors.ts both key their output off that env
+  # var, but neither is part of Metro's cache key, so student's build could
+  # silently inherit staff's already-bundled styles: correct student screens
+  # (native, baked from app.config.ts) with staff's purple still showing in
+  # the UI. Separate runners share no disk and no cache, so this can't
+  # happen -- the same reason the Play Store release pipeline never could.
+  build-and-upload:
+    name: "Build ${{ matrix.route }} APK, upload to S3"
     runs-on: ubuntu-latest
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.notification_only != true }}
 
     permissions:
       contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        route: ["staff", "student"]
 
     steps:
       - name: Checkout repository
@@ -156,7 +171,7 @@ jobs:
           EXPO_PUBLIC_DEMO_MODE=${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
           EOF
 
-      - name: Print runner resources before builds
+      - name: Print runner resources before build
         id: runner_resources
         run: |
           cpu_cores="$(nproc)"
@@ -186,12 +201,12 @@ jobs:
           echo "Top CPU processes:"
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
-      - name: Build Staff APK
-        id: staff_build
+      - name: Build ${{ matrix.route }} APK
+        id: build
         run: |
           (
             while true; do
-              echo "::group::Staff build resource sample $(date -u +%H:%M:%S)"
+              echo "::group::${{ matrix.route }} build resource sample $(date -u +%H:%M:%S)"
               free -h
               df -h /
               ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
@@ -202,101 +217,51 @@ jobs:
           monitor_pid="$!"
           trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
 
-          /usr/bin/time -v -o staff-time.txt node scripts/build-android.mjs staff apk
+          /usr/bin/time -v -o build-time.txt node scripts/build-android.mjs "${{ matrix.route }}" apk
 
           kill "$monitor_pid" 2>/dev/null || true
           trap - EXIT
 
-          cat staff-time.txt
+          cat build-time.txt
 
-          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' staff-time.txt)"
-          cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' staff-time.txt)"
-          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' staff-time.txt)"
+          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' build-time.txt)"
+          cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' build-time.txt)"
+          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' build-time.txt)"
           max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
 
           echo "elapsed=${elapsed:-unavailable}" >> "$GITHUB_OUTPUT"
           echo "cpu_percent=${cpu_percent:-unavailable}" >> "$GITHUB_OUTPUT"
           echo "max_rss=${max_rss_mib:-unavailable}" >> "$GITHUB_OUTPUT"
 
-      - name: Print runner resources after Staff APK
+      - name: Print runner resources after build
         if: always()
         run: |
-          echo "Memory after Staff APK:"
+          echo "Memory after ${{ matrix.route }} APK:"
           free -h
           echo
-          echo "Disk after Staff APK:"
+          echo "Disk after ${{ matrix.route }} APK:"
           df -h
           echo
-          echo "Top memory processes after Staff APK:"
+          echo "Top memory processes after ${{ matrix.route }} APK:"
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
           echo
-          echo "Top CPU processes after Staff APK:"
+          echo "Top CPU processes after ${{ matrix.route }} APK:"
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
-      - name: Build Student APK
-        id: student_build
-        run: |
-          (
-            while true; do
-              echo "::group::Student build resource sample $(date -u +%H:%M:%S)"
-              free -h
-              df -h /
-              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
-              echo "::endgroup::"
-              sleep 60
-            done
-          ) &
-          monitor_pid="$!"
-          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
-
-          /usr/bin/time -v -o student-time.txt node scripts/build-android.mjs student apk
-
-          kill "$monitor_pid" 2>/dev/null || true
-          trap - EXIT
-
-          cat student-time.txt
-
-          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' student-time.txt)"
-          cpu_percent="$(awk -F': ' '/Percent of CPU this job got/ {print $2}' student-time.txt)"
-          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' student-time.txt)"
-          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
-
-          echo "elapsed=${elapsed:-unavailable}" >> "$GITHUB_OUTPUT"
-          echo "cpu_percent=${cpu_percent:-unavailable}" >> "$GITHUB_OUTPUT"
-          echo "max_rss=${max_rss_mib:-unavailable}" >> "$GITHUB_OUTPUT"
-
-      - name: Print runner resources after Student APK
-        if: always()
-        run: |
-          echo "Memory after Student APK:"
-          free -h
-          echo
-          echo "Disk after Student APK:"
-          df -h
-          echo
-          echo "Top memory processes after Student APK:"
-          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
-          echo
-          echo "Top CPU processes after Student APK:"
-          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
-
-      - name: Locate APK outputs
-        id: apks
+      - name: Locate APK output
+        id: apk
         shell: bash
         run: |
-          staff_apk="$(find local-builds/android -type f -name 'cyfamod-staff-preview-*.apk' | sort | tail -n 1)"
-          student_apk="$(find local-builds/android -type f -name 'cyfamod-student-preview-*.apk' | sort | tail -n 1)"
+          apk_path="$(find local-builds/android -type f -name 'cyfamod-${{ matrix.route }}-preview-*.apk' | sort | tail -n 1)"
 
-          if [[ -z "$staff_apk" || -z "$student_apk" ]]; then
-            echo "Could not find both APK outputs."
+          if [[ -z "$apk_path" ]]; then
+            echo "Could not find the ${{ matrix.route }} APK output."
             find local-builds/android -type f -name '*.apk' -print
             exit 1
           fi
 
-          echo "staff_apk=$staff_apk" >> "$GITHUB_OUTPUT"
-          echo "student_apk=$student_apk" >> "$GITHUB_OUTPUT"
-          echo "staff_name=$(basename "$staff_apk")" >> "$GITHUB_OUTPUT"
-          echo "student_name=$(basename "$student_apk")" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$apk_path" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$(basename "$apk_path")" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6.2.3
@@ -310,7 +275,7 @@ jobs:
           AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
         run: aws s3api head-bucket --bucket "$AWS_S3_BUCKET"
 
-      - name: Upload APKs to S3
+      - name: Upload APK to S3
         id: s3
         shell: bash
         env:
@@ -319,10 +284,8 @@ jobs:
           AWS_S3_PREFIX: ${{ secrets.AWS_S3_PREFIX }}
           AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
           S3_PRESIGN_EXPIRES_SECONDS: ${{ secrets.S3_PRESIGN_EXPIRES_SECONDS }}
-          STAFF_APK: ${{ steps.apks.outputs.staff_apk }}
-          STAFF_NAME: ${{ steps.apks.outputs.staff_name }}
-          STUDENT_APK: ${{ steps.apks.outputs.student_apk }}
-          STUDENT_NAME: ${{ steps.apks.outputs.student_name }}
+          APK_PATH: ${{ steps.apk.outputs.apk_path }}
+          APK_NAME: ${{ steps.apk.outputs.apk_name }}
         run: |
           if [[ -z "$AWS_S3_BUCKET" ]]; then
             echo "AWS_S3_BUCKET secret is required."
@@ -332,61 +295,89 @@ jobs:
           prefix="${AWS_S3_PREFIX:-mobile/dev-builds}"
           prefix="${prefix%/}"
           build_path="${prefix}/${GITHUB_SHA}"
-          staff_key="${build_path}/${STAFF_NAME}"
-          student_key="${build_path}/${STUDENT_NAME}"
+          key="${build_path}/${APK_NAME}"
 
-          aws s3 cp "$STAFF_APK" "s3://${AWS_S3_BUCKET}/${staff_key}" \
-            --content-type application/vnd.android.package-archive
-          aws s3 cp "$STUDENT_APK" "s3://${AWS_S3_BUCKET}/${student_key}" \
+          aws s3 cp "$APK_PATH" "s3://${AWS_S3_BUCKET}/${key}" \
             --content-type application/vnd.android.package-archive
 
           if [[ -n "$AWS_S3_PUBLIC_BASE_URL" ]]; then
             public_base="${AWS_S3_PUBLIC_BASE_URL%/}"
-            staff_url="${public_base}/${staff_key}"
-            student_url="${public_base}/${student_key}"
+            url="${public_base}/${key}"
           else
             expires="${S3_PRESIGN_EXPIRES_SECONDS:-604800}"
-            staff_url="$(aws s3 presign "s3://${AWS_S3_BUCKET}/${staff_key}" --expires-in "$expires")"
-            student_url="$(aws s3 presign "s3://${AWS_S3_BUCKET}/${student_key}" --expires-in "$expires")"
+            url="$(aws s3 presign "s3://${AWS_S3_BUCKET}/${key}" --expires-in "$expires")"
           fi
 
-          echo "staff_key=$staff_key" >> "$GITHUB_OUTPUT"
-          echo "student_key=$student_key" >> "$GITHUB_OUTPUT"
-          echo "staff_url=$staff_url" >> "$GITHUB_OUTPUT"
-          echo "student_url=$student_url" >> "$GITHUB_OUTPUT"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
 
-      - name: Verify APK download links
+      - name: Verify APK download link
         env:
-          STAFF_URL: ${{ steps.s3.outputs.staff_url }}
-          STUDENT_URL: ${{ steps.s3.outputs.student_url }}
-        run: |
-          curl --fail --location --head "$STAFF_URL"
-          curl --fail --location --head "$STUDENT_URL"
+          APK_URL: ${{ steps.s3.outputs.url }}
+        run: curl --fail --location --head "$APK_URL"
 
-      - name: Upload APKs to GitHub Actions artifacts
+      - name: Upload APK to GitHub Actions artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: "cyfamod-dev-apks-${{ github.sha }}"
-          path: |
-            ${{ steps.apks.outputs.staff_apk }}
-            ${{ steps.apks.outputs.student_apk }}
+          name: "cyfamod-dev-apk-${{ matrix.route }}-${{ github.sha }}"
+          path: ${{ steps.apk.outputs.apk_path }}
           retention-days: 14
+
+      # Read by the notify job below, which has no matrix context of its own
+      # and needs both apps' URLs and build stats to post one combined
+      # message, the same way release-android.yml's notify-release job
+      # aggregates per-route results.
+      - name: Write build info for Discord notification
+        if: always()
+        run: |
+          mkdir -p /tmp/dev-apk-info
+          cat > /tmp/dev-apk-info/${{ matrix.route }}.json <<EOF
+          {
+            "route": "${{ matrix.route }}",
+            "url": "${{ steps.s3.outputs.url }}",
+            "elapsed": "${{ steps.build.outputs.elapsed }}",
+            "cpuPercent": "${{ steps.build.outputs.cpu_percent }}",
+            "maxRss": "${{ steps.build.outputs.max_rss }}",
+            "cpuCores": "${{ steps.runner_resources.outputs.cpu_cores }}",
+            "memoryTotal": "${{ steps.runner_resources.outputs.memory_total }}",
+            "diskAvailable": "${{ steps.runner_resources.outputs.disk_available }}"
+          }
+          EOF
+
+      - name: Upload build info
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "dev-apk-info-${{ matrix.route }}"
+          path: /tmp/dev-apk-info/${{ matrix.route }}.json
+          retention-days: 7
+
+  notify:
+    name: "Notify Discord — Dev APK build result"
+    runs-on: ubuntu-latest
+    needs: build-and-upload
+    if: >-
+      always() &&
+      (github.event_name != 'workflow_dispatch' || inputs.notification_only != true)
+
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Download build info
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dev-apk-info-*
+          path: dev-apk-info
+          merge-multiple: true
+        continue-on-error: true
 
       - name: Notify Discord build channel
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-          STAFF_URL: ${{ steps.s3.outputs.staff_url }}
-          STUDENT_URL: ${{ steps.s3.outputs.student_url }}
-          CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
-          MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
-          MEMORY_AVAILABLE: ${{ steps.runner_resources.outputs.memory_available }}
-          DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
-          STAFF_ELAPSED: ${{ steps.staff_build.outputs.elapsed }}
-          STAFF_CPU: ${{ steps.staff_build.outputs.cpu_percent }}
-          STAFF_MAX_RSS: ${{ steps.staff_build.outputs.max_rss }}
-          STUDENT_ELAPSED: ${{ steps.student_build.outputs.elapsed }}
-          STUDENT_CPU: ${{ steps.student_build.outputs.cpu_percent }}
-          STUDENT_MAX_RSS: ${{ steps.student_build.outputs.max_rss }}
+          RESULT: ${{ needs.build-and-upload.result }}
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
           if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
             echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
@@ -394,87 +385,97 @@ jobs:
           fi
 
           python - <<'PY'
-          import json
-          import os
-          import urllib.error
-          import urllib.request
+          import glob, json, os, re, urllib.error, urllib.request
 
           run_url = (
               f"{os.environ['GITHUB_SERVER_URL']}/"
               f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
               f"{os.environ['GITHUB_RUN_ID']}"
           )
+          result = os.environ["RESULT"]
 
-          payload = {
-              "content": (
-                  "🚀 **Dev Android APKs are ready for testing**\n"
-                  "\n"
-                  "**Download links**\n"
-                  f"Staff APK: {os.environ['STAFF_URL']}\n"
-                  f"Student APK: {os.environ['STUDENT_URL']}\n"
-                  "\n"
-                  "**Build summary**\n"
-                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
-                  f"Runner: `ubuntu-latest` ({os.environ['CPU_CORES']} CPU cores, {os.environ['MEMORY_TOTAL']} RAM)\n"
-                  f"Staff build time: {os.environ['STAFF_ELAPSED']} | Peak memory: {os.environ['STAFF_MAX_RSS']}\n"
-                  f"Student build time: {os.environ['STUDENT_ELAPSED']} | Peak memory: {os.environ['STUDENT_MAX_RSS']}\n"
-                  f"Disk available before build: {os.environ['DISK_AVAILABLE']}\n"
-                  "\n"
-                  "**What to watch**\n"
-                  "If build time keeps increasing, CPU is likely the bottleneck. "
-                  "If peak memory is close to total RAM, the runner needs more RAM.\n"
-                  f"Run logs: {run_url}"
+          def parse_mib(value):
+              # Accepts values like "362MiB", "7.8Gi", "7.8G", "994Mi" -- free -h
+              # and the elapsed-time step don't always agree on suffix style.
+              # Returns None (rather than raising) for anything unparseable, so
+              # a stat we can't relate to anything just gets omitted instead of
+              # crashing the whole notification.
+              match = re.match(r"([\d.]+)\s*([GgMm])i?B?$", value.strip())
+              if not match:
+                  return None
+              amount, unit = float(match.group(1)), match.group(2).upper()
+              return amount * 1024 if unit == "G" else amount
+
+          apps = {}
+          for path in sorted(glob.glob("dev-apk-info/*.json")):
+              with open(path, encoding="utf-8") as f:
+                  info = json.load(f)
+              apps[info["route"]] = info
+
+          if result == "cancelled":
+              # A deliberately cancelled run (e.g. superseded by a newer
+              # dispatch, or cancelled to save CI minutes) is not a failure
+              # -- treating it as one reads as "something broke" when
+              # nothing did.
+              payload = {
+                  "content": (
+                      "⏹️ **Dev Android APK build cancelled**\n"
+                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
+                      f"Run logs: {run_url}\n"
+                      "This run was deliberately cancelled -- nothing failed."
+                  )
+              }
+          elif result != "success" or not apps:
+              payload = {
+                  "content": (
+                      "🚨 **Dev Android APK build failed**\n"
+                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
+                      f"Run logs: {run_url}\n"
+                      "Please check the failed step before sharing APK links."
+                  )
+              }
+          else:
+              links = "\n".join(
+                  f"{route.capitalize()} APK: {info['url']}"
+                  for route, info in sorted(apps.items())
               )
-          }
 
-          request = urllib.request.Request(
-              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Cyfamod-Build-Bot/1.0",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=20) as response:
-                  if response.status >= 300:
-                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
-          except urllib.error.HTTPError as error:
-              body = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
-          PY
+              def memory_stat(info):
+                  # Self-relative instead of a bare, uncomparable number: peak
+                  # usage against the runner's own total RAM, computed fresh
+                  # every message rather than requiring anyone to remember or
+                  # scroll back through past runs to tell if it's meaningful.
+                  peak_mib = parse_mib(info["maxRss"])
+                  total_mib = parse_mib(info["memoryTotal"])
+                  if peak_mib is not None and total_mib:
+                      percent = round(peak_mib / total_mib * 100)
+                      return f"{info['maxRss']} ({percent}% of {info['memoryTotal']})"
+                  return info["maxRss"]
 
-      - name: Notify Discord when dev APK workflow fails
-        if: failure()
-        env:
-          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-        run: |
-          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
-            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping failure notification."
-            exit 0
-          fi
-
-          python - <<'PY'
-          import json
-          import os
-          import urllib.error
-          import urllib.request
-
-          run_url = (
-              f"{os.environ['GITHUB_SERVER_URL']}/"
-              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
-              f"{os.environ['GITHUB_RUN_ID']}"
-          )
-
-          payload = {
-              "content": (
-                  "🚨 **Dev Android APK build failed**\n"
-                  f"Branch: `{os.environ['GITHUB_REF_NAME']}`\n"
-                  f"Run logs: {run_url}\n"
-                  "Please check the failed step before sharing APK links."
+              build_stats = "\n".join(
+                  f"{route.capitalize()} build time: {info['elapsed']} | Peak memory: {memory_stat(info)}"
+                  for route, info in sorted(apps.items())
               )
-          }
+              any_info = next(iter(apps.values()))
+              payload = {
+                  "content": (
+                      "🚀 **Dev Android APKs are ready for testing**\n"
+                      "\n"
+                      "**Download links**\n"
+                      f"{links}\n"
+                      "\n"
+                      "**Build summary**\n"
+                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
+                      f"Runner: `ubuntu-latest` ({any_info['cpuCores']} CPU cores, {any_info['memoryTotal']} RAM) -- staff and student now build on separate runners\n"
+                      f"{build_stats}\n"
+                      f"Disk available before build: {any_info['diskAvailable']}\n"
+                      "\n"
+                      "**What to watch**\n"
+                      "If build time keeps increasing, CPU is likely the bottleneck. "
+                      "If peak memory is close to total RAM, the runner needs more RAM.\n"
+                      f"Run logs: {run_url}"
+                  )
+              }
 
           request = urllib.request.Request(
               os.environ["DISCORD_BUILD_WEBHOOK_URL"],

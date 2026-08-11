@@ -299,8 +299,42 @@ jobs:
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ matrix.route }}: $version_code"
           echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
 
+      # Same runner-health visibility the internal Dev APK pipeline already
+      # has -- there's no reason the pipeline that actually ships to real
+      # users should have less insight into its own resource usage than the
+      # internal one.
+      - name: Print runner resources before build — ${{ matrix.route }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        id: runner_resources
+        run: |
+          cpu_cores="$(nproc)"
+          memory_total="$(free -h | awk '/^Mem:/ {print $2}')"
+          disk_available="$(df -h / | awk 'NR==2 {print $4}')"
+
+          echo "cpu_cores=$cpu_cores" >> "$GITHUB_OUTPUT"
+          echo "memory_total=$memory_total" >> "$GITHUB_OUTPUT"
+          echo "disk_available=$disk_available" >> "$GITHUB_OUTPUT"
+
+          echo "CPU cores: $cpu_cores"
+          echo
+          echo "CPU details:"
+          lscpu
+          echo
+          echo "Memory:"
+          free -h
+          echo
+          echo "Disk:"
+          df -h
+          echo
+          echo "Top memory processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
+
       - name: Build production AAB — ${{ matrix.route }}
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        id: build
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
@@ -329,11 +363,51 @@ jobs:
           keystore_path="$RUNNER_TEMP/cyfamod-${{ matrix.route }}-upload-key.jks"
           printf '%s' "$keystore_base64" | base64 --decode > "$keystore_path"
 
+          (
+            while true; do
+              echo "::group::${{ matrix.route }} build resource sample $(date -u +%H:%M:%S)"
+              free -h
+              df -h /
+              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid="$!"
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
           ANDROID_UPLOAD_KEYSTORE_FILE="$keystore_path" \
           ANDROID_UPLOAD_STORE_PASSWORD="$store_password" \
           ANDROID_UPLOAD_KEY_ALIAS="$key_alias" \
           ANDROID_UPLOAD_KEY_PASSWORD="$key_password" \
-          node scripts/build-android.mjs "${{ matrix.route }}" aab
+          /usr/bin/time -v -o build-time.txt node scripts/build-android.mjs "${{ matrix.route }}" aab
+
+          kill "$monitor_pid" 2>/dev/null || true
+          trap - EXIT
+
+          cat build-time.txt
+
+          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' build-time.txt)"
+          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' build-time.txt)"
+          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
+
+          echo "elapsed=${elapsed:-unavailable}" >> "$GITHUB_OUTPUT"
+          echo "max_rss=${max_rss_mib:-unavailable}" >> "$GITHUB_OUTPUT"
+
+      - name: Print runner resources after build — ${{ matrix.route }}
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        run: |
+          echo "Memory after ${{ matrix.route }} build:"
+          free -h
+          echo
+          echo "Disk after ${{ matrix.route }} build:"
+          df -h
+          echo
+          echo "Top memory processes after ${{ matrix.route }} build:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes after ${{ matrix.route }} build:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
       - name: Upload AAB artifact to GitHub
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
@@ -353,7 +427,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: "version-mismatch-${{ matrix.route }}"
-          path: local-builds/android/version-mismatch.json
+          path: "local-builds/android/version-mismatch-${{ matrix.route }}.json"
           if-no-files-found: ignore
           retention-days: 7
 
@@ -393,14 +467,23 @@ jobs:
         if: always()
         run: |
           mkdir -p local-builds/android
-          printf '{"route":"%s","track":"%s","result":"%s"}\n' "${{ matrix.route }}" "$TRACK" "${ROUTE_RESULT:-cancelled}" > local-builds/android/release-track.json
+          printf '{"route":"%s","track":"%s","result":"%s","elapsed":"%s","maxRss":"%s","cpuCores":"%s","memoryTotal":"%s","diskAvailable":"%s"}\n' \
+            "${{ matrix.route }}" \
+            "$TRACK" \
+            "${ROUTE_RESULT:-cancelled}" \
+            "${{ steps.build.outputs.elapsed || 'unavailable' }}" \
+            "${{ steps.build.outputs.max_rss || 'unavailable' }}" \
+            "${{ steps.runner_resources.outputs.cpu_cores || 'unavailable' }}" \
+            "${{ steps.runner_resources.outputs.memory_total || 'unavailable' }}" \
+            "${{ steps.runner_resources.outputs.disk_available || 'unavailable' }}" \
+            > "local-builds/android/release-track-${{ matrix.route }}.json"
 
       - name: Upload release result — ${{ matrix.route }}
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: "release-track-${{ matrix.route }}"
-          path: local-builds/android/release-track.json
+          path: "local-builds/android/release-track-${{ matrix.route }}.json"
           retention-days: 7
 
   notify-release:
@@ -467,6 +550,7 @@ jobs:
           import glob
           import json
           import os
+          import re
           import urllib.error
           import urllib.request
 
@@ -491,9 +575,35 @@ jobs:
                   info = json.load(track_file)
               apps_by_route[info["route"]] = info
 
+          def parse_mib(value):
+              # Same parser as the Dev APK notify job -- accepts "362MiB",
+              # "7.8Gi", "7.8G", etc. Returns None for anything unparseable
+              # rather than raising, so a stat we can't relate to anything
+              # just gets omitted instead of crashing the whole notification.
+              match = re.match(r"([\d.]+)\s*([GgMm])i?B?$", value.strip())
+              if not match:
+                  return None
+              amount, unit = float(match.group(1)), match.group(2).upper()
+              return amount * 1024 if unit == "G" else amount
+
           def app_line(info):
-              icon = "✅" if info.get("result") == "success" else "❌"
-              return f"{icon} **{info['route']}**: {info.get('result', 'unknown')} (track: `{info['track']}`)"
+              icon = {"success": "✅", "cancelled": "⏹️"}.get(info.get("result"), "❌")
+              line = f"{icon} **{info['route']}**: {info.get('result', 'unknown')} (track: `{info['track']}`)"
+
+              elapsed = info.get("elapsed")
+              if elapsed and elapsed != "unavailable":
+                  max_rss = info.get("maxRss", "unavailable")
+                  memory_total = info.get("memoryTotal", "unavailable")
+                  memory_part = max_rss
+                  if max_rss != "unavailable" and memory_total != "unavailable":
+                      peak_mib = parse_mib(max_rss)
+                      total_mib = parse_mib(memory_total)
+                      if peak_mib is not None and total_mib:
+                          percent = round(peak_mib / total_mib * 100)
+                          memory_part = f"{max_rss} ({percent}% of {memory_total})"
+                  line += f"\n   Build time: {elapsed} | Peak memory: {memory_part}"
+
+              return line
 
           if apps_by_route:
               apps_section = "\n".join(app_line(info) for _, info in sorted(apps_by_route.items())) + "\n"
@@ -536,6 +646,19 @@ jobs:
                   + location_line
                   + f"Run logs: {run_url}"
                   + mismatch_section
+              )
+          elif result == "cancelled":
+              # needs.release-android.result is "cancelled", not "failure",
+              # when a run is deliberately cancelled (e.g. to save CI minutes
+              # on a run superseded by a newer dispatch). Treating that the
+              # same as a real failure reads as "something broke" when
+              # nothing did -- distinct, calmer wording instead.
+              title = "⏹️ **Play Store Android release cancelled**"
+              body = (
+                  apps_section
+                  + location_line
+                  + f"Run logs: {run_url}\n"
+                  "This run was deliberately cancelled -- nothing failed."
               )
           else:
               title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
