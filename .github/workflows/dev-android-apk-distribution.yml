@@ -308,7 +308,7 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/dev-apk-info
-          cat > /tmp/dev-apk-info/info.json <<EOF
+          cat > /tmp/dev-apk-info/${{ matrix.route }}.json <<EOF
           {
             "route": "${{ matrix.route }}",
             "url": "${{ steps.s3.outputs.url }}",
@@ -326,7 +326,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: "dev-apk-info-${{ matrix.route }}"
-          path: /tmp/dev-apk-info/info.json
+          path: /tmp/dev-apk-info/${{ matrix.route }}.json
           retention-days: 7
 
   notify:
