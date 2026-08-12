@@ -31,7 +31,12 @@ interface BackendAttendanceRecord {
 
 interface BackendStudentAttendanceHistory {
   session?: { id?: string | null; name?: string | null } | null;
-  term?: { id?: string | null; name?: string | null } | null;
+  term?: {
+    id?: string | null;
+    name?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+  } | null;
   month?: string | null;
   summary?: {
     present?: number;
@@ -191,6 +196,8 @@ const AttendanceService = {
       term: {
         id: data.term?.id ?? filters.termId,
         name: data.term?.name ?? "",
+        startDate: data.term?.start_date ?? undefined,
+        endDate: data.term?.end_date ?? undefined,
       },
       month: data.month ?? filters.month,
       summary: {

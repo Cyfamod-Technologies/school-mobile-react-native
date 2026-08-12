@@ -15,7 +15,6 @@ import type {
   StudentLga,
   StudentParent,
   StudentResultDownload,
-  StudentSession,
   StudentSessionsResult,
   StudentState,
   UpdateStudentProfileParams,
@@ -74,6 +73,17 @@ interface BackendStudent {
   blood_group_id?: string | null;
   blood_group?: { id?: string | null; name?: string | null } | null;
   school?: { name?: string | null; logo_url?: string | null } | null;
+}
+
+interface BackendStudentSession {
+  id: string;
+  name?: string | null;
+  terms?: {
+    id: string;
+    name?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+  }[];
 }
 
 interface UpdateParentPayload {
@@ -385,9 +395,24 @@ const StudentService = {
             id: "demo-session-2024",
             name: "2024/2025",
             terms: [
-              { id: "demo-term-1", name: "1st" },
-              { id: "demo-term-2", name: "2nd" },
-              { id: "demo-term-3", name: "3rd" },
+              {
+                id: "demo-term-1",
+                name: "1st",
+                startDate: "2024-09-16",
+                endDate: "2024-12-13",
+              },
+              {
+                id: "demo-term-2",
+                name: "2nd",
+                startDate: "2025-01-06",
+                endDate: "2025-04-04",
+              },
+              {
+                id: "demo-term-3",
+                name: "3rd",
+                startDate: "2025-04-22",
+                endDate: "2025-07-25",
+              },
             ],
           },
         ],
@@ -395,11 +420,23 @@ const StudentService = {
       };
     }
     const { data } = await axiosPrivate.get<{
-      data: StudentSession[];
+      data: BackendStudentSession[];
       meta?: { require_pin_for_pdf_download?: boolean };
     }>("/student/sessions");
     return {
-      sessions: data.data,
+      // Mapped rather than passed through: the terms carry `start_date` /
+      // `end_date`, which the attendance calendar needs in camelCase to bound
+      // itself to the term. Dates are optional on older API builds.
+      sessions: data.data.map((session) => ({
+        id: session.id,
+        name: session.name ?? "",
+        terms: (session.terms ?? []).map((term) => ({
+          id: term.id,
+          name: term.name ?? "",
+          startDate: term.start_date ?? undefined,
+          endDate: term.end_date ?? undefined,
+        })),
+      })),
       requirePinForPdfDownload: data.meta?.require_pin_for_pdf_download ?? true,
     };
   },
