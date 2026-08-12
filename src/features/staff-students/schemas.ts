@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneSchema } from "~/lib/utils/validation";
 
 /**
  * Student information edit form. Fields are permissive strings (the record is
@@ -37,7 +38,7 @@ export type StudentInfoFormValues = z.infer<typeof studentInfoSchema>;
 export const guardianInfoSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
-  phone: z.string().min(1, "Phone number is required"),
+  phone: phoneSchema(),
   email: z.string().email("Enter a valid email").or(z.literal("")),
 });
 

@@ -55,6 +55,11 @@ export function useCurrentAcademicPeriod() {
       dashboard?.currentSession || school?.currentSession?.name || "",
     termId: termId ?? "",
     termName: dashboard?.currentTerm || school?.currentTerm?.name || "",
+    // Only `GET /school` carries these — `/staff/dashboard` returns no term at
+    // all for a teacher. Undefined when the API build predates them, which
+    // callers must read as "no bound known", not as an empty term.
+    termStartDate: school?.currentTerm?.startDate,
+    termEndDate: school?.currentTerm?.endDate,
     isLoading: isLoadingDashboard || isLoadingSchool,
   };
 }

@@ -4,6 +4,7 @@ import type {
   StudentAttendanceFilters,
   StudentAttendanceHistory,
 } from "./types";
+import { shiftMonth } from "./utils";
 
 export const DEMO_ATTENDANCE_ROSTER: AttendanceRosterStudent[] = [
   {
@@ -72,7 +73,12 @@ export const DEMO_ATTENDANCE_HISTORY = (
 
   return {
     session: { id: filters.sessionId, name: "2024/2025" },
-    term: { id: filters.termId, name: "3rd" },
+    term: {
+      id: filters.termId,
+      name: "3rd",
+      startDate: `${shiftMonth(filters.month, -1)}-01`,
+      endDate: `${shiftMonth(filters.month, 1)}-28`,
+    },
     month: filters.month,
     summary: {
       present,

@@ -1,7 +1,15 @@
-/** A named session or term reference returned alongside the school. */
+/**
+ * A named session or term reference returned alongside the school.
+ *
+ * `startDate`/`endDate` bound the attendance date picker to the current term.
+ * Optional: an older API build returns periods without them, and the picker
+ * has to fall back to "any past date" rather than refuse every date.
+ */
 export interface SchoolPeriod {
   id: string;
   name: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 /**

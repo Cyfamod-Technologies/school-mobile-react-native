@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { phoneSchema } from "~/lib/utils/validation";
 
 export const staffProfileSchema = z.object({
   name: z.string().min(2, "Full name is required"),
   email: z.string().email("Enter a valid email address"),
-  phone: z.string().min(7, "Enter a valid phone number"),
+  phone: phoneSchema(),
   address: z.string().optional().default(""),
   gender: z.string().optional().default(""),
   qualifications: z.string().optional().default(""),
@@ -16,7 +17,7 @@ export const adminSchoolProfileSchema = z.object({
   name: z.string().min(2, "Name is required"),
   schoolName: z.string().min(2, "School name is required"),
   email: z.string().email("Enter a valid email address"),
-  phone: z.string().min(7, "Enter a valid phone number"),
+  phone: phoneSchema(),
   address: z.string().min(1, "Address is required"),
   studentPortalLink: z.string().optional().default(""),
   schoolDaysInTerm: z.string().optional().default(""),

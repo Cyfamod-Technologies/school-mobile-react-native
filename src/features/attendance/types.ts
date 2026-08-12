@@ -61,7 +61,17 @@ export interface StudentAttendanceSummary {
  */
 export interface StudentAttendanceHistory {
   session: { id: string; name: string };
-  term: { id: string; name: string };
+  /**
+   * `startDate`/`endDate` bound the month selector to the months the term
+   * actually covers. Optional — the API can return them null, in which case
+   * the caller falls back to a rolling window of recent months.
+   */
+  term: {
+    id: string;
+    name: string;
+    startDate?: string;
+    endDate?: string;
+  };
   /** "YYYY-MM". */
   month: string;
   summary: StudentAttendanceSummary;

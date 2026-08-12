@@ -74,7 +74,18 @@ export interface StudentResultDownload {
 export interface StudentSession {
   id: string;
   name: string;
-  terms: { id: string; name: string }[];
+  /**
+   * `startDate`/`endDate` bound the attendance calendar to the months a term
+   * actually covers. Optional because an older API build returns terms
+   * without them — callers must cope with their absence rather than assume a
+   * range.
+   */
+  terms: {
+    id: string;
+    name: string;
+    startDate?: string;
+    endDate?: string;
+  }[];
 }
 
 /**

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
 import { Card, cardShadow } from "~/components/ui/card";
@@ -15,15 +16,20 @@ import {
   ATTENDANCE_STATUS_LABEL,
   buildCalendarCells,
   calendarDateKey,
+  clampMonth,
   currentMonth,
   formatMonthLabel,
+  isDateWithin,
+  monthOf,
+  monthsInRange,
+  recentMonths,
   shiftMonth,
+  termBoundsFromError,
 } from "~/features/attendance/utils";
 import {
   useGetStudentDashboard,
   useStudentSessions,
 } from "~/features/student/hooks";
-import { getApiErrorMessage } from "~/lib/utils/error-handler";
 import { useThemeColors } from "~/lib/colors";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -96,36 +102,58 @@ function SummaryTile({
 
 function MonthStepper({
   month,
+  minMonth,
+  maxMonth,
   onShift,
 }: {
   month: string;
+  minMonth?: string;
+  maxMonth?: string;
   onShift: (amount: number) => void;
 }) {
   const colors = useThemeColors();
+  // Hidden rather than dimmed at a bound, matching the native date picker's
+  // own behaviour on the Staff attendance screen: it doesn't offer an arrow
+  // into a month the term doesn't reach, it just isn't there. A same-size
+  // empty view holds the layout so the month label doesn't drift off-center.
+  const atStart = !!minMonth && month <= minMonth;
+  const atEnd = !!maxMonth && month >= maxMonth;
 
   return (
     <View className="flex-row items-center justify-between gap-3">
-      <Pressable
-        onPress={() => onShift(-1)}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Previous month"
-        className="h-10 w-10 items-center justify-center rounded-full bg-muted active:opacity-70"
-      >
-        <Ionicons name="chevron-back" size={18} color={colors.foreground} />
-      </Pressable>
+      {atStart ? (
+        <View className="h-10 w-10" />
+      ) : (
+        <Pressable
+          onPress={() => onShift(-1)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Previous month"
+          className="h-10 w-10 items-center justify-center rounded-full bg-muted active:opacity-70"
+        >
+          <Ionicons name="chevron-back" size={18} color={colors.foreground} />
+        </Pressable>
+      )}
       <Text className="text-base font-bold text-foreground">
         {formatMonthLabel(month)}
       </Text>
-      <Pressable
-        onPress={() => onShift(1)}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Next month"
-        className="h-10 w-10 items-center justify-center rounded-full bg-muted active:opacity-70"
-      >
-        <Ionicons name="chevron-forward" size={18} color={colors.foreground} />
-      </Pressable>
+      {atEnd ? (
+        <View className="h-10 w-10" />
+      ) : (
+        <Pressable
+          onPress={() => onShift(1)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Next month"
+          className="h-10 w-10 items-center justify-center rounded-full bg-muted active:opacity-70"
+        >
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={colors.foreground}
+          />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -133,9 +161,13 @@ function MonthStepper({
 function CalendarGrid({
   month,
   daysByDate,
+  termStartDate,
+  termEndDate,
 }: {
   month: string;
   daysByDate: Map<string, StudentAttendanceDay>;
+  termStartDate?: string;
+  termEndDate?: string;
 }) {
   const cells = useMemo(() => buildCalendarCells(month), [month]);
 
@@ -161,23 +193,40 @@ function CalendarGrid({
               return <View key={`empty-${index}`} className="flex-1" />;
             }
 
-            const record = daysByDate.get(calendarDateKey(month, day));
+            const date = calendarDateKey(month, day);
+            const record = daysByDate.get(date);
             const style = STATUS_STYLE[record?.status ?? "none"];
+            // The first and last months of a term are only partly in it.
+            // Days either side are muted so an empty cell there reads as
+            // "not part of this term" rather than "nobody marked you".
+            const outsideTerm = !isDateWithin(date, termStartDate, termEndDate);
 
             return (
               <View
                 key={day}
-                className={`flex-1 items-center gap-0.5 rounded-xl border py-2 ${style.cell}`}
+                className={`flex-1 items-center gap-0.5 rounded-xl border py-2 ${
+                  outsideTerm ? "border-transparent bg-transparent" : style.cell
+                }`}
                 accessibilityLabel={`${day} ${formatMonthLabel(month)}: ${
-                  record
-                    ? ATTENDANCE_STATUS_LABEL[record.status]
-                    : "No attendance recorded"
+                  outsideTerm
+                    ? "Outside this term"
+                    : record
+                      ? ATTENDANCE_STATUS_LABEL[record.status]
+                      : "No attendance recorded"
                 }`}
               >
-                <Text className="text-[11px] font-semibold text-foreground">
+                <Text
+                  className={`text-[11px] font-semibold ${
+                    outsideTerm ? "text-muted-foreground/40" : "text-foreground"
+                  }`}
+                >
                   {day}
                 </Text>
-                <Text className={`text-sm font-bold ${style.text}`}>
+                <Text
+                  className={`text-sm font-bold ${
+                    outsideTerm ? "text-transparent" : style.text
+                  }`}
+                >
                   {style.symbol}
                 </Text>
               </View>
@@ -190,9 +239,14 @@ function CalendarGrid({
 }
 
 export default function StudentAttendanceScreen() {
-  const { data: dashboard } = useGetStudentDashboard();
-  const { data: sessionsResult, isLoading: isLoadingSessions } =
-    useStudentSessions();
+  const colors = useThemeColors();
+  const { data: dashboard, refetch: refetchDashboard } =
+    useGetStudentDashboard();
+  const {
+    data: sessionsResult,
+    isLoading: isLoadingSessions,
+    refetch: refetchSessions,
+  } = useStudentSessions();
   const sessions = useMemo(
     () => sessionsResult?.sessions ?? [],
     [sessionsResult],
@@ -201,10 +255,44 @@ export default function StudentAttendanceScreen() {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [month, setMonth] = useState(currentMonth);
+  /**
+   * Bounds the server corrected us with on a 422. They win over the term dates
+   * from `/student/sessions`, so a stale or disagreeing session payload can't
+   * walk the student back into the same rejection.
+   */
+  const [correctedBounds, setCorrectedBounds] = useState<{
+    startDate?: string;
+    endDate?: string;
+  } | null>(null);
+
+  /**
+   * Lands the calendar on a month inside `term`, preferring today's so that
+   * picking the current term opens where the student expects rather than on
+   * the term's first month.
+   *
+   * Called on term change (including the initial seed below) only — never on
+   * every render, or it would fight the stepper: the student is free to sit
+   * on any month the term covers once landed there.
+   */
+  const jumpIntoTerm = (term?: { startDate?: string; endDate?: string }) => {
+    setMonth(
+      clampMonth(
+        currentMonth(),
+        monthOf(term?.startDate),
+        monthOf(term?.endDate),
+      ),
+    );
+  };
 
   // Seeded once the options land: prefer the student's own current session and
   // term, falling back to the first of each so the screen is never left with
   // nothing selected and no request to make.
+  //
+  // Also jumps the month into that term's range, same as a manual session/term
+  // change does. Without this, `month` stays at today's real-world month,
+  // which very rarely falls inside whatever term the student defaults into —
+  // most terms are historical — and the very first request 422s before the
+  // recovery effect below has a chance to correct it.
   useEffect(() => {
     if (sessions.length === 0 || sessionId) return;
 
@@ -218,6 +306,7 @@ export default function StudentAttendanceScreen() {
 
     setSessionId(preferredSession?.id ?? "");
     setTermId(preferredTerm?.id ?? "");
+    jumpIntoTerm(preferredTerm);
   }, [
     dashboard?.currentSessionId,
     dashboard?.currentTermId,
@@ -230,11 +319,35 @@ export default function StudentAttendanceScreen() {
     [sessions, sessionId],
   );
 
+  const selectedTerm = useMemo(
+    () => terms.find((term) => term.id === termId),
+    [terms, termId],
+  );
+
+  const termStartDate = correctedBounds?.startDate ?? selectedTerm?.startDate;
+  const termEndDate = correctedBounds?.endDate ?? selectedTerm?.endDate;
+  const minMonth = monthOf(termStartDate);
+  const maxMonth = monthOf(termEndDate);
+
   const {
     data: attendance,
-    isLoading,
+    isPending,
+    fetchStatus,
     error,
+    refetch: refetchAttendance,
   } = useMyAttendance({ sessionId, termId, month });
+
+  // Covers switching to this tab without ever backgrounding the app — the
+  // app-foreground refetch (`refetchOnWindowFocus: "always"` on each hook)
+  // only fires on an actual background/foreground transition. Same pattern
+  // as the dashboard and results screens.
+  useFocusEffect(
+    useCallback(() => {
+      refetchDashboard();
+      refetchSessions();
+      refetchAttendance();
+    }, [refetchDashboard, refetchSessions, refetchAttendance]),
+  );
 
   const daysByDate = useMemo(() => {
     const map = new Map<string, StudentAttendanceDay>();
@@ -246,122 +359,206 @@ export default function StudentAttendanceScreen() {
   const toOptions = (items: { id: string; name: string }[]): SelectOption[] =>
     items.map((item) => ({ label: item.name, value: item.id }));
 
+  /**
+   * Months the term covers. The current selection is always included, so a
+   * month reached before the bounds were known can never leave the Select
+   * showing a blank. Falls back to a rolling year when the API sends no term
+   * dates at all, which keeps the screen usable against an older build.
+   */
+  const monthOptions = useMemo(() => {
+    const termMonths = monthsInRange(termStartDate, termEndDate);
+    const base = termMonths.length > 0 ? termMonths : recentMonths(month);
+    const withSelection = base.includes(month) ? base : [...base, month];
+
+    return withSelection
+      .sort()
+      .map((value) => ({ label: formatMonthLabel(value), value }));
+  }, [termStartDate, termEndDate, month]);
+
+  /**
+   * A rejected month still teaches us the real bounds. Adopt them, and pull
+   * the calendar back inside so the student isn't left looking at a month the
+   * server just refused.
+   */
+  useEffect(() => {
+    const bounds = termBoundsFromError(error);
+    if (!bounds) return;
+
+    setCorrectedBounds(bounds);
+    setMonth((current) =>
+      clampMonth(current, monthOf(bounds.startDate), monthOf(bounds.endDate)),
+    );
+  }, [error]);
+
+  // Bounds belong to a term, so a correction must not outlive the term it
+  // came from.
+  useEffect(() => {
+    setCorrectedBounds(null);
+  }, [termId]);
+
+  const hasNoSessions = !isLoadingSessions && sessions.length === 0;
+  /**
+   * Skeletons only while something is genuinely in flight. A *disabled* query
+   * (no session picked yet, or a non-student account, which this endpoint
+   * can't answer) reports `isPending` for ever with `fetchStatus: "idle"` and
+   * would otherwise leave the screen on skeletons with no request coming.
+   */
+  const isWaitingForData =
+    isLoadingSessions || (isPending && fetchStatus === "fetching");
+
   return (
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 22 }}
       className="bg-muted"
+      header={
+        <View className="gap-2 pb-4">
+          <BackButton />
+          <Text className="text-3xl font-bold text-foreground">Attendance</Text>
+          <Text className="text-sm text-muted-foreground">
+            Your daily record for the selected term.
+          </Text>
+        </View>
+      }
     >
-      <BackButton returnTo="dashboard" />
-
-      <View className="gap-1">
-        <Text className="text-3xl font-bold text-foreground">Attendance</Text>
-        <Text className="text-sm text-muted-foreground">
-          Your daily record for the selected term.
-        </Text>
-      </View>
-
-      <Card className="gap-4 rounded-[28px] p-5">
-        <Select
-          label="Session"
-          value={sessionId}
-          onValueChange={(value) => {
-            setSessionId(value);
-            // The old term belongs to the old session — clearing it here
-            // stops a request going out with a mismatched pair, which the
-            // backend 404s on its `where session_id` lookup.
-            const nextTerms =
-              sessions.find((session) => session.id === value)?.terms ?? [];
-            setTermId(nextTerms[0]?.id ?? "");
-          }}
-          options={toOptions(sessions)}
-          placeholder="Select session"
-          disabled={isLoadingSessions}
-        />
-        <Select
-          label="Term"
-          value={termId}
-          onValueChange={setTermId}
-          options={toOptions(terms)}
-          placeholder="Select term"
-          disabled={!sessionId || isLoadingSessions}
-        />
-      </Card>
-
-      {error ? (
-        <Card className="rounded-[28px] p-5">
-          <Text className="text-sm text-destructive">
-            {getApiErrorMessage(error, "Could not load your attendance.")}
+      {hasNoSessions ? (
+        <Card className="items-center gap-3 rounded-[28px] p-6">
+          <View className="h-14 w-14 items-center justify-center rounded-full bg-muted">
+            <Ionicons
+              name="calendar-outline"
+              size={26}
+              color={colors["muted-foreground"]}
+            />
+          </View>
+          <Text className="text-center text-base font-bold text-foreground">
+            No sessions yet
+          </Text>
+          <Text className="text-center text-sm leading-5 text-muted-foreground">
+            Your school hasn&apos;t set up an academic session, so there is no
+            attendance to show yet.
           </Text>
         </Card>
-      ) : null}
-
-      {isLoading || !summary ? (
-        <View className="flex-row flex-wrap gap-3">
-          <Skeleton className="h-24 min-w-[46%] flex-1 rounded-[24px]" />
-          <Skeleton className="h-24 min-w-[46%] flex-1 rounded-[24px]" />
-        </View>
       ) : (
-        <View className="flex-row flex-wrap gap-3">
-          <SummaryTile
-            label="Attendance"
-            value={`${summary.percentage}%`}
-            tone="text-primary"
-          />
-          <SummaryTile
-            label="Recorded days"
-            value={String(summary.recordedDays)}
-          />
-          <SummaryTile
-            label="Present"
-            value={String(summary.present)}
-            tone="text-success"
-          />
-          <SummaryTile
-            label="Absent"
-            value={String(summary.absent)}
-            tone="text-destructive"
-          />
-        </View>
+        <>
+          <Card className="gap-4 rounded-[28px] p-5">
+            <Select
+              label="Session"
+              value={sessionId}
+              onValueChange={(value) => {
+                setSessionId(value);
+                // The old term belongs to the old session — clearing it here
+                // stops a request going out with a mismatched pair, which the
+                // backend 404s on its `where session_id` lookup.
+                const nextTerms =
+                  sessions.find((session) => session.id === value)?.terms ?? [];
+                setTermId(nextTerms[0]?.id ?? "");
+                jumpIntoTerm(nextTerms[0]);
+              }}
+              options={toOptions(sessions)}
+              placeholder="Select session"
+              disabled={isLoadingSessions}
+            />
+            <Select
+              label="Term"
+              value={termId}
+              onValueChange={(value) => {
+                setTermId(value);
+                jumpIntoTerm(terms.find((term) => term.id === value));
+              }}
+              options={toOptions(terms)}
+              placeholder="Select term"
+              disabled={!sessionId || isLoadingSessions}
+            />
+            <Select
+              label="Month"
+              value={month}
+              onValueChange={setMonth}
+              options={monthOptions}
+              placeholder="Select month"
+            />
+          </Card>
+
+          {/* No inline error card here on purpose: the global query error
+              handler already raises a popup for this query, and rendering the
+              message in both places showed the same sentence twice. */}
+
+          {isWaitingForData ? (
+            <View className="flex-row flex-wrap gap-3">
+              <Skeleton className="h-24 min-w-[46%] flex-1 rounded-[24px]" />
+              <Skeleton className="h-24 min-w-[46%] flex-1 rounded-[24px]" />
+            </View>
+          ) : !summary ? null : (
+            <View className="flex-row flex-wrap gap-3">
+              <SummaryTile
+                label="Attendance"
+                value={`${summary.percentage}%`}
+                tone="text-primary"
+              />
+              <SummaryTile
+                label="Recorded days"
+                value={String(summary.recordedDays)}
+              />
+              <SummaryTile
+                label="Present"
+                value={String(summary.present)}
+                tone="text-success"
+              />
+              <SummaryTile
+                label="Absent"
+                value={String(summary.absent)}
+                tone="text-destructive"
+              />
+            </View>
+          )}
+
+          <Card className="gap-4 rounded-[28px] p-5">
+            <MonthStepper
+              month={month}
+              minMonth={minMonth}
+              maxMonth={maxMonth}
+              onShift={(amount) =>
+                setMonth((value) => shiftMonth(value, amount))
+              }
+            />
+
+            {isWaitingForData ? (
+              <Skeleton className="h-64 rounded-[24px]" />
+            ) : (
+              <CalendarGrid
+                month={month}
+                daysByDate={daysByDate}
+                termStartDate={termStartDate}
+                termEndDate={termEndDate}
+              />
+            )}
+
+            <View className="flex-row flex-wrap gap-2">
+              {LEGEND.map((status) => {
+                const style = STATUS_STYLE[status];
+                return (
+                  <View
+                    key={status}
+                    className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${style.cell}`}
+                  >
+                    <Text className={`text-xs font-bold ${style.text}`}>
+                      {style.symbol}
+                    </Text>
+                    <Text className="text-xs font-medium text-foreground">
+                      {status === "none"
+                        ? "Not recorded"
+                        : ATTENDANCE_STATUS_LABEL[status]}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <Text className="text-xs leading-5 text-muted-foreground">
+              A day with no mark means attendance wasn&apos;t recorded that day,
+              it doesn&apos;t count as an absence.
+            </Text>
+          </Card>
+        </>
       )}
-
-      <Card className="gap-4 rounded-[28px] p-5">
-        <MonthStepper
-          month={month}
-          onShift={(amount) => setMonth((value) => shiftMonth(value, amount))}
-        />
-
-        {isLoading ? (
-          <Skeleton className="h-64 rounded-[24px]" />
-        ) : (
-          <CalendarGrid month={month} daysByDate={daysByDate} />
-        )}
-
-        <View className="flex-row flex-wrap gap-2">
-          {LEGEND.map((status) => {
-            const style = STATUS_STYLE[status];
-            return (
-              <View
-                key={status}
-                className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${style.cell}`}
-              >
-                <Text className={`text-xs font-bold ${style.text}`}>
-                  {style.symbol}
-                </Text>
-                <Text className="text-xs font-medium text-foreground">
-                  {status === "none"
-                    ? "Not recorded"
-                    : ATTENDANCE_STATUS_LABEL[status]}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
-
-        <Text className="text-xs leading-5 text-muted-foreground">
-          A day with no mark means attendance wasn&apos;t recorded that day, it
-          doesn&apos;t count as an absence.
-        </Text>
-      </Card>
     </Screen>
   );
 }
