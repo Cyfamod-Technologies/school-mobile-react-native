@@ -69,6 +69,9 @@ jobs:
           sudo rm -rf /opt/hostedtoolcache/CodeQL
           sudo rm -rf /usr/local/share/powershell
           sudo rm -rf /usr/local/share/chromium
+          sudo rm -rf /opt/az
+          sudo rm -rf /opt/google
+          sudo rm -rf /opt/pipx
           sudo docker image prune --all --force 2>/dev/null || true
 
           echo "Disk after cleanup:"
