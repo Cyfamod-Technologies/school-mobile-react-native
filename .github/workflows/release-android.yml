@@ -123,6 +123,9 @@ jobs:
           sudo rm -rf /opt/hostedtoolcache/CodeQL
           sudo rm -rf /usr/local/share/powershell
           sudo rm -rf /usr/local/share/chromium
+          sudo rm -rf /opt/az
+          sudo rm -rf /opt/google
+          sudo rm -rf /opt/pipx
           sudo docker image prune --all --force 2>/dev/null || true
 
           echo "Disk after cleanup:"
@@ -664,7 +667,7 @@ jobs:
               title = "✅ **Play Store Android release preflight passed**"
               body = (
                   apps_section
-                  + "Checked: required secrets, Play track, upload-key SHA1 fingerprints, and native FCM config (GOOGLE_SERVICES_JSON)\n"
+                  + "Checked: required secrets, Play track, upload-key SHA1 fingerprints, and FCM config file\n"
                   "No AAB was built or submitted.\n"
                   + location_line
                   + f"Run logs: {run_url}"
