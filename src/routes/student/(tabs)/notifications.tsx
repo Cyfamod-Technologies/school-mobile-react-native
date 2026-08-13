@@ -43,7 +43,7 @@ function NotificationCard({
     >
       <Card
         className={`flex-row gap-3 rounded-[24px] p-4 ${
-          isUnread ? "border-primary/30 bg-primary/5 border" : ""
+          isUnread ? "border-primary/30 border" : ""
         }`}
         style={cardShadow}
       >
@@ -81,6 +81,9 @@ export default function NotificationsScreen() {
   const { mutate: markRead } = useMarkNotificationRead();
   const { mutate: markAllRead } = useMarkAllNotificationsRead();
 
+  // Covers switching to this tab without ever backgrounding the app — the
+  // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
+  // only fires on an actual background/foreground transition.
   useFocusEffect(
     useCallback(() => {
       refetch();
@@ -110,8 +113,16 @@ export default function NotificationsScreen() {
       }
       header={
         <View className="gap-2 pb-4">
+          <BackButton />
+          <Text className="text-3xl font-bold text-foreground">
+            Notifications
+          </Text>
           <View className="flex-row items-center justify-between">
-            <BackButton />
+            <Text className="text-sm text-muted-foreground">
+              {unreadCount > 0
+                ? `${unreadCount} unread`
+                : "You're all caught up."}
+            </Text>
             {unreadCount > 0 && (
               <Button
                 variant="ghost"
@@ -123,14 +134,6 @@ export default function NotificationsScreen() {
               </Button>
             )}
           </View>
-          <Text className="text-3xl font-bold text-foreground">
-            Notifications
-          </Text>
-          <Text className="text-sm text-muted-foreground">
-            {unreadCount > 0
-              ? `${unreadCount} unread`
-              : "You're all caught up."}
-          </Text>
         </View>
       }
     >

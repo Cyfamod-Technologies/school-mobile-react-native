@@ -25,10 +25,11 @@ export function useNotifications(unreadOnly = false) {
 }
 
 /** Thin read of the badge count off the same query the dashboard bell uses,
- * rather than a second network call purely for the number. */
+ * rather than a second network call purely for the number. Also hands back
+ * `refetch` so the dashboard can fold it into its own focus-effect refresh. */
 export function useUnreadNotificationCount() {
-  const { data } = useNotifications(false);
-  return data?.unreadCount ?? 0;
+  const { data, refetch } = useNotifications(false);
+  return { count: data?.unreadCount ?? 0, refetch };
 }
 
 /**
