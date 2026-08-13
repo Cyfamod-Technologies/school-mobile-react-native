@@ -87,7 +87,11 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5,
-      retry: 1,
+      // axiosPrivate/axiosInstance already retry network errors and 5xx up to
+      // 2x with exponential backoff (see lib/config/axios.ts) — retrying here
+      // too stacks a second backoff on top and keeps `isLoading` true for far
+      // longer than a failure should take to surface.
+      retry: false,
       // "Focus" on React Native means the app coming back to the
       // foreground, not a browser window event — TanStack Query doesn't
       // know that on its own until `focusManager` is wired to `AppState`

@@ -137,7 +137,8 @@ export default function DashboardScreen() {
   // Called unconditionally, before any of the early returns below — the hook
   // itself is role-gated internally, so it's simply 0 for the parent branch
   // rather than needing to be skipped here.
-  const unreadNotificationCount = useUnreadNotificationCount();
+  const { count: unreadNotificationCount, refetch: refetchUnreadCount } =
+    useUnreadNotificationCount();
 
   // Covers switching to this tab without ever backgrounding the app — the
   // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
@@ -145,7 +146,8 @@ export default function DashboardScreen() {
   useFocusEffect(
     useCallback(() => {
       refetch();
-    }, [refetch]),
+      refetchUnreadCount();
+    }, [refetch, refetchUnreadCount]),
   );
 
   // if (!role) {
