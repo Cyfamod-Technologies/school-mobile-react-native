@@ -642,7 +642,7 @@ jobs:
               title = "✅ **Play Store Android release preflight passed**"
               body = (
                   apps_section
-                  + "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
+                  + "Checked: required secrets, Play track, upload-key SHA1 fingerprints, and native FCM config (GOOGLE_SERVICES_JSON)\n"
                   "No AAB was built or submitted.\n"
                   + location_line
                   + f"Run logs: {run_url}"
