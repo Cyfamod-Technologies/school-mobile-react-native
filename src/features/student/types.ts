@@ -85,6 +85,14 @@ export interface StudentSession {
     name: string;
     startDate?: string;
     endDate?: string;
+    /**
+     * `"manual"` means the school records a term-level attendance summary
+     * elsewhere rather than a daily register — the calendar has nothing to
+     * show and shouldn't try. Optional for the same reason as the dates:
+     * absent on an older API build, in which case treat it as `"daily"`, the
+     * feature's original behaviour.
+     */
+    attendanceEntryMode?: "daily" | "manual";
   }[];
 }
 

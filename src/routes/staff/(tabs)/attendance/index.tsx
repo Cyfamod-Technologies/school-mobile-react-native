@@ -11,6 +11,7 @@ import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import DateTimeField from "~/components/forms/date-time-field";
 import {
+  useAttendanceMode,
   useAttendanceRegister,
   useClassTeacherAssignments,
   useSaveAttendance,
@@ -25,6 +26,7 @@ import {
   clampDate,
   earliestDate,
   formatAttendanceDate,
+  isAttendanceModeLockedError,
   termBoundsFromError,
   toLocalDate,
   todayLocal,
@@ -232,9 +234,16 @@ export default function StaffAttendanceScreen() {
 
   const [date, setDate] = useState(todayLocal);
   const [contextKey, setContextKey] = useState("");
-  const [rejectedDateMessage, setRejectedDateMessage] = useState<string | null>(
-    null,
-  );
+  /**
+   * A message from the server worth interrupting for: either the date fell
+   * outside the term, or the register just got locked to manual mode. One
+   * popup shape for both, since they're the same kind of event — something
+   * changed under the teacher mid-session and needs explaining.
+   */
+  const [serverNotice, setServerNotice] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   /**
    * Bounds the server corrected us with on a 422. They win over `GET /school`,
    * so a disagreeing or stale school payload can't walk the teacher into the
@@ -272,6 +281,22 @@ export default function StaffAttendanceScreen() {
   const { mutate: saveAttendance } = useSaveAttendance();
 
   const periodReady = !!period.sessionId && !!period.termId;
+
+  /**
+   * `useAttendanceMode` is the fresher of the two reads (a dedicated
+   * endpoint, refetchable), `period.attendanceEntryMode` (from `GET /school`,
+   * already fetched for the term dates) is what's available instantly before
+   * it resolves. Unknown reads as `"daily"` — the feature's original,
+   * only behaviour — so a school on an API build that predates this setting,
+   * or a moment before either read lands, isn't wrongly locked out.
+   */
+  const { data: modeInfo, refetch: refetchMode } = useAttendanceMode(
+    period.sessionId,
+    period.termId,
+  );
+  const attendanceEntryMode =
+    modeInfo?.attendanceEntryMode ?? period.attendanceEntryMode ?? "daily";
+  const isManualMode = attendanceEntryMode === "manual";
 
   const termStartDate = correctedBounds?.startDate ?? period.termStartDate;
   const termEndDate = correctedBounds?.endDate ?? period.termEndDate;
@@ -347,21 +372,30 @@ export default function StaffAttendanceScreen() {
             "Could not save attendance.",
           );
 
-          // A date the backend rejects is a whole-register problem, not one
-          // row's: every other tap would fail the same way. Surface it as a
-          // popup, adopt the bounds it came back with, and pull the date
-          // inside them so the teacher isn't left on a date nothing can save.
-          const bounds = termBoundsFromError(error);
-          if (bounds) {
-            setCorrectedBounds(bounds);
-            setRejectedDateMessage(message);
-            setDate((current) =>
-              clampDate(
-                current,
-                bounds.startDate,
-                earliestDate(bounds.endDate, todayLocal()),
-              ),
-            );
+          // Either of these is a whole-register problem, not one row's —
+          // every other tap would fail the same way. Surface it as a popup
+          // and correct the state that caused it, so the teacher isn't left
+          // fighting the same rejection on the next tap.
+          if (isAttendanceModeLockedError(error)) {
+            // The mode refetch is what actually recovers the screen: once it
+            // resolves to "manual", the whole Setup/Register flow below is
+            // replaced by the locked notice — this popup just explains why
+            // the tap that triggered it didn't save.
+            setServerNotice({ title: "Daily Register locked", message });
+            void refetchMode();
+          } else {
+            const bounds = termBoundsFromError(error);
+            if (bounds) {
+              setCorrectedBounds(bounds);
+              setServerNotice({ title: "Date outside the term", message });
+              setDate((current) =>
+                clampDate(
+                  current,
+                  bounds.startDate,
+                  earliestDate(bounds.endDate, todayLocal()),
+                ),
+              );
+            }
           }
 
           setRowStates((current) => ({
@@ -403,6 +437,12 @@ export default function StaffAttendanceScreen() {
           icon="calendar-outline"
           title="No current session or term"
           description="Ask an administrator to set the school's current session and term before taking attendance."
+        />
+      ) : isManualMode ? (
+        <EmptyNotice
+          icon="lock-closed-outline"
+          title="Daily Register locked"
+          description="Daily Register is locked because Manual Summary is selected for this term."
         />
       ) : !activeContext ? (
         <>
@@ -528,13 +568,13 @@ export default function StaffAttendanceScreen() {
       )}
 
       <AlertModal
-        visible={!!rejectedDateMessage}
+        visible={!!serverNotice}
         icon="calendar-outline"
-        title="Date outside the term"
-        description={rejectedDateMessage ?? ""}
+        title={serverNotice?.title ?? ""}
+        description={serverNotice?.message ?? ""}
         actionLabel="OK"
-        onAction={() => setRejectedDateMessage(null)}
-        onClose={() => setRejectedDateMessage(null)}
+        onAction={() => setServerNotice(null)}
+        onClose={() => setServerNotice(null)}
       />
     </Screen>
   );

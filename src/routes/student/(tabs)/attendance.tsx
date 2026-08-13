@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
 import { Card, cardShadow } from "~/components/ui/card";
@@ -240,6 +240,16 @@ function CalendarGrid({
 
 export default function StudentAttendanceScreen() {
   const colors = useThemeColors();
+  // Present when opened from an attendance push notification — see
+  // `handleNotificationTap` in `~/features/notifications/push`. Read once,
+  // in the initial-seed effect below; never re-read after that, so
+  // navigating around within the screen afterward doesn't keep pinning it
+  // back to the notification's date.
+  const params = useLocalSearchParams<{
+    sessionId?: string;
+    termId?: string;
+    month?: string;
+  }>();
   const { data: dashboard, refetch: refetchDashboard } =
     useGetStudentDashboard();
   const {
@@ -284,34 +294,70 @@ export default function StudentAttendanceScreen() {
     );
   };
 
-  // Seeded once the options land: prefer the student's own current session and
-  // term, falling back to the first of each so the screen is never left with
-  // nothing selected and no request to make.
+  // Seeded once the options land. A notification tap's session/term (route
+  // params) wins over the dashboard's current period when it names one that
+  // actually exists in the loaded list — falling through to the ordinary
+  // "current period, else first" default otherwise, so the screen is never
+  // left with nothing selected and no request to make.
   //
   // Also jumps the month into that term's range, same as a manual session/term
   // change does. Without this, `month` stays at today's real-world month,
   // which very rarely falls inside whatever term the student defaults into —
   // most terms are historical — and the very first request 422s before the
-  // recovery effect below has a chance to correct it.
+  // recovery effect below has a chance to correct it. A notification's own
+  // month is used verbatim instead where one was given and the resolved term
+  // actually covers it — landing on today's month for a tap about a specific
+  // past attendance date would defeat the point of deep-linking here at all.
   useEffect(() => {
     if (sessions.length === 0 || sessionId) return;
 
+    const paramSession = params.sessionId
+      ? sessions.find((session) => session.id === params.sessionId)
+      : undefined;
     const preferredSession =
+      paramSession ??
       sessions.find((session) => session.id === dashboard?.currentSessionId) ??
       sessions[0];
+
+    const paramTerm = params.termId
+      ? preferredSession?.terms?.find((term) => term.id === params.termId)
+      : undefined;
     const preferredTerm =
+      paramTerm ??
       preferredSession?.terms?.find(
         (term) => term.id === dashboard?.currentTermId,
-      ) ?? preferredSession?.terms?.[0];
+      ) ??
+      preferredSession?.terms?.[0];
 
     setSessionId(preferredSession?.id ?? "");
     setTermId(preferredTerm?.id ?? "");
-    jumpIntoTerm(preferredTerm);
+
+    const paramMonth = /^\d{4}-\d{2}$/.test(params.month ?? "")
+      ? params.month
+      : undefined;
+    if (paramMonth) {
+      // Clamped rather than used verbatim: still lands as close as possible
+      // to the notification's date if the term's own dates disagree with it
+      // (a correction landed after the push went out, say), rather than
+      // requesting a month the backend would 422 on.
+      setMonth(
+        clampMonth(
+          paramMonth,
+          monthOf(preferredTerm?.startDate),
+          monthOf(preferredTerm?.endDate),
+        ),
+      );
+    } else {
+      jumpIntoTerm(preferredTerm);
+    }
   }, [
     dashboard?.currentSessionId,
     dashboard?.currentTermId,
     sessionId,
     sessions,
+    params.sessionId,
+    params.termId,
+    params.month,
   ]);
 
   const terms = useMemo(
@@ -356,6 +402,21 @@ export default function StudentAttendanceScreen() {
   }, [attendance]);
 
   const summary = attendance?.summary;
+  /**
+   * The response's own `attendanceEntryMode` is the authoritative read once
+   * it lands — it's what actually produced this `summary`/`days` pair, not a
+   * separate guess about the term. `selectedTerm.attendanceEntryMode` (from
+   * `/student/sessions`) is what's available before that first response
+   * arrives; unknown reads as `"daily"`, the feature's original behaviour.
+   *
+   * Per spec: never infer the mode from whether `days` happens to be empty —
+   * an ordinary daily-mode term with nothing recorded yet looks the same.
+   */
+  const attendanceEntryMode =
+    attendance?.attendanceEntryMode ??
+    selectedTerm?.attendanceEntryMode ??
+    "daily";
+  const isManualMode = attendanceEntryMode === "manual";
   const toOptions = (items: { id: string; name: string }[]): SelectOption[] =>
     items.map((item) => ({ label: item.name, value: item.id }));
 
@@ -468,13 +529,18 @@ export default function StudentAttendanceScreen() {
               placeholder="Select term"
               disabled={!sessionId || isLoadingSessions}
             />
-            <Select
-              label="Month"
-              value={month}
-              onValueChange={setMonth}
-              options={monthOptions}
-              placeholder="Select month"
-            />
+            {/* Hidden in manual mode: there's no calendar for it to scroll
+                to, and `month` still resolves to something valid in the
+                background so the request behind the summary keeps working. */}
+            {!isManualMode && (
+              <Select
+                label="Month"
+                value={month}
+                onValueChange={setMonth}
+                options={monthOptions}
+                placeholder="Select month"
+              />
+            )}
           </Card>
 
           {/* No inline error card here on purpose: the global query error
@@ -510,53 +576,73 @@ export default function StudentAttendanceScreen() {
             </View>
           )}
 
-          <Card className="gap-4 rounded-[28px] p-5">
-            <MonthStepper
-              month={month}
-              minMonth={minMonth}
-              maxMonth={maxMonth}
-              onShift={(amount) =>
-                setMonth((value) => shiftMonth(value, amount))
-              }
-            />
-
-            {isWaitingForData ? (
-              <Skeleton className="h-64 rounded-[24px]" />
-            ) : (
-              <CalendarGrid
+          {isManualMode ? (
+            <Card className="items-center gap-3 rounded-[28px] p-6">
+              <View className="h-14 w-14 items-center justify-center rounded-full bg-muted">
+                <Ionicons
+                  name="document-text-outline"
+                  size={26}
+                  color={colors["muted-foreground"]}
+                />
+              </View>
+              <Text className="text-center text-base font-bold text-foreground">
+                Manual attendance summary
+              </Text>
+              <Text className="text-center text-sm leading-5 text-muted-foreground">
+                Your school records attendance manually for this term, so
+                there&apos;s no daily calendar to show — the totals above are
+                still accurate.
+              </Text>
+            </Card>
+          ) : (
+            <Card className="gap-4 rounded-[28px] p-5">
+              <MonthStepper
                 month={month}
-                daysByDate={daysByDate}
-                termStartDate={termStartDate}
-                termEndDate={termEndDate}
+                minMonth={minMonth}
+                maxMonth={maxMonth}
+                onShift={(amount) =>
+                  setMonth((value) => shiftMonth(value, amount))
+                }
               />
-            )}
 
-            <View className="flex-row flex-wrap gap-2">
-              {LEGEND.map((status) => {
-                const style = STATUS_STYLE[status];
-                return (
-                  <View
-                    key={status}
-                    className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${style.cell}`}
-                  >
-                    <Text className={`text-xs font-bold ${style.text}`}>
-                      {style.symbol}
-                    </Text>
-                    <Text className="text-xs font-medium text-foreground">
-                      {status === "none"
-                        ? "Not recorded"
-                        : ATTENDANCE_STATUS_LABEL[status]}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
+              {isWaitingForData ? (
+                <Skeleton className="h-64 rounded-[24px]" />
+              ) : (
+                <CalendarGrid
+                  month={month}
+                  daysByDate={daysByDate}
+                  termStartDate={termStartDate}
+                  termEndDate={termEndDate}
+                />
+              )}
 
-            <Text className="text-xs leading-5 text-muted-foreground">
-              A day with no mark means attendance wasn&apos;t recorded that day,
-              it doesn&apos;t count as an absence.
-            </Text>
-          </Card>
+              <View className="flex-row flex-wrap gap-2">
+                {LEGEND.map((status) => {
+                  const style = STATUS_STYLE[status];
+                  return (
+                    <View
+                      key={status}
+                      className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${style.cell}`}
+                    >
+                      <Text className={`text-xs font-bold ${style.text}`}>
+                        {style.symbol}
+                      </Text>
+                      <Text className="text-xs font-medium text-foreground">
+                        {status === "none"
+                          ? "Not recorded"
+                          : ATTENDANCE_STATUS_LABEL[status]}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <Text className="text-xs leading-5 text-muted-foreground">
+                A day with no mark means attendance wasn&apos;t recorded that
+                day, it doesn&apos;t count as an absence.
+              </Text>
+            </Card>
+          )}
         </>
       )}
     </Screen>

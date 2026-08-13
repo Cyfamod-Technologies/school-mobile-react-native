@@ -11,6 +11,7 @@ import type { StaffClass } from "~/features/staff/types";
 import AttendanceService from "./api";
 import type {
   AttendanceContext,
+  AttendanceModeInfo,
   AttendanceRosterStudent,
   SaveAttendanceParams,
   StudentAttendanceFilters,
@@ -83,6 +84,25 @@ export function useAttendanceRegister(
       !!context.sessionId &&
       !!context.termId &&
       !!context.classId,
+  });
+}
+
+/**
+ * A term's `daily`/`manual` attendance entry mode, fresher than whatever
+ * `GET /school` cached on `useCurrentAcademicPeriod` — that value is enough
+ * to render instantly, but this is the one to trust once it lands, and the
+ * one to refetch after a locked-register 422 so the screen catches up to a
+ * setting an admin just changed.
+ */
+export function useAttendanceMode(
+  sessionId: string,
+  termId: string,
+  enabled = true,
+) {
+  return useQuery<AttendanceModeInfo, Error>({
+    queryKey: QUERY_KEYS.attendance.mode({ sessionId, termId }),
+    queryFn: () => AttendanceService.getMode({ sessionId, termId }),
+    enabled: enabled && !!sessionId && !!termId,
   });
 }
 

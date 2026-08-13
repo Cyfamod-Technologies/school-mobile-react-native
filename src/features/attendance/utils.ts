@@ -166,6 +166,29 @@ export function termBoundsFromError(error: unknown) {
   return startDate || endDate ? { startDate, endDate } : undefined;
 }
 
+/**
+ * The exact string `ensureTermsUseDailyAttendance` aborts with when a save
+ * targets a manual-mode term — checked with `includes` rather than equality
+ * so a minor copy tweak on the backend doesn't silently stop matching.
+ */
+const ATTENDANCE_MODE_LOCKED_PHRASE = "manual summary is selected";
+
+/**
+ * Whether a save failed because the term switched to manual mode — either
+ * it already was when the register loaded (a stale local read), or an admin
+ * flipped it mid-session. Distinct from `termBoundsFromError`: this error
+ * carries no term dates, just the message.
+ */
+export function isAttendanceModeLockedError(error: unknown) {
+  const message = (error as { response?: { data?: { message?: unknown } } })
+    ?.response?.data?.message;
+
+  return (
+    typeof message === "string" &&
+    message.toLowerCase().includes(ATTENDANCE_MODE_LOCKED_PHRASE)
+  );
+}
+
 export const ATTENDANCE_STATUS_LABEL: Record<AttendanceStatus, string> = {
   present: "Present",
   absent: "Absent",

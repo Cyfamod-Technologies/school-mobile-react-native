@@ -88,6 +88,9 @@ export const QUERY_KEYS = {
     /** The signed-in student's own attendance for a session/term/month. */
     mine: (filters: { sessionId: string; termId: string; month: string }) =>
       ["attendance", "mine", filters] as const,
+    /** A term's `daily`/`manual` entry mode — see `useAttendanceMode`. */
+    mode: (context: { sessionId: string; termId: string }) =>
+      ["attendance", "mode", context] as const,
   },
   resultEntry: {
     components: (subjectId?: string) =>

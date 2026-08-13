@@ -3,6 +3,8 @@ import { axiosPrivate } from "~/lib/config/axios";
 import { DEMO_ATTENDANCE_HISTORY, DEMO_ATTENDANCE_ROSTER } from "./demo-data";
 import type {
   AttendanceContext,
+  AttendanceEntryMode,
+  AttendanceModeInfo,
   AttendanceRosterStudent,
   AttendanceStatus,
   SaveAttendanceParams,
@@ -38,6 +40,8 @@ interface BackendStudentAttendanceHistory {
     end_date?: string | null;
   } | null;
   month?: string | null;
+  attendance_entry_mode?: AttendanceEntryMode | null;
+  summary_scope?: "term" | "month" | null;
   summary?: {
     present?: number;
     absent?: number;
@@ -51,6 +55,12 @@ interface BackendStudentAttendanceHistory {
     date?: string | null;
     status?: AttendanceStatus | null;
   }[];
+}
+
+interface BackendAttendanceMode {
+  session_id: string;
+  term_id: string;
+  attendance_entry_mode?: AttendanceEntryMode | null;
 }
 
 const fullName = (student: BackendRosterStudent) =>
@@ -200,6 +210,10 @@ const AttendanceService = {
         endDate: data.term?.end_date ?? undefined,
       },
       month: data.month ?? filters.month,
+      // Absent on an older API build, in which case there is no manual mode
+      // to speak of yet — default to the register this feature always had.
+      attendanceEntryMode: data.attendance_entry_mode ?? "daily",
+      summaryScope: data.summary_scope ?? "month",
       summary: {
         present: data.summary?.present ?? 0,
         absent: data.summary?.absent ?? 0,
@@ -215,6 +229,36 @@ const AttendanceService = {
           date: day.date as string,
           status: day.status as AttendanceStatus,
         })),
+    };
+  },
+
+  /**
+   * A fresher read of a term's attendance mode than whatever `GET /school`
+   * cached — a page open when an admin flips the setting would otherwise
+   * never notice.
+   */
+  getMode: async (params: {
+    sessionId: string;
+    termId: string;
+  }): Promise<AttendanceModeInfo> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(150);
+      return {
+        sessionId: params.sessionId,
+        termId: params.termId,
+        attendanceEntryMode: "daily",
+      };
+    }
+
+    const { data } = await axiosPrivate.get<{ data: BackendAttendanceMode }>(
+      "/attendance/mode",
+      { params: { session_id: params.sessionId, term_id: params.termId } },
+    );
+
+    return {
+      sessionId: data.data.session_id,
+      termId: data.data.term_id,
+      attendanceEntryMode: data.data.attendance_entry_mode ?? "daily",
     };
   },
 };

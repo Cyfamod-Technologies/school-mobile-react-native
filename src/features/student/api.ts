@@ -83,6 +83,7 @@ interface BackendStudentSession {
     name?: string | null;
     start_date?: string | null;
     end_date?: string | null;
+    attendance_entry_mode?: "daily" | "manual" | null;
   }[];
 }
 
@@ -400,18 +401,25 @@ const StudentService = {
                 name: "1st",
                 startDate: "2024-09-16",
                 endDate: "2024-12-13",
+                attendanceEntryMode: "daily",
               },
               {
+                // Deliberately manual mode — see `DEMO_MANUAL_MODE_TERM_ID`
+                // in `~/features/attendance/demo-data`. The only way to see
+                // that branch of the attendance screen without a backend
+                // flipping the real setting.
                 id: "demo-term-2",
                 name: "2nd",
                 startDate: "2025-01-06",
                 endDate: "2025-04-04",
+                attendanceEntryMode: "manual",
               },
               {
                 id: "demo-term-3",
                 name: "3rd",
                 startDate: "2025-04-22",
                 endDate: "2025-07-25",
+                attendanceEntryMode: "daily",
               },
             ],
           },
@@ -435,6 +443,7 @@ const StudentService = {
           name: term.name ?? "",
           startDate: term.start_date ?? undefined,
           endDate: term.end_date ?? undefined,
+          attendanceEntryMode: term.attendance_entry_mode ?? undefined,
         })),
       })),
       requirePinForPdfDownload: data.meta?.require_pin_for_pdf_download ?? true,
