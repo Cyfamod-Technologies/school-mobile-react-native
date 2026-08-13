@@ -1,0 +1,38 @@
+name: Security
+
+# Scans every push/PR to dev and main for accidentally committed secrets
+# (API keys, tokens, credentials) using Gitleaks, plus a weekly scheduled
+# sweep so a leak sitting in history doesn't just wait for the next push.
+on:
+  push:
+    branches:
+      - dev
+      - main
+  pull_request:
+    branches:
+      - dev
+      - main
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          # Gitleaks scans history, not just the working tree — needs full
+          # depth or it can only see the most recent commit.
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
