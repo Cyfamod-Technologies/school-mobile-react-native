@@ -20,6 +20,7 @@ import {
 } from "~/features/student/hooks";
 import { formatFullName } from "~/features/student/utils";
 import { useGetProfile } from "~/features/auth/hooks";
+import { useUnreadNotificationCount } from "~/features/notifications/hooks";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isDemoModeEnabled } from "~/lib/config/demo";
 
@@ -133,6 +134,10 @@ export default function DashboardScreen() {
   // Default to `true` (the backend's own default) until the setting loads,
   // matching the results screen's handling of the same flag.
   const requirePin = sessionsResult?.requirePinForPdfDownload ?? true;
+  // Called unconditionally, before any of the early returns below — the hook
+  // itself is role-gated internally, so it's simply 0 for the parent branch
+  // rather than needing to be skipped here.
+  const unreadNotificationCount = useUnreadNotificationCount();
 
   // Covers switching to this tab without ever backgrounding the app — the
   // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
@@ -283,6 +288,32 @@ export default function DashboardScreen() {
                 />
               </View>
             </View>
+            <Pressable
+              onPress={() => router.push("./notifications")}
+              hitSlop={8}
+              className="h-11 w-11 items-center justify-center rounded-full bg-card"
+              accessibilityRole="button"
+              accessibilityLabel={
+                unreadNotificationCount > 0
+                  ? `Notifications, ${unreadNotificationCount} unread`
+                  : "Notifications"
+              }
+            >
+              <Ionicons
+                name="notifications-outline"
+                size={20}
+                color={colors.foreground}
+              />
+              {unreadNotificationCount > 0 && (
+                <View className="absolute -right-0.5 -top-0.5 h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1">
+                  <Text className="text-[10px] font-bold text-destructive-foreground">
+                    {unreadNotificationCount > 9
+                      ? "9+"
+                      : unreadNotificationCount}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
             <Pressable
               onPress={() => router.push("./profile")}
               className="rounded-full"

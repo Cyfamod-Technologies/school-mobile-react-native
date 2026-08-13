@@ -26,6 +26,7 @@ import { OfflineBanner } from "~/components/offline-banner";
 import { OTAUpdateHandler } from "~/components/ota-update-handler";
 import { ForceUpdateModal } from "~/components/force-update-modal";
 import { UnauthorizedModal } from "~/components/unauthorized-modal";
+import { PushNotificationBootstrap } from "~/components/push-notification-bootstrap";
 import { isDebugOverlayEnabled } from "~/lib/debug-store";
 import { useThemeStore } from "~/lib/stores/theme-store";
 import { darkThemeVars, lightThemeVars } from "~/lib/theme-vars";
@@ -84,6 +85,7 @@ function RootLayout() {
               <OfflineBanner />
               <ForceUpdateModal />
               <UnauthorizedModal />
+              <PushNotificationBootstrap />
               <Slot />
               <OTAUpdateHandler />
               {isDebugOverlayEnabled ? <DebugOverlay /> : null}

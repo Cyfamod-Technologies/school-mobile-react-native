@@ -12,6 +12,11 @@ expo-env.d.ts
 android/
 ios/
 
+# Firebase — client-identifying but still kept out of git, same treatment as
+# .env; supplied locally and via `eas secret:create --type file` for CI.
+# See docs/plan/student-push-notifications-spec.md.
+google-services.json
+
 # Environment variables
 .env
 .env.local

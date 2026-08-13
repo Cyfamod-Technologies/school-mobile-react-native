@@ -63,6 +63,13 @@ export const QUERY_KEYS = {
     /** The signed-in student's own PINs. Ids are uuids, so "self" can't clash. */
     mine: ["resultPins", "self"] as const,
   },
+  notifications: {
+    /** The signed-in student's own notification feed. `unreadOnly` splits the
+     * full list from the unread-only list into separate cache entries, since
+     * they're genuinely different result sets, not one filtered client-side. */
+    mine: (unreadOnly: boolean) =>
+      ["notifications", "self", unreadOnly] as const,
+  },
   staffStudents: {
     ...createQueryKeys("staffStudents"),
     skillTypes: (studentId: string) =>

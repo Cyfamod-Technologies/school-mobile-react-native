@@ -7,6 +7,7 @@ import { getApiErrorMessage, handleApiError } from "~/lib/utils/error-handler";
 import { notifyError, notifySuccess } from "~/lib/utils/toast";
 import { useAuthStore, type UserRole } from "~/hooks/use-auth-store";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
+import { unregisterCurrentDevice } from "~/features/notifications/push";
 import AuthService, {
   AccountLookupAmbiguousError,
   AccountLookupConfigurationError,
@@ -149,13 +150,23 @@ export function useLogout() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       // Set before the network call, not in onSuccess — the server
       // invalidates the token as soon as this request lands, so any other
       // in-flight authenticated request can 401 with "Unauthenticated."
       // right around now purely because the user chose to log out.
       setLoggingOut(true);
       queryClient.cancelQueries();
+
+      // Student only — staff/parent sessions never register a device in the
+      // first place (push notifications are student-app-only). Awaited but
+      // never blocking: `unregisterCurrentDevice` already swallows every
+      // failure internally, so a slow or failed unregister still lets
+      // logout itself proceed on schedule.
+      if (role === "student") {
+        await unregisterCurrentDevice();
+      }
+
       return token ? AuthService.logout(role ?? undefined) : Promise.resolve();
     },
     onSuccess: async () => {

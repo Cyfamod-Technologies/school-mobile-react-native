@@ -171,6 +171,10 @@ export default function TabLayout() {
           a parent account has no attendance of its own to show — the endpoint
           resolves the student from the token. */}
         <Tabs.Screen name="attendance" options={{ href: null }} />
+
+        {/* Reached from the bell icon in the dashboard header. Same reasoning
+          as attendance — student-only, resolved from the bearer token. */}
+        <Tabs.Screen name="notifications" options={{ href: null }} />
       </Tabs>
 
       <AlertModal

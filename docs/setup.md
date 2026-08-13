@@ -76,6 +76,49 @@ issue arrives with readable file names and line numbers.
 > EAS profile in `eas.json` and by the `dev` script. It defaults to
 > `production`.
 
+## Push notifications (Student app only)
+
+The Student app registers for Firebase Cloud Messaging after login (see
+`src/features/notifications/push.ts`). This needs a `google-services.json` at
+the repo root — it is **not** committed (same treatment as `.env`; see
+`.gitignore`) and only affects the Student build:
+`app.config.ts` wires `android.googleServicesFile` and the
+`expo-notifications` config plugin only when `EXPO_PUBLIC_ROUTE=student` **and**
+the file is present; the Staff app never references it.
+
+Get the file from Firebase console → Project settings → your Android app →
+`google-services.json`, and place it at the repo root as `google-services.json`.
+
+> **One file per Android app it covers.** This project builds three distinct
+> Android package names — `com.cyfamod.student` (production),
+> `com.cyfamod.student.preview`, and `com.cyfamod.student.dev` (see
+> `getUniqueIdentifier()` in `app.config.ts`) — and Firebase's file only
+> initializes FCM for whichever package names are registered as apps in that
+> Firebase project. A file covering only production silently leaves preview
+> and dev builds without a working push token; no error, it simply never
+> arrives. Register every package name you intend to build/test as its own
+> Android app in the same Firebase project, then re-download one file
+> covering all of them.
+
+The file is only read at **native build time**, not app runtime — updating it
+means the _next native build_ (EAS or local) picks it up, not the next
+`expo start`. An already-installed dev-client APK keeps whatever config it
+was built with until it's rebuilt.
+
+For EAS builds, the file itself has to be supplied through EAS — it's
+gitignored, so a clean EAS checkout has no local copy:
+
+```bash
+eas env:set --name GOOGLE_SERVICES_JSON --type file \
+  --value ./google-services.json --visibility secret --scope project \
+  --environment production --environment preview --environment development
+```
+
+`app.config.ts` prefers `process.env.GOOGLE_SERVICES_JSON` (the path EAS
+mounts the file at) over the local path, so this is the only step needed for
+CI/EAS builds to pick it up — no code change required when the file is
+updated.
+
 ## Demo mode
 
 Set `EXPO_PUBLIC_DEMO_MODE=true` (in `.env.local`, or inline: `EXPO_PUBLIC_DEMO_MODE=true npm run dev:staff`)
