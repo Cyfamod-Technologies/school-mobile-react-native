@@ -80,6 +80,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      # TEMPORARY — diagnostic only, remove after we've read the output once.
+      # Real top-level disk consumers on this runner image, to design the
+      # widened cleanup list in release-android.yml /
+      # dev-android-apk-distribution.yml from measured data instead of a
+      # guessed community list.
+      - name: DIAGNOSTIC — top disk consumers before any cleanup
+        run: |
+          echo "Overall:"
+          df -h /
+          echo
+          echo "Top-level, largest first:"
+          sudo du -h --max-depth=2 / 2>/dev/null | sort -rh | head -60
+
       - name: Setup Node.js 24
         uses: actions/setup-node@v5
         with:
