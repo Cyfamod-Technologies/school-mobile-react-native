@@ -64,6 +64,14 @@ jobs:
       - name: Type-check
         run: npm run typecheck
 
+      # Non-blocking for now — 17 pre-existing high-severity vulnerabilities
+      # (mostly in the Expo dependency chain) need real SDK version bumps to
+      # resolve, not a quick `npm audit fix`. Flip continue-on-error to false
+      # once those are cleared so this actually gates new ones.
+      - name: Audit dependencies (non-blocking)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 2: Manual test build — only runs when triggered via workflow_dispatch
   # Use this when you want a real APK/AAB without waiting on EAS or your laptop.
