@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
+import { AlertModal } from "~/components/ui/alert-modal";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, cardShadow } from "~/components/ui/card";
@@ -10,6 +11,7 @@ import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import DateTimeField from "~/components/forms/date-time-field";
 import {
+  useAttendanceMode,
   useAttendanceRegister,
   useClassTeacherAssignments,
   useSaveAttendance,
@@ -21,13 +23,18 @@ import type {
 } from "~/features/attendance/types";
 import {
   ATTENDANCE_STATUS_LABEL,
+  clampDate,
+  earliestDate,
   formatAttendanceDate,
+  isAttendanceModeLockedError,
+  termBoundsFromError,
+  toLocalDate,
   todayLocal,
 } from "~/features/attendance/utils";
 import { useCurrentAcademicPeriod } from "~/features/staff/hooks";
 import type { StaffClass } from "~/features/staff/types";
 import { getApiErrorMessage } from "~/lib/utils/error-handler";
-import { colors, useThemeColors } from "~/lib/colors";
+import { useThemeColors } from "~/lib/colors";
 
 /** Per-row save state. The status itself lives in the register cache. */
 type RowState = { saving?: boolean; error?: string };
@@ -227,6 +234,25 @@ export default function StaffAttendanceScreen() {
 
   const [date, setDate] = useState(todayLocal);
   const [contextKey, setContextKey] = useState("");
+  /**
+   * A message from the server worth interrupting for: either the date fell
+   * outside the term, or the register just got locked to manual mode. One
+   * popup shape for both, since they're the same kind of event — something
+   * changed under the teacher mid-session and needs explaining.
+   */
+  const [serverNotice, setServerNotice] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
+  /**
+   * Bounds the server corrected us with on a 422. They win over `GET /school`,
+   * so a disagreeing or stale school payload can't walk the teacher into the
+   * same rejection twice.
+   */
+  const [correctedBounds, setCorrectedBounds] = useState<{
+    startDate?: string;
+    endDate?: string;
+  } | null>(null);
   const [activeContext, setActiveContext] = useState<AttendanceContext | null>(
     null,
   );
@@ -255,6 +281,38 @@ export default function StaffAttendanceScreen() {
   const { mutate: saveAttendance } = useSaveAttendance();
 
   const periodReady = !!period.sessionId && !!period.termId;
+
+  /**
+   * `useAttendanceMode` is the fresher of the two reads (a dedicated
+   * endpoint, refetchable), `period.attendanceEntryMode` (from `GET /school`,
+   * already fetched for the term dates) is what's available instantly before
+   * it resolves. Unknown reads as `"daily"` — the feature's original,
+   * only behaviour — so a school on an API build that predates this setting,
+   * or a moment before either read lands, isn't wrongly locked out.
+   */
+  const { data: modeInfo, refetch: refetchMode } = useAttendanceMode(
+    period.sessionId,
+    period.termId,
+  );
+  const attendanceEntryMode =
+    modeInfo?.attendanceEntryMode ?? period.attendanceEntryMode ?? "daily";
+  const isManualMode = attendanceEntryMode === "manual";
+
+  const termStartDate = correctedBounds?.startDate ?? period.termStartDate;
+  const termEndDate = correctedBounds?.endDate ?? period.termEndDate;
+  /**
+   * The register can't be taken before the term starts, after it ends, or
+   * ahead of today — the backend refuses all three. `earliestDate` ignores an
+   * absent term end, so an API build that sends no term dates still caps at
+   * today rather than allowing everything.
+   */
+  const latestAllowedDate = earliestDate(termEndDate, todayLocal()) as string;
+
+  // Today falls outside the term during a holiday; opening on a date the
+  // backend would reject is worse than opening on the nearest one it accepts.
+  useEffect(() => {
+    setDate((current) => clampDate(current, termStartDate, latestAllowedDate));
+  }, [termStartDate, latestAllowedDate]);
 
   const counts = useMemo(() => {
     const rows = register ?? [];
@@ -309,12 +367,40 @@ export default function StaffAttendanceScreen() {
           }));
         },
         onError: (error) => {
+          const message = getApiErrorMessage(
+            error,
+            "Could not save attendance.",
+          );
+
+          // Either of these is a whole-register problem, not one row's —
+          // every other tap would fail the same way. Surface it as a popup
+          // and correct the state that caused it, so the teacher isn't left
+          // fighting the same rejection on the next tap.
+          if (isAttendanceModeLockedError(error)) {
+            // The mode refetch is what actually recovers the screen: once it
+            // resolves to "manual", the whole Setup/Register flow below is
+            // replaced by the locked notice — this popup just explains why
+            // the tap that triggered it didn't save.
+            setServerNotice({ title: "Daily Register locked", message });
+            void refetchMode();
+          } else {
+            const bounds = termBoundsFromError(error);
+            if (bounds) {
+              setCorrectedBounds(bounds);
+              setServerNotice({ title: "Date outside the term", message });
+              setDate((current) =>
+                clampDate(
+                  current,
+                  bounds.startDate,
+                  earliestDate(bounds.endDate, todayLocal()),
+                ),
+              );
+            }
+          }
+
           setRowStates((current) => ({
             ...current,
-            [studentId]: {
-              saving: false,
-              error: getApiErrorMessage(error, "Could not save attendance."),
-            },
+            [studentId]: { saving: false, error: message },
           }));
         },
       },
@@ -325,16 +411,16 @@ export default function StaffAttendanceScreen() {
     <Screen
       contentContainerStyle={{ paddingBottom: 128, gap: 20 }}
       className="bg-muted"
+      header={
+        <View className="gap-2 pb-4">
+          <BackButton />
+          <Text className="text-3xl font-bold text-foreground">Attendance</Text>
+          <Text className="text-sm text-muted-foreground">
+            Mark the daily register for your class.
+          </Text>
+        </View>
+      }
     >
-      <BackButton returnTo="dashboard" />
-
-      <View className="gap-1">
-        <Text className="text-3xl font-bold text-foreground">Attendance</Text>
-        <Text className="text-sm text-muted-foreground">
-          Mark the daily register for your class.
-        </Text>
-      </View>
-
       {isLoadingAssignments ? (
         <>
           <Skeleton className="h-32 rounded-[28px]" />
@@ -352,6 +438,12 @@ export default function StaffAttendanceScreen() {
           title="No current session or term"
           description="Ask an administrator to set the school's current session and term before taking attendance."
         />
+      ) : isManualMode ? (
+        <EmptyNotice
+          icon="lock-closed-outline"
+          title="Daily Register locked"
+          description="Daily Register is locked because Manual Summary is selected for this term."
+        />
       ) : !activeContext ? (
         <>
           <Card className="gap-4 rounded-[28px] p-5">
@@ -365,10 +457,18 @@ export default function StaffAttendanceScreen() {
               value={date}
               onChange={setDate}
               dateOnly
-              // Attendance can't be recorded ahead of time — the backend
-              // rejects a future date for teachers, so the picker matches.
-              maximumDate={new Date()}
-              hint="Today or an earlier day."
+              // Bounded to what the backend will actually accept: no earlier
+              // than the term's first day, and no later than the term's last
+              // day or today, whichever comes first. Keeping the picker and
+              // the API in agreement is what stops the rejected-date popup
+              // ever being needed.
+              minimumDate={toLocalDate(termStartDate)}
+              maximumDate={toLocalDate(latestAllowedDate)}
+              hint={
+                termStartDate
+                  ? `Any day from ${formatAttendanceDate(termStartDate)} to ${formatAttendanceDate(latestAllowedDate)}.`
+                  : "Today or an earlier day."
+              }
             />
           </Card>
 
@@ -466,6 +566,16 @@ export default function StaffAttendanceScreen() {
           )}
         </>
       )}
+
+      <AlertModal
+        visible={!!serverNotice}
+        icon="calendar-outline"
+        title={serverNotice?.title ?? ""}
+        description={serverNotice?.message ?? ""}
+        actionLabel="OK"
+        onAction={() => setServerNotice(null)}
+        onClose={() => setServerNotice(null)}
+      />
     </Screen>
   );
 }

@@ -1,4 +1,4 @@
-import { format, parseISO } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
 import type { AttendanceStatus } from "./types";
 
 /**
@@ -65,6 +65,128 @@ export function buildCalendarCells(month: string): (number | null)[] {
 /** "2026-03" + 7 → "2026-03-07". */
 export function calendarDateKey(month: string, day: number) {
   return `${month}-${String(day).padStart(2, "0")}`;
+}
+
+/** The "YYYY-MM" a "YYYY-MM-DD" date falls in. */
+export function monthOf(date?: string | null) {
+  return date && date.length >= 7 ? date.slice(0, 7) : "";
+}
+
+/**
+ * Every month from `start` to `end` inclusive, as "YYYY-MM".
+ *
+ * Used to offer only the months the selected term actually covers. Returns []
+ * for a missing or reversed range rather than looping — the caller falls back
+ * to a rolling window. Capped at 24 to bound a nonsense range from the API.
+ */
+export function monthsInRange(start?: string | null, end?: string | null) {
+  const first = monthOf(start);
+  const last = monthOf(end);
+  if (!first || !last || first > last) return [];
+
+  const months: string[] = [];
+  let cursor = first;
+  while (cursor <= last && months.length < 24) {
+    months.push(cursor);
+    cursor = shiftMonth(cursor, 1);
+  }
+  return months;
+}
+
+/** `count` months ending at `endMonth` inclusive, oldest first. */
+export function recentMonths(endMonth: string, count = 12) {
+  return Array.from({ length: count }, (_, index) =>
+    shiftMonth(endMonth, index - (count - 1)),
+  );
+}
+
+/**
+ * Clamps a "YYYY-MM" into a term's month range. Bounds are optional — an
+ * absent one doesn't constrain, so an API build that sends no term dates
+ * leaves navigation exactly as free as it was before.
+ */
+export function clampMonth(
+  month: string,
+  minMonth?: string,
+  maxMonth?: string,
+) {
+  if (minMonth && month < minMonth) return minMonth;
+  if (maxMonth && month > maxMonth) return maxMonth;
+  return month;
+}
+
+/** Whether a "YYYY-MM-DD" falls inside an optional date range. */
+export function isDateWithin(date: string, start?: string, end?: string) {
+  if (start && date < start) return false;
+  if (end && date > end) return false;
+  return true;
+}
+
+/** Clamps a "YYYY-MM-DD" into an optional range, the day-level `clampMonth`. */
+export function clampDate(date: string, start?: string, end?: string) {
+  if (start && date < start) return start;
+  if (end && date > end) return end;
+  return date;
+}
+
+/** The earlier of two "YYYY-MM-DD" values, ignoring absent ones. */
+export function earliestDate(...dates: (string | undefined)[]) {
+  const present = dates.filter((date): date is string => !!date);
+  return present.length > 0 ? present.sort()[0] : undefined;
+}
+
+/** Parses "YYYY-MM-DD" as local midnight, for a picker's min/max bounds. */
+export function toLocalDate(date?: string) {
+  if (!date) return undefined;
+  const parsed = parseISO(date);
+  return isValid(parsed) ? parsed : undefined;
+}
+
+/**
+ * The term bounds a 422 carries back
+ * (`{ message, term_start_date, term_end_date }`), so a rejected date or
+ * month can correct the picker's own bounds rather than letting the user hit
+ * the same wall twice.
+ */
+export function termBoundsFromError(error: unknown) {
+  const data = (
+    error as {
+      response?: {
+        data?: { term_start_date?: unknown; term_end_date?: unknown };
+      };
+    }
+  )?.response?.data;
+
+  const asDate = (value: unknown) =>
+    typeof value === "string" && value.length >= 10 ? value : undefined;
+
+  const startDate = asDate(data?.term_start_date);
+  const endDate = asDate(data?.term_end_date);
+
+  return startDate || endDate ? { startDate, endDate } : undefined;
+}
+
+/**
+ * The exact string `ensureTermsUseDailyAttendance` aborts with when a save
+ * targets a manual-mode term — checked with `includes` rather than equality
+ * so a minor copy tweak on the backend doesn't silently stop matching.
+ */
+const ATTENDANCE_MODE_LOCKED_PHRASE = "manual summary is selected";
+
+/**
+ * Whether a save failed because the term switched to manual mode — either
+ * it already was when the register loaded (a stale local read), or an admin
+ * flipped it mid-session. Distinct from `termBoundsFromError`: this error
+ * carries no term dates, just the message.
+ */
+export function isAttendanceModeLockedError(error: unknown) {
+  const message = (error as { response?: { data?: { message?: unknown } } })
+    ?.response?.data?.message;
+
+  return (
+    typeof message === "string" &&
+    message.toLowerCase().includes(ATTENDANCE_MODE_LOCKED_PHRASE)
+  );
 }
 
 export const ATTENDANCE_STATUS_LABEL: Record<AttendanceStatus, string> = {

@@ -74,7 +74,26 @@ export interface StudentResultDownload {
 export interface StudentSession {
   id: string;
   name: string;
-  terms: { id: string; name: string }[];
+  /**
+   * `startDate`/`endDate` bound the attendance calendar to the months a term
+   * actually covers. Optional because an older API build returns terms
+   * without them — callers must cope with their absence rather than assume a
+   * range.
+   */
+  terms: {
+    id: string;
+    name: string;
+    startDate?: string;
+    endDate?: string;
+    /**
+     * `"manual"` means the school records a term-level attendance summary
+     * elsewhere rather than a daily register — the calendar has nothing to
+     * show and shouldn't try. Optional for the same reason as the dates:
+     * absent on an older API build, in which case treat it as `"daily"`, the
+     * feature's original behaviour.
+     */
+    attendanceEntryMode?: "daily" | "manual";
+  }[];
 }
 
 /**

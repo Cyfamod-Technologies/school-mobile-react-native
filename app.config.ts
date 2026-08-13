@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { ConfigContext, ExpoConfig } from "expo/config";
 import { withGradleProperties } from "expo/config-plugins";
 
@@ -157,6 +158,44 @@ const sentryPlugin: NonNullable<ExpoConfig["plugins"]> = SENTRY_UPLOAD_ENABLED
     ]
   : [];
 
+// Student-only: push notifications aren't part of the Staff app, and the
+// Firebase project only has Android apps registered for the Student
+// package (com.cyfamod.student, plus its .dev/.preview build-profile
+// suffixes) — pointing a Staff build at this file would reference a
+// package Firebase doesn't know about.
+//
+// `GOOGLE_SERVICES_JSON` is how an EAS cloud build gets this file at all —
+// the file itself is gitignored (see docs/setup.md), so a clean EAS
+// checkout has no local copy for the fallback path to find. EAS mounts a
+// file-type env var by handing back the path to it at build time, so this
+// env var — when set — always wins over the local path.
+const GOOGLE_SERVICES_FILE =
+  process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json";
+const FCM_ENABLED = ROUTE === "student" && existsSync(GOOGLE_SERVICES_FILE);
+
+if (ROUTE === "student" && !FCM_ENABLED) {
+  console.warn(
+    `[fcm] ${GOOGLE_SERVICES_FILE} not found — building without push ` +
+      "notifications. Locally: get it from Firebase console → Project " +
+      "settings → your Android app, and place it at the repo root. In " +
+      "EAS: set the GOOGLE_SERVICES_JSON file-type env var — see docs/setup.md.",
+  );
+}
+
+const notificationsPlugin: NonNullable<ExpoConfig["plugins"]> = FCM_ENABLED
+  ? [
+      [
+        "expo-notifications",
+        {
+          // No dedicated monochrome notification icon exists yet — Android
+          // falls back to the app icon un-tinted, which reads worse than a
+          // proper small-status-bar icon but is not incorrect. Revisit once
+          // a 24dp white-on-transparent asset exists.
+        },
+      ],
+    ]
+  : [];
+
 const getUniqueIdentifier = () => {
   if (IS_DEV) return `${BUNDLE_ID}.dev`;
   if (IS_PREVIEW) return `${BUNDLE_ID}.preview`;
@@ -209,6 +248,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         foregroundImage: ADAPTIVE_ICON,
         backgroundColor: BRAND_BACKGROUND_COLOR,
       },
+      ...(FCM_ENABLED ? { googleServicesFile: GOOGLE_SERVICES_FILE } : {}),
     },
     web: {
       favicon: FAVICON,
@@ -254,6 +294,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       ],
       "expo-asset",
       ...sentryPlugin,
+      ...notificationsPlugin,
     ],
     experiments: {
       typedRoutes: true,

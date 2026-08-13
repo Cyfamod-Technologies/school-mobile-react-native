@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalPhoneSchema } from "~/lib/utils/validation";
 import { endOfDay, isValid, parseISO } from "date-fns";
 
 /**
@@ -45,6 +46,10 @@ export const studentProfileSchema = z.object({
     z.literal(""),
     z.string().email("Enter a valid email address"),
   ]),
+  // Unvalidated on purpose: students have no phone column of their own — the
+  // mapper always sets this to "" and contact details live on the linked
+  // parent — and it isn't in `editablePersonalInfoSchema`, so nothing can
+  // type into it. Length rules belong on `guardianPhone` below.
   phone: z.string(),
   address: z.string(),
   // `first_name`/`last_name` are required by POST /student/parent;
@@ -52,10 +57,9 @@ export const studentProfileSchema = z.object({
   guardianFirstName: z.string().min(1, "Guardian first name is required"),
   guardianMiddleName: z.string(),
   guardianLastName: z.string().min(1, "Guardian last name is required"),
-  guardianPhone: z.union([
-    z.literal(""),
-    z.string().min(7, "Enter a valid guardian phone number"),
-  ]),
+  guardianPhone: optionalPhoneSchema(
+    "Enter a valid guardian phone number (11–14 digits)",
+  ),
   profileImageUrl: z.string().optional(),
   session: z.string(),
   term: z.string(),
