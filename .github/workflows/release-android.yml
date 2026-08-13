@@ -140,6 +140,7 @@ jobs:
           ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
           ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
           ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           missing=0
           required_vars=(
@@ -175,6 +176,7 @@ jobs:
               ANDROID_UPLOAD_KEY_ALIAS_STUDENT
               ANDROID_UPLOAD_KEY_PASSWORD_STUDENT
               ANDROID_UPLOAD_SHA1_STUDENT
+              GOOGLE_SERVICES_JSON
             )
           fi
 
@@ -284,6 +286,12 @@ jobs:
           EXPO_PUBLIC_ENABLE_ASSIGNMENTS=${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
           EXPO_PUBLIC_DEMO_MODE=${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
           EOF
+
+      - name: Restore google-services.json
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true && matrix.route == 'student' }}
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
 
       # Deliberately NOT gated behind the "skip on preflight" condition used
       # below: this is a read-only Play Console API call that takes seconds,
@@ -634,7 +642,7 @@ jobs:
               title = "✅ **Play Store Android release preflight passed**"
               body = (
                   apps_section
-                  + "Checked: required secrets, Play track, and upload-key SHA1 fingerprints\n"
+                  + "Checked: required secrets, Play track, upload-key SHA1 fingerprints, and native FCM config (GOOGLE_SERVICES_JSON)\n"
                   "No AAB was built or submitted.\n"
                   + location_line
                   + f"Run logs: {run_url}"
