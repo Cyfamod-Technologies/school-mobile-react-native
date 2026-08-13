@@ -52,34 +52,48 @@ const DEMO_MONTH_PATTERN: Record<number, AttendanceStatus> = {
   20: "present",
 };
 
+/**
+ * `demo-term-2` is deliberately manual-mode demo data — the only way to see
+ * that branch of the UI without a backend flipping the real setting.
+ */
+export const DEMO_MANUAL_MODE_TERM_ID = "demo-term-2";
+
 /** Builds a month of plausible records so the calendar has something to draw. */
 export const DEMO_ATTENDANCE_HISTORY = (
   filters: StudentAttendanceFilters,
 ): StudentAttendanceHistory => {
-  const days = Object.entries(DEMO_MONTH_PATTERN).map(([day, status]) => ({
-    id: `demo-attendance-${filters.month}-${day}`,
-    date: `${filters.month}-${day.padStart(2, "0")}`,
-    status,
-  }));
+  const isManualMode = filters.termId === DEMO_MANUAL_MODE_TERM_ID;
+
+  const days = isManualMode
+    ? []
+    : Object.entries(DEMO_MONTH_PATTERN).map(([day, status]) => ({
+        id: `demo-attendance-${filters.month}-${day}`,
+        date: `${filters.month}-${day.padStart(2, "0")}`,
+        status,
+      }));
 
   const count = (status: AttendanceStatus) =>
     days.filter((day) => day.status === status).length;
 
-  const present = count("present");
-  const absent = count("absent");
-  const late = count("late");
-  const excused = count("excused");
+  // Manual mode's summary comes from an admin-entered term total, not from
+  // `days` — a fixed, plausible total stands in for that here.
+  const present = isManualMode ? 48 : count("present");
+  const absent = isManualMode ? 4 : count("absent");
+  const late = isManualMode ? 0 : count("late");
+  const excused = isManualMode ? 0 : count("excused");
   const recordedDays = present + absent + late + excused;
 
   return {
     session: { id: filters.sessionId, name: "2024/2025" },
     term: {
       id: filters.termId,
-      name: "3rd",
+      name: isManualMode ? "2nd" : "3rd",
       startDate: `${shiftMonth(filters.month, -1)}-01`,
       endDate: `${shiftMonth(filters.month, 1)}-28`,
     },
     month: filters.month,
+    attendanceEntryMode: isManualMode ? "manual" : "daily",
+    summaryScope: isManualMode ? "term" : "month",
     summary: {
       present,
       absent,

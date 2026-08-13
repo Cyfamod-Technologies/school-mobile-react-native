@@ -4,12 +4,17 @@
  * `startDate`/`endDate` bound the attendance date picker to the current term.
  * Optional: an older API build returns periods without them, and the picker
  * has to fall back to "any past date" rather than refuse every date.
+ *
+ * `attendanceEntryMode` is a term-only setting (the backend never populates
+ * it on a session) — `"manual"` means the class-teacher register is locked
+ * for the current term. Always undefined on `currentSession`.
  */
 export interface SchoolPeriod {
   id: string;
   name: string;
   startDate?: string;
   endDate?: string;
+  attendanceEntryMode?: "daily" | "manual";
 }
 
 /**

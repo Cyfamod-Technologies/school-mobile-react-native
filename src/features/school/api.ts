@@ -8,6 +8,7 @@ interface BackendPeriod {
   name?: string | null;
   start_date?: string | null;
   end_date?: string | null;
+  attendance_entry_mode?: "daily" | "manual" | null;
 }
 
 interface BackendSchool {
@@ -35,6 +36,9 @@ const mapPeriod = (period?: BackendPeriod | null): SchoolPeriod | undefined =>
         name: period.name,
         startDate: toDateInputValue(period.start_date),
         endDate: toDateInputValue(period.end_date),
+        // Absent on `current_session` (the backend never selects the column
+        // there) and simply passed through where it is present.
+        attendanceEntryMode: period.attendance_entry_mode ?? undefined,
       }
     : undefined;
 
@@ -68,6 +72,7 @@ const SchoolService = {
           name: "3rd",
           startDate: "2025-04-22",
           endDate: "2025-07-25",
+          attendanceEntryMode: "daily",
         },
       };
     }
