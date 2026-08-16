@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
 import { Card, cardShadow } from "~/components/ui/card";
@@ -250,13 +250,9 @@ export default function StudentAttendanceScreen() {
     termId?: string;
     month?: string;
   }>();
-  const { data: dashboard, refetch: refetchDashboard } =
-    useGetStudentDashboard();
-  const {
-    data: sessionsResult,
-    isLoading: isLoadingSessions,
-    refetch: refetchSessions,
-  } = useStudentSessions();
+  const { data: dashboard } = useGetStudentDashboard();
+  const { data: sessionsResult, isLoading: isLoadingSessions } =
+    useStudentSessions();
   const sessions = useMemo(
     () => sessionsResult?.sessions ?? [],
     [sessionsResult],
@@ -380,20 +376,7 @@ export default function StudentAttendanceScreen() {
     isPending,
     fetchStatus,
     error,
-    refetch: refetchAttendance,
   } = useMyAttendance({ sessionId, termId, month });
-
-  // Covers switching to this tab without ever backgrounding the app — the
-  // app-foreground refetch (`refetchOnWindowFocus: "always"` on each hook)
-  // only fires on an actual background/foreground transition. Same pattern
-  // as the dashboard and results screens.
-  useFocusEffect(
-    useCallback(() => {
-      refetchDashboard();
-      refetchSessions();
-      refetchAttendance();
-    }, [refetchDashboard, refetchSessions, refetchAttendance]),
-  );
 
   const daysByDate = useMemo(() => {
     const map = new Map<string, StudentAttendanceDay>();

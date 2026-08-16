@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Screen } from "~/components/screen";
@@ -38,21 +38,11 @@ export default function ResultsScreen() {
   const downloadResult = useDownloadStudentResult();
   const saveResultToDevice = useSaveResultToDevice();
   const shareResult = useShareResult();
-  const { data: sessionsResult, refetch: refetchSessions } =
-    useStudentSessions();
+  const { data: sessionsResult } = useStudentSessions();
   const sessions = sessionsResult?.sessions;
   // Default to `true` (the backend's own default) until the setting loads,
   // so the PIN is never treated as optional before we actually know that.
   const requirePin = sessionsResult?.requirePinForPdfDownload ?? true;
-
-  // Covers switching to this tab without ever backgrounding the app — the
-  // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
-  // only fires on an actual background/foreground transition.
-  useFocusEffect(
-    useCallback(() => {
-      refetchSessions();
-    }, [refetchSessions]),
-  );
   const { data: dashboard } = useGetStudentDashboard();
   const bioDataComplete = dashboard
     ? isBioDataComplete(dashboard.profile)

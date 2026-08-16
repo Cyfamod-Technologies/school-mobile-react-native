@@ -1,7 +1,5 @@
-import { useCallback } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
 import { Button } from "~/components/ui/button";
@@ -80,15 +78,6 @@ export default function NotificationsScreen() {
   const { data, isLoading, isRefetching, refetch } = useNotifications(false);
   const { mutate: markRead } = useMarkNotificationRead();
   const { mutate: markAllRead } = useMarkAllNotificationsRead();
-
-  // Covers switching to this tab without ever backgrounding the app — the
-  // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
-  // only fires on an actual background/foreground transition.
-  useFocusEffect(
-    useCallback(() => {
-      refetch();
-    }, [refetch]),
-  );
 
   const handleOpen = (notification: StudentNotification) => {
     if (!notification.readAt) markRead(notification.id);
