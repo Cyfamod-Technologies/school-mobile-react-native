@@ -1,6 +1,5 @@
-import { useCallback } from "react";
 import { Pressable, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import {
@@ -137,18 +136,7 @@ export default function DashboardScreen() {
   // Called unconditionally, before any of the early returns below — the hook
   // itself is role-gated internally, so it's simply 0 for the parent branch
   // rather than needing to be skipped here.
-  const { count: unreadNotificationCount, refetch: refetchUnreadCount } =
-    useUnreadNotificationCount();
-
-  // Covers switching to this tab without ever backgrounding the app — the
-  // app-foreground refetch (`refetchOnWindowFocus: "always"` on the hook)
-  // only fires on an actual background/foreground transition.
-  useFocusEffect(
-    useCallback(() => {
-      refetch();
-      refetchUnreadCount();
-    }, [refetch, refetchUnreadCount]),
-  );
+  const { count: unreadNotificationCount } = useUnreadNotificationCount();
 
   // if (!role) {
   //   return (
