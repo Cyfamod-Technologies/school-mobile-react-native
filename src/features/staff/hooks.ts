@@ -31,12 +31,16 @@ export function useGetStaffDashboard() {
 /**
  * The school's active session/term for the signed-in staff member.
  *
- * `/staff/dashboard` gives teachers neither a top-level term nor a term on its
- * assignments, so the dashboard's own term fields come back empty for every
- * teacher. `GET /school` eager-loads `currentSession`/`currentTerm` and is open
- * to any authenticated staff account, so it backfills whatever the dashboard
- * is missing. Both queries are already fetched by the staff tabs, and TanStack
- * dedupes on the query key, so this adds no extra request.
+ * `GET /school` is the authoritative source — it's the endpoint
+ * `useInvalidateDashboardOnSessionChange` below watches to detect the school
+ * switching its current session, so its `currentSession`/`currentTerm` must
+ * be read first here too, the same way the student dashboard trusts a single
+ * `current_session`/`current_term` field rather than merging two endpoints.
+ * `/staff/dashboard`'s own `currentSession`/`currentTerm` (and, for a
+ * teacher, `current_term` is entirely absent — see `SchoolBranding`'s
+ * docstring) is only a fallback for whichever of those two calls hasn't
+ * resolved yet. Both queries are already fetched by the staff tabs, and
+ * TanStack dedupes on the query key, so this adds no extra request.
  *
  * `termId` gates result entry — treat an empty one as "not ready", not as a
  * filter value.
@@ -46,15 +50,15 @@ export function useCurrentAcademicPeriod() {
     useGetStaffDashboard();
   const { data: school, isLoading: isLoadingSchool } = useGetSchoolBranding();
 
-  const sessionId = dashboard?.currentSessionId || school?.currentSession?.id;
-  const termId = dashboard?.currentTermId || school?.currentTerm?.id;
+  const sessionId = school?.currentSession?.id || dashboard?.currentSessionId;
+  const termId = school?.currentTerm?.id || dashboard?.currentTermId;
 
   return {
     sessionId: sessionId ?? "",
     sessionName:
-      dashboard?.currentSession || school?.currentSession?.name || "",
+      school?.currentSession?.name || dashboard?.currentSession || "",
     termId: termId ?? "",
-    termName: dashboard?.currentTerm || school?.currentTerm?.name || "",
+    termName: school?.currentTerm?.name || dashboard?.currentTerm || "",
     // Only `GET /school` carries these — `/staff/dashboard` returns no term at
     // all for a teacher. Undefined when the API build predates them, which
     // callers must read as "no bound known", not as an empty term.
