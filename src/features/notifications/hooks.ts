@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { handleApiError } from "~/lib/utils/error-handler";
 import { useAuthStore } from "~/hooks/use-auth-store";
+import { isNotificationsEnabled } from "~/lib/config/features";
 import NotificationService from "./api";
 import type { NotificationsPage, RegisterDeviceParams } from "./types";
 
@@ -17,10 +18,10 @@ export function useNotifications(unreadOnly = false) {
   return useQuery<NotificationsPage, Error>({
     queryKey: QUERY_KEYS.notifications.mine(unreadOnly),
     queryFn: () => NotificationService.getNotifications({ unreadOnly }),
-    enabled: role === "student",
+    enabled: role === "student" && isNotificationsEnabled,
     // A push that just landed, or one marked read on another device, should
     // show up without a stale-time wait — same stance as result PINs.
-    refetchOnWindowFocus: "always",
+    refetchOnWindowFocus: isNotificationsEnabled ? "always" : false,
   });
 }
 

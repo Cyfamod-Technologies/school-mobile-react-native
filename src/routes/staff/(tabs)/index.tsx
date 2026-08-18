@@ -144,7 +144,7 @@ export default function DashboardScreen() {
             </View>
             <View className="rounded-full bg-primary px-3 py-1.5">
               <Text className="text-xs font-bold text-primary-foreground">
-                {period.termName ? `${period.termName} term` : "Term not set"}
+                {period.termName || "Term not set"}
               </Text>
             </View>
           </View>

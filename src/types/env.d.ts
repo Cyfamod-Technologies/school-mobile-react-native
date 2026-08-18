@@ -16,6 +16,7 @@ declare namespace NodeJS {
     readonly SENTRY_URL?: string;
     readonly EXPO_PUBLIC_ENABLE_THEME_SWITCH?: string;
     readonly EXPO_PUBLIC_ENABLE_ASSIGNMENTS?: string;
+    readonly EXPO_PUBLIC_ENABLE_NOTIFICATIONS?: string;
     readonly EXPO_PUBLIC_DEMO_MODE?: string;
   }
 }
