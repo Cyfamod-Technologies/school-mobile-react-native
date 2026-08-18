@@ -239,7 +239,7 @@ if (artifact === "aab") {
     // and the notify-release job that downloads it.
     mkdirSync(outputDirectory, { recursive: true });
     writeFileSync(
-      join(outputDirectory, "version-mismatch.json"),
+      join(outputDirectory, `version-mismatch-${route}.json`),
       `${JSON.stringify(
         {
           route,
