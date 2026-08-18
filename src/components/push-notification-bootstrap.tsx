@@ -25,6 +25,11 @@ import {
  *   login, and covers re-registering a device the server silently dropped
  *   after a failed send (see `registerCurrentDevice`'s docstring), since
  *   that path re-runs on every app start a student is still signed in.
+ *   Never prompts: registration is silent unless permission is already
+ *   granted, and the only ask lives behind a button on the Notifications
+ *   screen (`EnablePushCard`) — iOS spends its single permission dialog the
+ *   first time it is shown, so it can't fire on a login the student didn't
+ *   connect to notifications.
  * - Re-registers on push-token rotation.
  * - Refreshes the notification list/badge on receipt and on the app
  *   becoming active — spec's two refresh triggers.
