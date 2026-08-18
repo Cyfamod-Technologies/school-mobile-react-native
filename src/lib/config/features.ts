@@ -31,3 +31,14 @@ export const isThemeSwitchEnabled =
  */
 export const isAssignmentsEnabled =
   process.env.EXPO_PUBLIC_ENABLE_ASSIGNMENTS === "true";
+
+/**
+ * Whether the notification system (unread count fetch/refetch, push device
+ * registration, foreground invalidation) runs at all.
+ *
+ * On by default. Set `EXPO_PUBLIC_ENABLE_NOTIFICATIONS="false"` as a kill
+ * switch to rule the notification implementation in or out when diagnosing
+ * unrelated perceived-slowness reports, without a code change.
+ */
+export const isNotificationsEnabled =
+  process.env.EXPO_PUBLIC_ENABLE_NOTIFICATIONS !== "false";
