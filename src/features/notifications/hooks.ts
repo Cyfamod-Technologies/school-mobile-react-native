@@ -1,8 +1,15 @@
+import { useCallback, useEffect, useState } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { handleApiError } from "~/lib/utils/error-handler";
 import { useAuthStore } from "~/hooks/use-auth-store";
 import { isNotificationsEnabled } from "~/lib/config/features";
+import {
+  getPushPermissionState,
+  requestPushPermission,
+  type PushPermissionState,
+} from "./push";
 import NotificationService from "./api";
 import type { NotificationsPage, RegisterDeviceParams } from "./types";
 
@@ -153,4 +160,44 @@ export function useUnregisterDevice() {
     mutationFn: (token: string) => NotificationService.unregisterDevice(token),
     meta: { suppressGlobalError: true },
   });
+}
+
+/**
+ * Push permission state, plus the prompt that asks for it.
+ *
+ * Backs the one place the app ever asks — the "Turn on push notifications"
+ * card on the Notifications screen. The OS dialog costs a single, permanent
+ * chance on iOS, so it belongs behind a student tapping a button on a screen
+ * about notifications, not behind a login that happens to finish.
+ *
+ * `state` is `undefined` until the first read resolves, so a card can stay
+ * hidden rather than flash in and straight back out on every mount. It is
+ * re-read whenever the app returns to the foreground, which is how a student
+ * who left for Settings to undo a denial gets the card to disappear on their
+ * way back.
+ */
+export function usePushPermission() {
+  const [state, setState] = useState<PushPermissionState>();
+
+  const refresh = useCallback(() => {
+    getPushPermissionState().then(setState);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+
+    const subscription = AppState.addEventListener(
+      "change",
+      (next: AppStateStatus) => {
+        if (next === "active") refresh();
+      },
+    );
+    return () => subscription.remove();
+  }, [refresh]);
+
+  const request = useCallback(async () => {
+    setState(await requestPushPermission());
+  }, []);
+
+  return { state, request, refresh };
 }

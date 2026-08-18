@@ -1,4 +1,4 @@
-import { Pressable, RefreshControl, Text, View } from "react-native";
+import { Linking, Pressable, RefreshControl, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "~/components/screen";
 import { BackButton } from "~/components/back-button";
@@ -11,6 +11,7 @@ import {
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
   useNotifications,
+  usePushPermission,
 } from "~/features/notifications/hooks";
 import { handleNotificationTap } from "~/features/notifications/push";
 import type { StudentNotification } from "~/features/notifications/types";
@@ -73,6 +74,60 @@ function NotificationCard({
   );
 }
 
+/**
+ * The app's only push-permission prompt.
+ *
+ * Nothing asks at login: iOS shows its permission dialog exactly once ever,
+ * and spending that on a student who has not yet seen a single notification
+ * gets it dismissed. Here the student is already looking at the screen the
+ * permission is for, which is the context that makes the ask answerable.
+ *
+ * Renders nothing once permission is granted, while the first read is still
+ * in flight, or where registering is impossible anyway (`"unavailable"` —
+ * simulator, or iOS, which has no delivery path yet; see `push.ts`). A
+ * previous denial is the one case the OS won't re-prompt for, so that card
+ * opens Settings instead of a button that would do nothing.
+ */
+function EnablePushCard() {
+  const colors = useThemeColors();
+  const { state, request } = usePushPermission();
+
+  if (state === undefined || state === "granted" || state === "unavailable") {
+    return null;
+  }
+
+  const isDenied = state === "denied";
+
+  return (
+    <Card className="flex-row items-center gap-3 rounded-[24px] p-4">
+      <View className="h-11 w-11 items-center justify-center rounded-2xl bg-muted">
+        <Ionicons
+          name="notifications-off-outline"
+          size={20}
+          color={colors["muted-foreground"]}
+        />
+      </View>
+      <View className="flex-1 gap-1">
+        <Text className="text-sm font-bold text-foreground">
+          Turn on push notifications
+        </Text>
+        <Text className="text-sm leading-5 text-muted-foreground">
+          {isDenied
+            ? "Notifications are off for this app. Turn them back on in Settings to get results and attendance updates."
+            : "Get your result PINs and attendance updates as soon as they arrive."}
+        </Text>
+      </View>
+      <Button
+        size="sm"
+        textClassName="text-xs"
+        onPress={isDenied ? () => Linking.openSettings() : request}
+      >
+        {isDenied ? "Settings" : "Turn on"}
+      </Button>
+    </Card>
+  );
+}
+
 export default function NotificationsScreen() {
   const colors = useThemeColors();
   const { data, isLoading, isRefetching, refetch } = useNotifications(false);
@@ -126,6 +181,8 @@ export default function NotificationsScreen() {
         </View>
       }
     >
+      <EnablePushCard />
+
       {isLoading ? (
         <>
           <Skeleton className="h-24 rounded-[24px]" />

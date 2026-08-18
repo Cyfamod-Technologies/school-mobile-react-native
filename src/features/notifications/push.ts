@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { queryClient } from "~/providers/tanstack-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { getOrCreateDeviceId } from "~/lib/device-id";
+import { isNotificationsEnabled } from "~/lib/config/features";
 import NotificationService from "./api";
 
 /** Matches the channel the backend already targets — `FcmClient::send` sets
@@ -60,6 +61,30 @@ function canUsePush(): boolean {
   return Platform.OS !== "web" && Device.isDevice;
 }
 
+/**
+ * Whether this build can actually *register* for push, as opposed to merely
+ * display a notification it was handed. Android-only for now:
+ * `getDevicePushTokenAsync` returns an APNs device token on iOS, and the
+ * backend's `FcmClient` posts whatever it is given to FCM v1's `token`
+ * field — which only accepts FCM registration tokens and rejects an APNs
+ * one on every send. iOS push needs either a Firebase iOS app plus
+ * `@react-native-firebase/messaging` (so the token is an FCM one Firebase
+ * can map to APNs) or a direct APNs sender on the backend; until one of
+ * those exists, registering from iOS would only write device rows nothing
+ * can ever be delivered to. See
+ * docs/plan/student-push-notifications-spec.md.
+ *
+ * Also the single gate for `EXPO_PUBLIC_ENABLE_NOTIFICATIONS` on this side
+ * of the feature — with it off, `getPushPermissionState` reports
+ * `"unavailable"`, which is what makes `EnablePushCard` render nothing, and
+ * `requestPushPermission`/`registerCurrentDevice` bail before ever touching
+ * the OS. A disabled flag must mean no permission prompt, not just no
+ * fetching.
+ */
+function canRegisterForPush(): boolean {
+  return canUsePush() && Platform.OS === "android" && isNotificationsEnabled;
+}
+
 /** Idempotent — safe to call on every app start, not just once ever. */
 export async function ensureNotificationChannel(): Promise<void> {
   if (!canUsePush() || Platform.OS !== "android") return;
@@ -91,20 +116,58 @@ export function configureForegroundHandler(): void {
   });
 }
 
-async function requestPermission(): Promise<boolean> {
+/**
+ * `"unavailable"` covers every case where asking would be pointless — web,
+ * a simulator, or iOS (see `canRegisterForPush`). `"denied"` specifically
+ * means the OS will no longer show the dialog, so the only way forward is
+ * Settings; `"undetermined"` means asking will actually prompt.
+ */
+export type PushPermissionState =
+  "granted" | "undetermined" | "denied" | "unavailable";
+
+/** Reads the current permission state without ever prompting — this is what
+ * decides whether the app may register silently or has to ask first. */
+export async function getPushPermissionState(): Promise<PushPermissionState> {
+  if (!canRegisterForPush()) return "unavailable";
+
   const current = await Notifications.getPermissionsAsync();
-  if (current.granted) return true;
+  if (current.granted) return "granted";
 
   // iOS's "provisional" status delivers silently without a prompt — treated
   // as granted here since there's nothing further to ask for.
   if (
     current.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL
   ) {
-    return true;
+    return "granted";
   }
 
-  const requested = await Notifications.requestPermissionsAsync();
-  return requested.granted;
+  return current.canAskAgain ? "undetermined" : "denied";
+}
+
+/**
+ * Shows the OS permission dialog, then registers if it was granted.
+ *
+ * Only ever call this from an explicit user action — the "Turn on push
+ * notifications" card on the Notifications screen is the sole caller. iOS
+ * shows this dialog exactly once for the app's lifetime, and a student who
+ * dismisses it can only undo that in Settings, so spending that one chance
+ * unprompted at login is exactly what this split exists to avoid.
+ *
+ * Returns the resulting state so the caller can decide what to show next —
+ * a dismissal lands on `"denied"`, which is a Settings link rather than a
+ * button worth pressing again.
+ */
+export async function requestPushPermission(): Promise<PushPermissionState> {
+  if (!canRegisterForPush()) return "unavailable";
+
+  // The channel has to exist before the dialog leads anywhere useful on
+  // Android 13+ — see `registerCurrentDevice`.
+  await ensureNotificationChannel();
+  await Notifications.requestPermissionsAsync();
+
+  const state = await getPushPermissionState();
+  if (state === "granted") await registerCurrentDevice();
+  return state;
 }
 
 /** The raw FCM/APNs token — `FcmClient` on the backend posts straight to
@@ -133,17 +196,28 @@ async function getDevicePushToken(): Promise<string | null> {
  * (`UNREGISTERED`/`SENDER_ID_MISMATCH`), and this is how the client notices
  * and heals that without the student doing anything.
  *
- * Deliberately swallows every failure — permission denied, no token, a
- * network error posting to `/student/devices` — none of it should block
- * login or surface as an error the student has to dismiss. Worst case, push
- * just doesn't arrive on this device until the next successful attempt.
+ * Silent by construction: it registers only when permission has *already*
+ * been granted and returns quietly otherwise, so none of those repeated
+ * calls can surface a permission dialog. Asking is `requestPushPermission`'s
+ * job, and only from an explicit user action.
+ *
+ * Deliberately swallows every failure — no permission, no token, a network
+ * error posting to `/student/devices` — none of it should block login or
+ * surface as an error the student has to dismiss. Worst case, push just
+ * doesn't arrive on this device until the next successful attempt.
  */
 export async function registerCurrentDevice(): Promise<void> {
-  if (!canUsePush()) return;
+  if (!canRegisterForPush()) return;
 
   try {
-    const granted = await requestPermission();
-    if (!granted) return;
+    if ((await getPushPermissionState()) !== "granted") return;
+
+    // Android 13+ requires the channel to exist before a push token is
+    // requested. Awaiting it here makes that ordering guaranteed rather
+    // than incidental — `PushNotificationBootstrap` creates the channel in
+    // a separate unawaited effect, which usually wins the race but is not
+    // guaranteed to.
+    await ensureNotificationChannel();
 
     const token = await getDevicePushToken();
     if (!token) return;
@@ -165,7 +239,7 @@ export async function registerCurrentDevice(): Promise<void> {
  * "couldn't get a token to unregister") must never block the student from
  * actually logging out — see `useLogout`. */
 export async function unregisterCurrentDevice(): Promise<void> {
-  if (!canUsePush()) return;
+  if (!canRegisterForPush()) return;
 
   try {
     const token = await getDevicePushToken();
