@@ -169,7 +169,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle', 'package-lock.json') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
@@ -343,13 +343,6 @@ jobs:
         env:
           APK_URL: ${{ steps.s3.outputs.url }}
         run: curl --fail --location --head "$APK_URL"
-
-      - name: Upload APK to GitHub Actions artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: "cyfamod-dev-apk-${{ matrix.route }}-${{ github.sha }}"
-          path: ${{ steps.apk.outputs.apk_path }}
-          retention-days: 14
 
       # Read by the notify job below, which has no matrix context of its own
       # and needs both apps' URLs and build stats to post one combined
