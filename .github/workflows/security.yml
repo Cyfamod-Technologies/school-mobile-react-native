@@ -24,6 +24,11 @@ jobs:
   gitleaks:
     name: Gitleaks
     runs-on: [self-hosted, cyfamod]
+    # Self-hosted: if the runner is offline/busy this job just sits "Queued"
+    # on the PR with no automatic failure and no notification. This bounds
+    # that wait so a dead runner surfaces as a fast, visible red X instead.
+    # (15 min, not 10 -- gitleaks scans full history, not just the diff.)
+    timeout-minutes: 15
     # Default GITHUB_TOKEN permissions here don't include pull-requests:read,
     # which gitleaks-action needs to look up the PR's commit range on
     # pull_request-triggered runs (GET /pulls/{pr}/commits) -- without this it
@@ -46,3 +51,16 @@ jobs:
           # Required for org-owned repos (this one is under
           # Cyfamod-Technologies) — free key from https://gitleaks.io.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+      - name: Notify Discord on failure
+        if: failure()
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_BUILD_WEBHOOK_URL" ]; then
+            echo "No DISCORD_BUILD_WEBHOOK_URL set, skipping notification."
+            exit 0
+          fi
+          curl -sf -X POST "$DISCORD_BUILD_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"content\": \"🔴 **Gitleaks failed** on \`${{ github.ref_name }}\` (${{ github.event_name }}) — <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}>\"}"
