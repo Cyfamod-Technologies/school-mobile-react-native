@@ -51,6 +51,15 @@ jobs:
           # Required for org-owned repos (this one is under
           # Cyfamod-Technologies) — free key from https://gitleaks.io.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          # gitleaks-action assumes the workspace lives under $HOME
+          # (true on GitHub-hosted runners: /home/runner/work/...), then
+          # crashes trying to upload the SARIF report as an artifact when
+          # it doesn't -- our self-hosted runner's workdir is /tmp/runner,
+          # not /home/runner. Known issue on self-hosted runners:
+          # https://github.com/gitleaks/gitleaks-action/issues/125
+          # We don't need the SARIF artifact anyway -- the pass/fail
+          # check result and step logs are what actually gate the PR.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
 
       - name: Notify Discord on failure
         if: failure()

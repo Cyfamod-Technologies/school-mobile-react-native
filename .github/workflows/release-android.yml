@@ -579,7 +579,7 @@ jobs:
             exit 0
           fi
 
-          python - <<'PY'
+          python3 - <<'PY'
           import glob
           import json
           import os

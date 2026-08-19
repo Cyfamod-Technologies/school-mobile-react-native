@@ -412,7 +412,7 @@ jobs:
             exit 0
           fi
 
-          python - <<'PY'
+          python3 - <<'PY'
           import glob, json, os, re, urllib.error, urllib.request
 
           run_url = (
@@ -612,7 +612,7 @@ jobs:
           STUDENT_URL: ${{ steps.existing_apks.outputs.student_url }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import json
           import os
           import urllib.error
