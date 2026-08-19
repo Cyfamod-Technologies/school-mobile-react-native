@@ -382,7 +382,7 @@ jobs:
 
   notify:
     name: "Notify Discord — Dev APK build result"
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cyfamod]
     needs: build-and-upload
     if: >-
       always() &&
@@ -494,7 +494,7 @@ jobs:
                       "\n"
                       "**Build summary**\n"
                       f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                      f"Runner: `ubuntu-latest` ({any_info['cpuCores']} CPU cores, {any_info['memoryTotal']} RAM) -- staff and student now build on separate runners\n"
+                      f"Runner: `self-hosted` ({any_info['cpuCores']} CPU cores, {any_info['memoryTotal']} RAM) -- staff and student now build on separate runners\n"
                       f"{build_stats}\n"
                       f"Disk available before build: {any_info['diskAvailable']}\n"
                       "\n"
@@ -525,7 +525,7 @@ jobs:
 
   notify-existing-apks:
     name: "Notify Discord for existing S3 APKs"
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cyfamod]
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.notification_only == true }}
 
     permissions:

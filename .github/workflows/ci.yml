@@ -95,7 +95,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   build-android-test:
     name: "Test Build — Android ${{ github.event.inputs.route }} (${{ github.event.inputs.artifact }})"
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cyfamod]
     # Only execute this job when manually triggered, not on every push
     if: github.event_name == 'workflow_dispatch'
     # Quality checks must pass before we spend time on a native build
