@@ -30,47 +30,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Picks our self-hosted runner when it's free, falls back to GitHub-hosted
-  # when it's busy or unreachable. This is a point-in-time check, not a lock
-  # -- there's a small race window between this check and the real job
-  # actually landing on the runner, where another job could grab it first.
-  # Acceptable for our traffic; not something to rely on under high
-  # concurrency.
-  #
-  # The runner is registered at the ORG level, not per-repo, so this has to
-  # call the org runners endpoint -- and that endpoint needs org-read
-  # permissions the default, repo-scoped github.token does not have. Needs
-  # ORG_RUNNER_STATUS_TOKEN: a PAT with just `read:org` (narrower than the
-  # admin:org token used to register the runner in the first place -- this
-  # step only ever reads runner status, never manages runners).
-  pick-runner:
-    name: Pick self-hosted runner if free, else GitHub-hosted
-    runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.notification_only != true }}
-    outputs:
-      runner: ${{ steps.pick.outputs.runner }}
-    steps:
-      - name: Check self-hosted runner availability
-        id: pick
-        env:
-          GH_TOKEN: ${{ secrets.ORG_RUNNER_STATUS_TOKEN }}
-        run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "ORG_RUNNER_STATUS_TOKEN not set -- falling back to ubuntu-latest."
-            echo 'runner="ubuntu-latest"' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          busy="$(gh api orgs/${{ github.repository_owner }}/actions/runners \
-            --jq '.runners[] | select(.labels[].name == "cyfamod") | .busy' \
-            2>/dev/null || echo "")"
-
-          if [[ "$busy" == "false" ]]; then
-            echo 'runner=["self-hosted","cyfamod"]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'runner="ubuntu-latest"' >> "$GITHUB_OUTPUT"
-          fi
-
   # Staff and student each get their own runner -- previously both built
   # sequentially on ONE shared machine, which meant Metro's on-disk bundler
   # cache (which staff's build populates first) could be reused for
@@ -83,8 +42,14 @@ jobs:
   # happen -- the same reason the Play Store release pipeline never could.
   build-and-upload:
     name: "Build ${{ matrix.route }} APK, upload to S3"
-    needs: pick-runner
-    runs-on: ${{ fromJson(needs.pick-runner.outputs.runner) }}
+    # Always our self-hosted runner -- this workflow was the actual source
+    # of the Actions-minutes/storage spike that prompted setting one up (see
+    # the cache/storage fix PR). If both matrix legs land at once, the
+    # second one queues for a few minutes rather than running in parallel --
+    # acceptable at this repo's traffic, and simpler than a dynamic
+    # busy-check + fallback for a single-runner setup where the second job
+    # would have to queue either way.
+    runs-on: [self-hosted, cyfamod]
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.notification_only != true }}
 
     permissions:
