@@ -64,26 +64,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      # Same disk-pressure fix as release-android.yml — see the comment there.
-      - name: Free up runner disk space
-        run: |
-          echo "Disk before cleanup:"
-          df -h /
-
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/.ghcup
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo rm -rf /usr/local/share/powershell
-          sudo rm -rf /usr/local/share/chromium
-          sudo rm -rf /opt/az
-          sudo rm -rf /opt/google
-          sudo rm -rf /opt/pipx
-          sudo docker image prune --all --force 2>/dev/null || true
-
-          echo "Disk after cleanup:"
-          df -h /
-
       - name: Validate required GitHub secrets
         env:
           EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}

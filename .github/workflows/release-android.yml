@@ -106,31 +106,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      # The hosted runner starts a release build already ~90% full (preinstalled
-      # toolchains this job never uses — .NET, Haskell, CodeQL, PowerShell,
-      # Chromium, Docker images), which has started tipping AAB builds over
-      # into "No space left on device" late in the build (packageReleaseBundle /
-      # mergeReleaseNativeLibs). None of the paths below are Android SDK/NDK or
-      # Node toolchain — those stay untouched.
-      - name: Free up runner disk space
-        run: |
-          echo "Disk before cleanup:"
-          df -h /
-
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/.ghcup
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo rm -rf /usr/local/share/powershell
-          sudo rm -rf /usr/local/share/chromium
-          sudo rm -rf /opt/az
-          sudo rm -rf /opt/google
-          sudo rm -rf /opt/pipx
-          sudo docker image prune --all --force 2>/dev/null || true
-
-          echo "Disk after cleanup:"
-          df -h /
-
       - name: Setup Node.js 24
         uses: actions/setup-node@v5
         with:
