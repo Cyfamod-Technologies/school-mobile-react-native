@@ -23,7 +23,7 @@ concurrency:
 jobs:
   gitleaks:
     name: Gitleaks
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cyfamod]
     # Default GITHUB_TOKEN permissions here don't include pull-requests:read,
     # which gitleaks-action needs to look up the PR's commit range on
     # pull_request-triggered runs (GET /pulls/{pr}/commits) -- without this it

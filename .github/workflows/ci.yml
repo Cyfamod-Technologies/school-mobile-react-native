@@ -39,7 +39,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   quality:
     name: "Quality Checks (lint · format · typecheck)"
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cyfamod]
 
     steps:
       - name: Checkout repository
