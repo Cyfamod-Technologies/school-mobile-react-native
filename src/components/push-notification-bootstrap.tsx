@@ -9,6 +9,7 @@ import {
   handleNotificationTap,
   isRecentNotificationResponse,
   registerCurrentDevice,
+  registerDeviceToken,
 } from "~/features/notifications/push";
 
 /**
@@ -55,8 +56,14 @@ export function PushNotificationBootstrap() {
   }, [role]);
 
   useEffect(() => {
-    const subscription = Notifications.addPushTokenListener(() => {
-      registerCurrentDevice();
+    // Registers the token the event *hands us*, never one fetched here:
+    // `getDevicePushTokenAsync` emits this same event on every call, so a
+    // listener that fetches re-triggers itself without end — each turn
+    // firing another `POST /student/devices` until the shared HTTP client
+    // has no room left for the rest of the app's requests. See
+    // `registerDeviceToken`.
+    const subscription = Notifications.addPushTokenListener((token) => {
+      if (typeof token.data === "string") registerDeviceToken(token.data);
     });
     return () => subscription.remove();
   }, []);
