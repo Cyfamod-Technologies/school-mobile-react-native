@@ -162,10 +162,17 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
           SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+          # Passed through env instead of interpolated directly into the
+          # script text below: ${{ }} substitution happens before the shell
+          # ever runs, so quoting the input inline doesn't protect against
+          # injection the way reading it as a real shell variable does -
+          # this runs on our own self-hosted runner, not a throwaway one.
+          BUILD_ROUTE: ${{ github.event.inputs.route }}
+          BUILD_ARTIFACT: ${{ github.event.inputs.artifact }}
         run: |
           node scripts/build-android.mjs \
-            "${{ github.event.inputs.route }}" \
-            "${{ github.event.inputs.artifact }}"
+            "$BUILD_ROUTE" \
+            "$BUILD_ARTIFACT"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
