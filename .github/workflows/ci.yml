@@ -39,7 +39,11 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   quality:
     name: "Quality Checks (lint · format · typecheck)"
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cyfamod]
+    # Self-hosted: if the runner is offline/busy this job just sits "Queued"
+    # on the PR with no automatic failure and no notification. This bounds
+    # that wait so a dead runner surfaces as a fast, visible red X instead.
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
@@ -72,13 +76,26 @@ jobs:
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
 
+      - name: Notify Discord on failure
+        if: failure()
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_BUILD_WEBHOOK_URL" ]; then
+            echo "No DISCORD_BUILD_WEBHOOK_URL set, skipping notification."
+            exit 0
+          fi
+          curl -sf -X POST "$DISCORD_BUILD_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"content\": \"🔴 **Quality Checks failed** on \`${{ github.ref_name }}\` (${{ github.event_name }}) — <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}>\"}"
+
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 2: Manual test build — only runs when triggered via workflow_dispatch
   # Use this when you want a real APK/AAB without waiting on EAS or your laptop.
   # ─────────────────────────────────────────────────────────────────────────────
   build-android-test:
     name: "Test Build — Android ${{ github.event.inputs.route }} (${{ github.event.inputs.artifact }})"
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, cyfamod]
     # Only execute this job when manually triggered, not on every push
     if: github.event_name == 'workflow_dispatch'
     # Quality checks must pass before we spend time on a native build

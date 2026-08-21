@@ -189,12 +189,109 @@ async function getDevicePushToken(): Promise<string | null> {
 }
 
 /**
- * Registers (or re-registers) this device with the backend. Safe — and
- * meant — to call repeatedly: on every login, on every push-token rotation,
- * and once per app start for a student already signed in, since the server
- * silently drops a device row the moment a send to it fails
+ * The last registration this process actually completed, as a
+ * `token|deviceId|appVersion` key, and whichever registration is currently
+ * in flight for a key.
+ *
+ * Both exist to make registration idempotent *within a run*, because the
+ * same token arrives from several directions at once — the app-start call
+ * below, and the `onDevicePushToken` event that
+ * `Notifications.getDevicePushTokenAsync()` emits as a side effect of that
+ * very call (see `registerDeviceToken`). Without them each of those becomes
+ * its own `POST /student/devices`.
+ *
+ * Deliberately module-level and never persisted: a fresh process must
+ * always re-register, since the server silently drops a device row the
+ * moment a send to it fails and a cold start is how the client heals that.
+ */
+let lastRegisteredKey: string | null = null;
+let inFlightKey: string | null = null;
+let inFlightRegistration: Promise<void> | null = null;
+
+/** The most recent token this process registered, so `unregisterCurrentDevice`
+ * has one to send at logout without going back to FCM for it — see there. */
+let lastKnownToken: string | null = null;
+
+/**
+ * Set for the whole of `unregisterCurrentDevice` and cleared only by a
+ * deliberate `registerCurrentDevice`. A token fetch emits `onDevicePushToken`,
+ * so unregistering can otherwise wake the listener that registers — putting
+ * the device row straight back moments after logout deleted it.
+ */
+let isUnregistering = false;
+
+/**
+ * Registers a token this caller already holds. Every caller that has a token
+ * in hand should use this rather than `registerCurrentDevice`, and the push
+ * token listener *must*: `getDevicePushTokenAsync` emits `onDevicePushToken`
+ * on every call, not only on a genuine rotation, so a listener that fetches
+ * the token re-triggers itself forever. expo-notifications says as much on
+ * `PushTokenListener` ("You should not call `getDevicePushTokenAsync` inside
+ * this function, as it triggers the listener and may lead to an infinite
+ * loop"), and on Android `PushTokenModule.getDevicePushTokenAsync` calls
+ * `onNewToken` immediately after resolving the promise.
+ *
+ * Silent by construction, same as `registerCurrentDevice`: registers only
+ * where permission has *already* been granted, and swallows every failure
+ * rather than surfacing one over whatever the student is looking at.
+ */
+export async function registerDeviceToken(token: string): Promise<void> {
+  if (!canRegisterForPush() || isUnregistering) return;
+
+  try {
+    if ((await getPushPermissionState()) !== "granted") return;
+
+    lastKnownToken = token;
+
+    const deviceId = await getOrCreateDeviceId();
+    const appVersion = Constants.expoConfig?.version ?? "1.0.0";
+    const key = `${token}|${deviceId}|${appVersion}`;
+
+    // Already registered these exact values in this run — the server would
+    // upsert the same row back onto itself.
+    if (key === lastRegisteredKey) return;
+
+    // No `await` between this check and the assignment below, so two callers
+    // racing on the same key can never both start a request.
+    if (!inFlightRegistration || inFlightKey !== key) {
+      inFlightKey = key;
+      inFlightRegistration = NotificationService.registerDevice({
+        token,
+        deviceId,
+        platform: Platform.OS === "ios" ? "ios" : "android",
+        appVersion,
+      })
+        .then(() => {
+          lastRegisteredKey = key;
+        })
+        .finally(() => {
+          if (inFlightKey === key) {
+            inFlightKey = null;
+            inFlightRegistration = null;
+          }
+        });
+    }
+
+    await inFlightRegistration;
+  } catch {
+    // Best-effort — a failed registration leaves `lastRegisteredKey` unset,
+    // so the next app start (or token event) tries again.
+  }
+}
+
+/**
+ * Registers (or re-registers) this device with the backend, fetching the
+ * current token first. The entry point for callers that *don't* already have
+ * a token: app start for a student already signed in, and
+ * `requestPushPermission` straight after a grant. Anything holding a token —
+ * above all the push token listener — wants `registerDeviceToken` instead.
+ *
+ * Safe — and meant — to call repeatedly, since the server silently drops a
+ * device row the moment a send to it fails
  * (`UNREGISTERED`/`SENDER_ID_MISMATCH`), and this is how the client notices
- * and heals that without the student doing anything.
+ * and heals that without the student doing anything. Repeats within one run
+ * are deduplicated by `registerDeviceToken`, so calling it on every start
+ * costs one request per process, not one per call.
  *
  * Silent by construction: it registers only when permission has *already*
  * been granted and returns quietly otherwise, so none of those repeated
@@ -209,6 +306,10 @@ async function getDevicePushToken(): Promise<string | null> {
 export async function registerCurrentDevice(): Promise<void> {
   if (!canRegisterForPush()) return;
 
+  // The one deliberate re-entry point after a logout, so it is what lifts the
+  // suppression that logout put in place — see `isUnregistering`.
+  isUnregistering = false;
+
   try {
     if ((await getPushPermissionState()) !== "granted") return;
 
@@ -222,14 +323,7 @@ export async function registerCurrentDevice(): Promise<void> {
     const token = await getDevicePushToken();
     if (!token) return;
 
-    const deviceId = await getOrCreateDeviceId();
-
-    await NotificationService.registerDevice({
-      token,
-      deviceId,
-      platform: Platform.OS === "ios" ? "ios" : "android",
-      appVersion: Constants.expoConfig?.version ?? "1.0.0",
-    });
+    await registerDeviceToken(token);
   } catch {
     // Best-effort — see docstring.
   }
@@ -237,17 +331,30 @@ export async function registerCurrentDevice(): Promise<void> {
 
 /** Best-effort unregister, called before logout. A failure here (including
  * "couldn't get a token to unregister") must never block the student from
- * actually logging out — see `useLogout`. */
+ * actually logging out — see `useLogout`.
+ *
+ * Prefers the token this run already registered over asking FCM for one:
+ * a fetch emits `onDevicePushToken`, and waking the registration listener
+ * mid-logout is exactly what `isUnregistering` exists to stop. */
 export async function unregisterCurrentDevice(): Promise<void> {
   if (!canRegisterForPush()) return;
 
+  isUnregistering = true;
+
   try {
-    const token = await getDevicePushToken();
+    const token = lastKnownToken ?? (await getDevicePushToken());
     if (!token) return;
     await NotificationService.unregisterDevice(token);
   } catch {
     // Best-effort — a stale device row gets pruned server-side on its next
     // failed send attempt regardless.
+  } finally {
+    // The row this run registered is gone, so nothing about it may be
+    // treated as still registered by the next student to sign in here.
+    lastRegisteredKey = null;
+    lastKnownToken = null;
+    inFlightKey = null;
+    inFlightRegistration = null;
   }
 }
 
