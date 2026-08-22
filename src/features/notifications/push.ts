@@ -7,6 +7,8 @@ import { queryClient } from "~/providers/tanstack-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { getOrCreateDeviceId } from "~/lib/device-id";
 import { isNotificationsEnabled } from "~/lib/config/features";
+import { useAuthStore } from "~/hooks/use-auth-store";
+import { reportSilentFailure } from "~/lib/utils/error-reporting";
 import NotificationService from "./api";
 
 /** Matches the channel the backend already targets — `FcmClient::send` sets
@@ -273,9 +275,21 @@ export async function registerDeviceToken(token: string): Promise<void> {
     }
 
     await inFlightRegistration;
-  } catch {
+  } catch (error) {
     // Best-effort — a failed registration leaves `lastRegisteredKey` unset,
-    // so the next app start (or token event) tries again.
+    // so the next app start (or token event) tries again. Reported so a
+    // recurring failure (bad credentials, a backend regression, or the HTTP
+    // client stuck behind something else entirely — see the loop this
+    // module used to have) is visible instead of silently degrading push
+    // for good.
+    await reportSilentFailure(error, {
+      tags: { type: "push_registration_failed" },
+      extra: {
+        platform: Platform.OS,
+        role: useAuthStore.getState().role,
+        appVersion: Constants.expoConfig?.version,
+      },
+    });
   }
 }
 
@@ -324,8 +338,14 @@ export async function registerCurrentDevice(): Promise<void> {
     if (!token) return;
 
     await registerDeviceToken(token);
-  } catch {
-    // Best-effort — see docstring.
+  } catch (error) {
+    // Best-effort — see docstring. Reported: a channel-creation or
+    // permission-state read failing outright is not the expected "no
+    // permission yet" outcome those calls handle on their own.
+    await reportSilentFailure(error, {
+      tags: { type: "push_setup_failed" },
+      extra: { platform: Platform.OS, role: useAuthStore.getState().role },
+    });
   }
 }
 
@@ -345,9 +365,15 @@ export async function unregisterCurrentDevice(): Promise<void> {
     const token = lastKnownToken ?? (await getDevicePushToken());
     if (!token) return;
     await NotificationService.unregisterDevice(token);
-  } catch {
+  } catch (error) {
     // Best-effort — a stale device row gets pruned server-side on its next
-    // failed send attempt regardless.
+    // failed send attempt regardless. Reported anyway: a logout that
+    // repeatedly can't clear its own device row is worth knowing about even
+    // though it never blocks the student leaving.
+    await reportSilentFailure(error, {
+      tags: { type: "push_unregister_failed" },
+      extra: { platform: Platform.OS },
+    });
   } finally {
     // The row this run registered is gone, so nothing about it may be
     // treated as still registered by the next student to sign in here.
