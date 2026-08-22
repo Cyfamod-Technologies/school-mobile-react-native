@@ -76,6 +76,7 @@ jobs:
     # Grant write permission so the action can create a GitHub Release tag
     permissions:
       contents: write
+      actions: write # needed to delete the AAB artifact once Play publish succeeds
 
     strategy:
       fail-fast: false
@@ -265,7 +266,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
@@ -428,13 +429,22 @@ jobs:
           echo "Top CPU processes after ${{ matrix.route }} build:"
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
+      # Kept only as a short bridge in case "Publish to Google Play Console"
+      # below fails partway -- lets someone re-upload without a full
+      # rebuild. Not a long-term archive: once publish succeeds, Google
+      # Play Console itself permanently retains this exact bundle, so the
+      # "Delete AAB artifact after successful publish" step below removes
+      # this copy right away instead of leaving it to expire on its own.
+      # retention-days is only a fallback in case that delete step doesn't
+      # run (e.g. publish never reached, preflight-only runs).
       - name: Upload AAB artifact to GitHub
+        id: upload_aab
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: actions/upload-artifact@v4
         with:
           name: "cyfamod-${{ matrix.route }}-release-aab-${{ github.sha }}"
           path: local-builds/android/**/*.aab
-          retention-days: 30
+          retention-days: 7
 
       # Only exists if scripts/build-android.mjs detected the docs/releases
       # filename doesn't match the versionCode Play actually required. The
@@ -460,6 +470,18 @@ jobs:
           tracks: ${{ env.TRACK }}
           status: completed
           whatsNewDirectory: docs/releases/${{ matrix.route }}/
+
+      # Play Console now holds this exact bundle permanently -- our copy
+      # was only ever a bridge for a failed-publish retry, so it has no
+      # further purpose once publish succeeds. Deleting it here, instead
+      # of waiting out retention-days, is what actually keeps this from
+      # piling up in Actions storage build after build.
+      - name: Delete AAB artifact after successful publish
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true && steps.upload_aab.outputs.artifact-id != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.upload_aab.outputs.artifact-id }}"
 
       # needs.release-android.result on the whole matrix job is "failure" if
       # EITHER app failed, even when the other succeeded -- that's what
