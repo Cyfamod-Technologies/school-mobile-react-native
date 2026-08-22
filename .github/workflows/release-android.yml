@@ -93,9 +93,16 @@ jobs:
       # its own variable, resolved once here instead of repeating the
       # fallback logic at every step that needs it.
       - name: Resolve release track — ${{ matrix.route }}
+        env:
+          # Passed through env instead of interpolated directly into the
+          # script text below: this is a free-text workflow_dispatch input,
+          # and ${{ }} substitution happens before the shell ever runs, so
+          # quoting it inline doesn't protect against injection the way
+          # reading it as a real shell variable does.
+          INPUT_PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track }}
         run: |
-          if [[ -n "${{ github.event.inputs.play_store_track }}" ]]; then
-            track="${{ github.event.inputs.play_store_track }}"
+          if [[ -n "$INPUT_PLAY_STORE_TRACK" ]]; then
+            track="$INPUT_PLAY_STORE_TRACK"
           elif [[ "${{ matrix.route }}" == "staff" ]]; then
             track="${{ vars.PLAY_STORE_TRACK_STAFF }}"
           else
