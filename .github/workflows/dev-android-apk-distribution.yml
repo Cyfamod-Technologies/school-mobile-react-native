@@ -49,7 +49,7 @@ jobs:
     # acceptable at this repo's traffic, and simpler than a dynamic
     # busy-check + fallback for a single-runner setup where the second job
     # would have to queue either way.
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.notification_only != true }}
 
     permissions:
@@ -373,7 +373,7 @@ jobs:
 
   notify:
     name: "Notify Discord — Dev APK build result"
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     needs: build-and-upload
     if: >-
       always() &&
@@ -516,7 +516,7 @@ jobs:
 
   notify-existing-apks:
     name: "Notify Discord for existing S3 APKs"
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.notification_only == true }}
 
     permissions:

@@ -28,7 +28,7 @@ on:
 jobs:
   cleanup:
     name: Prune stale Gradle/npm caches on the runner
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
 
     steps:
       - name: Disk usage before cleanup
