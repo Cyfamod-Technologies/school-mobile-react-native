@@ -23,7 +23,7 @@ concurrency:
 jobs:
   gitleaks:
     name: Gitleaks
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     # Self-hosted: if the runner is offline/busy this job just sits "Queued"
     # on the PR with no automatic failure and no notification. This bounds
     # that wait so a dead runner surfaces as a fast, visible red X instead.

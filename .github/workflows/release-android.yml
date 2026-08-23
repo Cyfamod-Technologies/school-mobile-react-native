@@ -63,7 +63,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
     name: "Release Build — Android (${{ matrix.route }})"
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     # Any qualifying PR (see the paths filter above) runs preflight only,
     # for either base branch, as long as it isn't the "closed" action.
     # workflow_dispatch is the only path that can reach a real build/publish
@@ -579,7 +579,7 @@ jobs:
 
   notify-release:
     name: "Notify Discord — Play release result"
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     needs: release-android
     if: >-
       always() &&
