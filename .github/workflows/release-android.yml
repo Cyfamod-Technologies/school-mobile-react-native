@@ -473,6 +473,7 @@ jobs:
       # message so it's not something only visible to whoever reads Actions.
       # Same reasoning as above: never let this block the real publish step.
       - name: Upload version-mismatch info — ${{ matrix.route }}
+        id: upload_version_mismatch
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -530,11 +531,20 @@ jobs:
         if: failure()
         run: echo "ROUTE_RESULT=failure" >> "$GITHUB_ENV"
 
+      # backupWarnings folds in the outcome of the two continue-on-error
+      # backup uploads above (AAB, version-mismatch) -- "outcome" is the
+      # step's real pass/fail, unaffected by continue-on-error, unlike
+      # "conclusion" which continue-on-error forces to success. This is
+      # what lets a failed backup surface as a visible ⚠️ in Discord and
+      # the job summary below, instead of vanishing silently.
       - name: Write release result — ${{ matrix.route }}
         if: always()
         run: |
           mkdir -p local-builds/android
-          printf '{"route":"%s","track":"%s","result":"%s","elapsed":"%s","maxRss":"%s","cpuCores":"%s","memoryTotal":"%s","diskAvailable":"%s"}\n' \
+          warnings=""
+          [ "${{ steps.upload_aab.outcome }}" = "failure" ] && warnings="${warnings}AAB backup upload failed; "
+          [ "${{ steps.upload_version_mismatch.outcome }}" = "failure" ] && warnings="${warnings}version-mismatch backup upload failed; "
+          printf '{"route":"%s","track":"%s","result":"%s","elapsed":"%s","maxRss":"%s","cpuCores":"%s","memoryTotal":"%s","diskAvailable":"%s","backupWarnings":"%s"}\n' \
             "${{ matrix.route }}" \
             "$TRACK" \
             "${ROUTE_RESULT:-cancelled}" \
@@ -543,7 +553,13 @@ jobs:
             "${{ steps.runner_resources.outputs.cpu_cores || 'unavailable' }}" \
             "${{ steps.runner_resources.outputs.memory_total || 'unavailable' }}" \
             "${{ steps.runner_resources.outputs.disk_available || 'unavailable' }}" \
+            "$warnings" \
             > "local-builds/android/release-track-${{ matrix.route }}.json"
+
+          if [ -n "$warnings" ]; then
+            echo "### ⚠️ Backup upload warning — ${{ matrix.route }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "$warnings (the release itself was unaffected — these are bookkeeping copies only)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # This runs on every event (always()), including plain PR preflight
       # checks -- so it's the step that was actually failing on every PR
@@ -677,6 +693,15 @@ jobs:
                           percent = round(peak_mib / total_mib * 100)
                           memory_part = f"{max_rss} ({percent}% of {memory_total})"
                   line += f"\n   Build time: {elapsed} | Peak memory: {memory_part}"
+
+              # continue-on-error keeps a failed backup upload from taking
+              # the whole release down, but that means it fails silently
+              # unless something surfaces it -- this is that something.
+              # The release itself (icon/result above) is never affected by
+              # this warning; it only ever reflects the backup copies.
+              backup_warnings = info.get("backupWarnings", "").strip()
+              if backup_warnings:
+                  line += f"\n   ⚠️ {backup_warnings}"
 
               return line
 
