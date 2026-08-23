@@ -1,6 +1,8 @@
 import Constants from "expo-constants";
+import { isAxiosError } from "axios";
 import { axiosInstance } from "~/lib/config/axios";
 import { isDemoModeEnabled, demoDelay } from "~/lib/config/demo";
+import { reportSilentFailure } from "~/lib/utils/error-reporting";
 import type { AppVersionConfig } from "./types";
 
 class AppVersionService {
@@ -23,9 +25,17 @@ class AppVersionService {
       const { data } =
         await axiosInstance.get<AppVersionConfig>("/get-app-version");
       return data ?? null;
-    } catch {
-      // 404 = endpoint not wired up yet; anything else = network / server error.
-      // Either way, fail open so the app is never blocked by this check.
+    } catch (error) {
+      // 404 = endpoint not wired up yet — expected on a template checkout,
+      // not worth reporting. Anything else (5xx, malformed response, a
+      // genuine network error) fails open the same way, but is reported
+      // first so a real backend regression here doesn't go unnoticed purely
+      // because this check has nothing user-facing to break.
+      if (!isAxiosError(error) || error.response?.status !== 404) {
+        await reportSilentFailure(error, {
+          tags: { type: "app_version_check_failed" },
+        });
+      }
       return null;
     }
   };

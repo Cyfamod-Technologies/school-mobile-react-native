@@ -132,8 +132,15 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: "npm"
-          cache-dependency-path: package-lock.json
+
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@v5
@@ -151,12 +158,13 @@ jobs:
             "build-tools;36.0.0"
 
       - name: Cache Gradle dependencies
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
@@ -342,177 +350,72 @@ jobs:
           APK_URL: ${{ steps.s3.outputs.url }}
         run: curl --fail --location --head "$APK_URL"
 
-      # Read by the notify job below, which has no matrix context of its own
-      # and needs both apps' URLs and build stats to post one combined
-      # message, the same way release-android.yml's notify-release job
-      # aggregates per-route results.
-      - name: Write build info for Discord notification
-        if: always()
-        run: |
-          mkdir -p /tmp/dev-apk-info
-          cat > /tmp/dev-apk-info/${{ matrix.route }}.json <<EOF
-          {
-            "route": "${{ matrix.route }}",
-            "url": "${{ steps.s3.outputs.url }}",
-            "elapsed": "${{ steps.build.outputs.elapsed }}",
-            "cpuPercent": "${{ steps.build.outputs.cpu_percent }}",
-            "maxRss": "${{ steps.build.outputs.max_rss }}",
-            "cpuCores": "${{ steps.runner_resources.outputs.cpu_cores }}",
-            "memoryTotal": "${{ steps.runner_resources.outputs.memory_total }}",
-            "diskAvailable": "${{ steps.runner_resources.outputs.disk_available }}"
-          }
-          EOF
-
-      - name: Upload build info
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: "dev-apk-info-${{ matrix.route }}"
-          path: /tmp/dev-apk-info/${{ matrix.route }}.json
-          retention-days: 7
-
-  notify:
-    name: "Notify Discord — Dev APK build result"
-    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
-    needs: build-and-upload
-    if: >-
-      always() &&
-      (github.event_name != 'workflow_dispatch' || inputs.notification_only != true)
-
-    permissions:
-      contents: read
-      actions: read
-
-    steps:
-      - name: Download build info
-        uses: actions/download-artifact@v4
-        with:
-          pattern: dev-apk-info-*
-          path: dev-apk-info
-          merge-multiple: true
+      # Each matrix leg now announces its own result directly -- no relay
+      # through a downloaded artifact or job output to a separate "notify"
+      # job. That relay was the actual root cause of an entire class of bug
+      # this week: a storage-quota hiccup on the small relay file made a
+      # genuinely successful build (S3 upload verified above) get reported
+      # as "failed", or silently drop one app's link from a combined
+      # message (see notes/storage_quota_crisis_2026-08.md, PRs #89/#92).
+      # Posting from here means there's nothing to relay -- this step has
+      # 100% of what it needs already, locally, so this specific class of
+      # bug can't happen again. Trade-off: staff and student now post as
+      # two separate Discord messages instead of one combined one. Both
+      # carry the same "Build <short sha>" tag so they're still visibly
+      # one build at a glance, without needing a real thread.
+      #
+      # continue-on-error on all three: a Discord webhook hiccup must never
+      # be able to fail this job -- the real build and S3 upload already
+      # succeeded by this point, and this step is announcement only. Found
+      # missing in code review before merge; without it, this would have
+      # reintroduced the exact class of bug this PR exists to remove, just
+      # relocated into this job instead of the old separate "notify" job.
+      #
+      # All three share scripts/notify-dev-apk-discord.py rather than each
+      # embedding its own ~40-line copy of the same request/error-handling
+      # code -- also a code-review finding on the first version of this PR.
+      - name: Notify Discord — success
+        if: success()
         continue-on-error: true
-
-      - name: Notify Discord build channel
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-          RESULT: ${{ needs.build-and-upload.result }}
+          NOTIFY_MODE: success
+          ROUTE: ${{ matrix.route }}
           BRANCH_NAME: ${{ github.ref_name }}
-        run: |
-          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
-            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
-            exit 0
-          fi
+          SHORT_SHA: ${{ github.sha }}
+          APK_URL: ${{ steps.s3.outputs.url }}
+          ELAPSED: ${{ steps.build.outputs.elapsed }}
+          MAX_RSS: ${{ steps.build.outputs.max_rss }}
+          CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
+          MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
+          DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
+        run: python3 scripts/notify-dev-apk-discord.py
 
-          python3 - <<'PY'
-          import glob, json, os, re, urllib.error, urllib.request
+      - name: Notify Discord — failure
+        if: failure()
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: failure
+          ROUTE: ${{ matrix.route }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: python3 scripts/notify-dev-apk-discord.py
 
-          run_url = (
-              f"{os.environ['GITHUB_SERVER_URL']}/"
-              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
-              f"{os.environ['GITHUB_RUN_ID']}"
-          )
-          result = os.environ["RESULT"]
-
-          def parse_mib(value):
-              # Accepts values like "362MiB", "7.8Gi", "7.8G", "994Mi" -- free -h
-              # and the elapsed-time step don't always agree on suffix style.
-              # Returns None (rather than raising) for anything unparseable, so
-              # a stat we can't relate to anything just gets omitted instead of
-              # crashing the whole notification.
-              match = re.match(r"([\d.]+)\s*([GgMm])i?B?$", value.strip())
-              if not match:
-                  return None
-              amount, unit = float(match.group(1)), match.group(2).upper()
-              return amount * 1024 if unit == "G" else amount
-
-          apps = {}
-          for path in sorted(glob.glob("dev-apk-info/*.json")):
-              with open(path, encoding="utf-8") as f:
-                  info = json.load(f)
-              apps[info["route"]] = info
-
-          if result == "cancelled":
-              # A deliberately cancelled run (e.g. superseded by a newer
-              # dispatch, or cancelled to save CI minutes) is not a failure
-              # -- treating it as one reads as "something broke" when
-              # nothing did.
-              payload = {
-                  "content": (
-                      "⏹️ **Dev Android APK build cancelled**\n"
-                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                      f"Run logs: {run_url}\n"
-                      "This run was deliberately cancelled -- nothing failed."
-                  )
-              }
-          elif result != "success" or not apps:
-              payload = {
-                  "content": (
-                      "🚨 **Dev Android APK build failed**\n"
-                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                      f"Run logs: {run_url}\n"
-                      "Please check the failed step before sharing APK links."
-                  )
-              }
-          else:
-              links = "\n".join(
-                  f"{route.capitalize()} APK: {info['url']}"
-                  for route, info in sorted(apps.items())
-              )
-
-              def memory_stat(info):
-                  # Self-relative instead of a bare, uncomparable number: peak
-                  # usage against the runner's own total RAM, computed fresh
-                  # every message rather than requiring anyone to remember or
-                  # scroll back through past runs to tell if it's meaningful.
-                  peak_mib = parse_mib(info["maxRss"])
-                  total_mib = parse_mib(info["memoryTotal"])
-                  if peak_mib is not None and total_mib:
-                      percent = round(peak_mib / total_mib * 100)
-                      return f"{info['maxRss']} ({percent}% of {info['memoryTotal']})"
-                  return info["maxRss"]
-
-              build_stats = "\n".join(
-                  f"{route.capitalize()} build time: {info['elapsed']} | Peak memory: {memory_stat(info)}"
-                  for route, info in sorted(apps.items())
-              )
-              any_info = next(iter(apps.values()))
-              payload = {
-                  "content": (
-                      "🚀 **Dev Android APKs are ready for testing**\n"
-                      "\n"
-                      "**Download links**\n"
-                      f"{links}\n"
-                      "\n"
-                      "**Build summary**\n"
-                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                      f"Runner: `self-hosted` ({any_info['cpuCores']} CPU cores, {any_info['memoryTotal']} RAM) -- staff and student now build on separate runners\n"
-                      f"{build_stats}\n"
-                      f"Disk available before build: {any_info['diskAvailable']}\n"
-                      "\n"
-                      "**What to watch**\n"
-                      "If build time keeps increasing, CPU is likely the bottleneck. "
-                      "If peak memory is close to total RAM, the runner needs more RAM.\n"
-                      f"Run logs: {run_url}"
-                  )
-              }
-
-          request = urllib.request.Request(
-              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Cyfamod-Build-Bot/1.0",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=20) as response:
-                  if response.status >= 300:
-                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
-          except urllib.error.HTTPError as error:
-              body = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
-          PY
+      # A deliberately cancelled leg (e.g. superseded by a newer push) is
+      # not a failure -- treating it as one reads as "something broke" when
+      # nothing did. Same reasoning as release-android.yml's cancelled
+      # branch.
+      - name: Notify Discord — cancelled
+        if: cancelled()
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: cancelled
+          ROUTE: ${{ matrix.route }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: python3 scripts/notify-dev-apk-discord.py
 
   notify-existing-apks:
     name: "Notify Discord for existing S3 APKs"
