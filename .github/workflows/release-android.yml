@@ -502,7 +502,7 @@ jobs:
       # permanently-vague "Apps: Staff and/or Student" fallback -- even
       # though the release had already genuinely published. Posting from
       # here means there's nothing left to relay, so that can't happen
-      # again. See notes/storage_quota_crisis_2026-08.md.
+      # again.
       #
       # continue-on-error on all three: a Discord webhook hiccup must never
       # be able to fail this job -- the real publish above already

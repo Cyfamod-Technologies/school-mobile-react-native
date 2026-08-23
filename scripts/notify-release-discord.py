@@ -2,8 +2,7 @@
 """Posts one Play Store release Discord message for a single matrix leg
 (staff or student). Called directly from release-android.yml -- each
 build job posts its own result, so there's nothing to relay between jobs
-(see notes/storage_quota_crisis_2026-08.md, PRs #89/#92/#93 -- this is
-the same fix applied to the release pipeline).
+(same fix as PRs #89/#92/#93, applied here to the release pipeline).
 
 NOTIFY_MODE selects the message: success, failure, or cancelled.
 IS_PREFLIGHT further splits "success" into "preflight passed" (no AAB
