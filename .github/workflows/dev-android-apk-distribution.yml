@@ -446,6 +446,15 @@ jobs:
                   info = json.load(f)
               apps[info["route"]] = info
 
+          # matrix.route is hardcoded to ["staff", "student"] in this
+          # workflow -- both always run, so anything missing from apps is a
+          # real gap, not an expected absence. Needed separately from
+          # `not apps`: one route's info file can fail to upload while the
+          # other succeeds, which used to fall straight into the normal
+          # "ready for testing" message with no indication one app's link
+          # was silently missing.
+          missing_routes = {"staff", "student"} - apps.keys()
+
           if result == "cancelled":
               # A deliberately cancelled run (e.g. superseded by a newer
               # dispatch, or cancelled to save CI minutes) is not a failure
@@ -459,13 +468,34 @@ jobs:
                       "This run was deliberately cancelled -- nothing failed."
                   )
               }
-          elif result != "success" or not apps:
+          elif result != "success":
               payload = {
                   "content": (
                       "🚨 **Dev Android APK build failed**\n"
                       f"Branch: `{os.environ['BRANCH_NAME']}`\n"
                       f"Run logs: {run_url}\n"
                       "Please check the failed step before sharing APK links."
+                  )
+              }
+          elif not apps:
+              # The build/upload job itself reported success (checked above)
+              # -- this branch means the *build actually worked*, but the
+              # small info file the S3 links live in never made it here
+              # (e.g. a storage-quota hiccup on that bookkeeping upload,
+              # which continue-on-error correctly stops from failing the
+              # real job). Different situation from a real failure: the APK
+              # is very likely fine, we just can't show its link from here.
+              # Calling this "failed" would be actively wrong, not just
+              # unhelpful.
+              payload = {
+                  "content": (
+                      "⚠️ **Dev Android APK build succeeded, but build info didn't upload**\n"
+                      f"Branch: `{os.environ['BRANCH_NAME']}`\n"
+                      f"Run logs: {run_url}\n"
+                      "The build itself reported success -- this only means the small "
+                      "info file the S3 links come from failed to save (likely a "
+                      "storage hiccup on that bookkeeping step, not the real build). "
+                      "Check the run logs for the actual S3 link."
                   )
               }
           else:
@@ -491,12 +521,21 @@ jobs:
                   for route, info in sorted(apps.items())
               )
               any_info = next(iter(apps.values()))
+              # Only the routes that are actually missing get called out --
+              # a route present in apps is known-good and says nothing here.
+              missing_warning = (
+                  f"\n⚠️ {', '.join(sorted(r.capitalize() for r in missing_routes))} "
+                  "build info didn't upload -- that build likely succeeded too, "
+                  "but its link isn't available here. Check the run logs.\n"
+                  if missing_routes else ""
+              )
               payload = {
                   "content": (
                       "🚀 **Dev Android APKs are ready for testing**\n"
                       "\n"
                       "**Download links**\n"
                       f"{links}\n"
+                      f"{missing_warning}"
                       "\n"
                       "**Build summary**\n"
                       f"Branch: `{os.environ['BRANCH_NAME']}`\n"
