@@ -39,7 +39,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   quality:
     name: "Quality Checks (lint · format · typecheck)"
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     # Self-hosted: if the runner is offline/busy this job just sits "Queued"
     # on the PR with no automatic failure and no notification. This bounds
     # that wait so a dead runner surfaces as a fast, visible red X instead.
@@ -102,7 +102,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   build-android-test:
     name: "Test Build — Android ${{ github.event.inputs.route }} (${{ github.event.inputs.artifact }})"
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     # Only execute this job when manually triggered, not on every push
     if: github.event_name == 'workflow_dispatch'
     # Quality checks must pass before we spend time on a native build
