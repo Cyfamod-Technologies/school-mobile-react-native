@@ -117,8 +117,6 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: "npm"
-          cache-dependency-path: package-lock.json
 
       - name: Validate required release secrets
         env:
@@ -264,17 +262,6 @@ jobs:
           sdkmanager --install \
             "platforms;android-36" \
             "build-tools;36.0.0"
-
-      - name: Cache Gradle dependencies
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
 
       - name: Create production env file for native build
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
