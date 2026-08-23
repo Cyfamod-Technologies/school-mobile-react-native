@@ -545,8 +545,16 @@ jobs:
             "${{ steps.runner_resources.outputs.disk_available || 'unavailable' }}" \
             > "local-builds/android/release-track-${{ matrix.route }}.json"
 
+      # This runs on every event (always()), including plain PR preflight
+      # checks -- so it's the step that was actually failing on every PR
+      # check this week, not the two above. And it sits AFTER "Publish to
+      # Google Play Console", so without continue-on-error, a real
+      # successful production release could get reported as "failure" over
+      # a storage hiccup on this bookkeeping upload, after the app was
+      # already live.
       - name: Upload release result — ${{ matrix.route }}
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "release-track-${{ matrix.route }}"
