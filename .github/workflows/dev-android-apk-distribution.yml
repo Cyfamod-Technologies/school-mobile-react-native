@@ -446,6 +446,15 @@ jobs:
                   info = json.load(f)
               apps[info["route"]] = info
 
+          # matrix.route is hardcoded to ["staff", "student"] in this
+          # workflow -- both always run, so anything missing from apps is a
+          # real gap, not an expected absence. Needed separately from
+          # `not apps`: one route's info file can fail to upload while the
+          # other succeeds, which used to fall straight into the normal
+          # "ready for testing" message with no indication one app's link
+          # was silently missing.
+          missing_routes = {"staff", "student"} - apps.keys()
+
           if result == "cancelled":
               # A deliberately cancelled run (e.g. superseded by a newer
               # dispatch, or cancelled to save CI minutes) is not a failure
@@ -512,12 +521,21 @@ jobs:
                   for route, info in sorted(apps.items())
               )
               any_info = next(iter(apps.values()))
+              # Only the routes that are actually missing get called out --
+              # a route present in apps is known-good and says nothing here.
+              missing_warning = (
+                  f"\n⚠️ {', '.join(sorted(r.capitalize() for r in missing_routes))} "
+                  "build info didn't upload -- that build likely succeeded too, "
+                  "but its link isn't available here. Check the run logs.\n"
+                  if missing_routes else ""
+              )
               payload = {
                   "content": (
                       "🚀 **Dev Android APKs are ready for testing**\n"
                       "\n"
                       "**Download links**\n"
                       f"{links}\n"
+                      f"{missing_warning}"
                       "\n"
                       "**Build summary**\n"
                       f"Branch: `{os.environ['BRANCH_NAME']}`\n"
