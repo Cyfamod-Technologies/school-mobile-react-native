@@ -10,11 +10,8 @@ import { isAxiosError } from "axios";
 import { useEffect, type ReactNode } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
-import * as Sentry from "@sentry/react-native";
-import {
-  handleApiError,
-  isApiUnreachableError,
-} from "~/lib/utils/error-handler";
+import { handleApiError } from "~/lib/utils/error-handler";
+import { reportSilentFailure } from "~/lib/utils/error-reporting";
 
 // Extend TanStack Query meta to support the suppressGlobalError flag.
 // Set meta: { suppressGlobalError: true } on any query/mutation that handles
@@ -22,7 +19,10 @@ import {
 declare module "@tanstack/react-query" {
   interface Register {
     queryMeta: { suppressGlobalError?: boolean };
-    mutationMeta: { suppressGlobalError?: boolean };
+    // `errorTag` is Sentry-only — it labels which mutation failed in a way
+    // `handleApiError`'s toast never needs to know about, distinct from
+    // `suppressGlobalError` (which controls the toast, not the report).
+    mutationMeta: { suppressGlobalError?: boolean; errorTag?: string };
   }
 }
 
@@ -42,9 +42,10 @@ function scrubQueryKey(queryKey: readonly unknown[]): string {
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
-      if (query.meta?.suppressGlobalError) return;
-
-      // 401/403/404 are handled by the axios interceptor or are non-critical
+      // 401/403/404 are handled by the axios interceptor or are non-critical.
+      // A dead session (401) is reported once, there — right where the
+      // logout/unauthorized-modal transition actually happens — rather than
+      // once per query that happened to be in flight when it died.
       if (
         isAxiosError(error) &&
         [401, 403, 404].includes(error.response?.status ?? 0)
@@ -52,36 +53,33 @@ export const queryClient = new QueryClient({
         return;
       }
 
-      // Connectivity failures (no response reached the device at all) are the
-      // user's network, not an app or server bug — the offline banner already
-      // surfaces this, so logging it to Sentry is just noise.
-      if (isAxiosError(error) && isApiUnreachableError(error)) return;
+      // Reported regardless of `suppressGlobalError`: that flag only means a
+      // query handles its own *toast* (or has none), not that the failure is
+      // uninteresting to Sentry — the two were conflated before, which is
+      // how e.g. `useFindAccount`'s account-lookup failures went unreported.
+      // Fire-and-forget: `reportSilentFailure` only skips a report when the
+      // device is genuinely offline (checked fresh via NetInfo, not
+      // inferred from the error code alone) — see its docstring for why
+      // that's stricter than the old blanket "looks like a network error"
+      // skip.
+      void reportSilentFailure(error, {
+        tags: { type: "query_error", queryKey: scrubQueryKey(query.queryKey) },
+      });
 
-      if (!__DEV__) {
-        Sentry.captureException(error, {
-          tags: {
-            type: "query_error",
-            queryKey: scrubQueryKey(query.queryKey),
-          },
-        });
-      }
+      if (query.meta?.suppressGlobalError) return;
 
       handleApiError(error);
     },
   }),
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.suppressGlobalError) return;
-
-      if (isAxiosError(error) && isApiUnreachableError(error)) return;
-
-      if (!__DEV__) {
-        Sentry.captureException(error, {
-          tags: { type: "mutation_error" },
-        });
-      }
-      // Mutations call handleApiError in their own onError hooks —
-      // no global alert here to avoid double notifications.
+      // Reported regardless of `suppressGlobalError` — see the queryCache
+      // handler above for why. Mutations never had a global toast to guard
+      // here in the first place (they call `handleApiError` from their own
+      // `onError`), so this was previously skipping the report for nothing.
+      void reportSilentFailure(error, {
+        tags: { type: mutation.meta?.errorTag ?? "mutation_error" },
+      });
     },
   }),
   defaultOptions: {

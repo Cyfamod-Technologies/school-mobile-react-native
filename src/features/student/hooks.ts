@@ -106,6 +106,12 @@ export function useDownloadStudentResult() {
       }
       return StudentService.downloadResult(result);
     },
+    // Sentry-only label — download goes through `expo-file-system` directly
+    // (see `StudentService.downloadResult`), bypassing axios entirely, so a
+    // failure here is never a "Network Error"/timeout the shared reporter
+    // would need to second-guess against connectivity — it's a bad
+    // response, a missing cache dir, or a device-storage problem.
+    meta: { errorTag: "result_download" },
     onError: (error) => {
       handleApiError(error);
     },
@@ -122,6 +128,11 @@ export function useSaveResultToDevice() {
   return useMutation({
     mutationFn: (result: Parameters<typeof StudentService.saveToDevice>[0]) =>
       StudentService.saveToDevice(result),
+    // Sentry-only label — isolates Storage Access Framework / Documents-
+    // folder failures (permission denied, no space, an iOS sandbox quirk)
+    // from the generic "mutation_error" bucket, since these are inherently
+    // device-specific rather than backend-caused.
+    meta: { errorTag: "result_save_to_device" },
     onError: (error) => {
       handleApiError(error);
     },
@@ -136,6 +147,9 @@ export function useSaveResultToDevice() {
 export function useShareResult() {
   return useMutation({
     mutationFn: (localUri: string) => StudentService.shareResult(localUri),
+    // Sentry-only label — same reasoning as `useSaveResultToDevice`: a
+    // share-sheet failure is a device/OS condition, not a backend one.
+    meta: { errorTag: "result_share" },
     onError: (error) => {
       handleApiError(error);
     },

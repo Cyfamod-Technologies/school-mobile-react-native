@@ -5,6 +5,8 @@ import { router } from "expo-router";
 import { logger } from "~/lib/utils/logger";
 import { useUnauthorizedStore } from "~/hooks/use-unauthorized-store";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
+import { scrubPathIdentifiers } from "~/lib/config/sentry";
+import { reportSilentFailure } from "~/lib/utils/error-reporting";
 import {
   createLogId,
   debugStore,
@@ -86,10 +88,27 @@ axiosPrivate.interceptors.response.use(
     );
 
     if (status === 401) {
+      // Reported here rather than by the query/mutation caches: those skip
+      // every 401 outright ("handled by the axios interceptor"), and one
+      // dead session cascades into every in-flight request failing at once
+      // — reporting once per state transition (right here) instead of once
+      // per query keeps a forced logout from becoming N duplicate events.
+      const sessionErrorContext = {
+        extra: {
+          url: originalRequest?.url
+            ? scrubPathIdentifiers(String(originalRequest.url))
+            : undefined,
+        },
+      };
+
       if (
         message === "Token is invalid or expired" ||
         message === "Token is blacklisted"
       ) {
+        await reportSilentFailure(error, {
+          tags: { type: "session_invalidated" },
+          ...sessionErrorContext,
+        });
         await logout();
       } else if (message === "Unauthenticated." && !isLoggingOut) {
         // The backend's default guard-failure message — surfaces when a
@@ -97,6 +116,10 @@ axiosPrivate.interceptors.response.use(
         // access. Distinct from endpoints with their own 401 business-logic
         // messages (e.g. "Current password is incorrect"), which callers
         // already handle locally via handleApiError and should keep doing.
+        await reportSilentFailure(error, {
+          tags: { type: "session_unauthenticated" },
+          ...sessionErrorContext,
+        });
         useUnauthorizedStore.getState().show(message);
       }
     }
