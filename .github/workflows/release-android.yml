@@ -118,6 +118,15 @@ jobs:
         with:
           node-version: 24
 
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Validate required release secrets
         env:
           EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
@@ -262,6 +271,17 @@ jobs:
           sdkmanager --install \
             "platforms;android-36" \
             "build-tools;36.0.0"
+
+      - name: Cache Gradle dependencies
+        if: ${{ runner.environment == 'github-hosted' && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Create production env file for native build
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
