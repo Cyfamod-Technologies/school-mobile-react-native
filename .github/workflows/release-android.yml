@@ -118,8 +118,15 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: "npm"
-          cache-dependency-path: package-lock.json
+
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
 
       - name: Validate required release secrets
         env:
@@ -267,7 +274,7 @@ jobs:
             "build-tools;36.0.0"
 
       - name: Cache Gradle dependencies
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        if: ${{ runner.environment == 'github-hosted' && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: actions/cache@v4
         with:
           path: |
