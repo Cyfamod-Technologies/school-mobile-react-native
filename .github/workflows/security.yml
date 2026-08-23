@@ -44,6 +44,17 @@ jobs:
           # depth or it can only see the most recent commit.
           fetch-depth: 0
 
+      # Same root cause as the GNU-time and dev-disk-space fixes elsewhere
+      # in this repo: a self-hosted runner's filesystem isn't wiped between
+      # jobs, unlike GitHub-hosted ones. If a previous run of this action
+      # ever got cancelled or crashed mid-download, it can leave a
+      # half-written /tmp/gitleaks.tmp behind -- the installer refuses to
+      # overwrite an existing file, so every run after that fails the same
+      # way (regardless of push vs PR) until that one file is cleared.
+      # Clear it defensively before the action ever gets a chance to hit it.
+      - name: Clear stale gitleaks temp file, if any
+        run: rm -f /tmp/gitleaks.tmp
+
       - name: Run Gitleaks
         uses: gitleaks/gitleaks-action@v3
         env:
