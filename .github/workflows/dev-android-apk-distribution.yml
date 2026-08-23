@@ -371,8 +371,15 @@ jobs:
           }
           EOF
 
+      # Same class of bug fixed in release-android.yml (PR #89): this runs
+      # on every event, after "Upload APK to S3" -- the actual real work,
+      # already done and verified by this point. Without continue-on-error,
+      # a storage hiccup on this bookkeeping file alone marks the whole job
+      # "failure" even though the APK genuinely made it to S3 and was
+      # already verified downloadable.
       - name: Upload build info
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "dev-apk-info-${{ matrix.route }}"
