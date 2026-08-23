@@ -233,10 +233,9 @@ if (artifact === "aab") {
       );
     }
 
-    // Also written as a small file so the Discord notification (a separate
-    // job, which can't see this job's console output or step summary) can
-    // pick it up too — see the "Upload version-mismatch info" workflow step
-    // and the notify-release job that downloads it.
+    // Also written as a small file so the Discord notification step later
+    // in this same job can read it directly and fold it into the release
+    // message — see scripts/notify-release-discord.py's mismatch_section().
     mkdirSync(outputDirectory, { recursive: true });
     writeFileSync(
       join(outputDirectory, `version-mismatch-${route}.json`),
