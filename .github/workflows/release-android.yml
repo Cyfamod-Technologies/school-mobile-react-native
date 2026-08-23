@@ -76,6 +76,7 @@ jobs:
     # Grant write permission so the action can create a GitHub Release tag
     permissions:
       contents: write
+      actions: write # needed to delete the AAB artifact once Play publish succeeds
 
     strategy:
       fail-fast: false
@@ -93,9 +94,16 @@ jobs:
       # its own variable, resolved once here instead of repeating the
       # fallback logic at every step that needs it.
       - name: Resolve release track — ${{ matrix.route }}
+        env:
+          # Passed through env instead of interpolated directly into the
+          # script text below: this is a free-text workflow_dispatch input,
+          # and ${{ }} substitution happens before the shell ever runs, so
+          # quoting it inline doesn't protect against injection the way
+          # reading it as a real shell variable does.
+          INPUT_PLAY_STORE_TRACK: ${{ github.event.inputs.play_store_track }}
         run: |
-          if [[ -n "${{ github.event.inputs.play_store_track }}" ]]; then
-            track="${{ github.event.inputs.play_store_track }}"
+          if [[ -n "$INPUT_PLAY_STORE_TRACK" ]]; then
+            track="$INPUT_PLAY_STORE_TRACK"
           elif [[ "${{ matrix.route }}" == "staff" ]]; then
             track="${{ vars.PLAY_STORE_TRACK_STAFF }}"
           else
@@ -110,8 +118,15 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: "npm"
-          cache-dependency-path: package-lock.json
+
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
 
       - name: Validate required release secrets
         env:
@@ -259,13 +274,13 @@ jobs:
             "build-tools;36.0.0"
 
       - name: Cache Gradle dependencies
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        if: ${{ runner.environment == 'github-hosted' && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
@@ -428,21 +443,39 @@ jobs:
           echo "Top CPU processes after ${{ matrix.route }} build:"
           ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
 
+      # Kept only as a short bridge in case "Publish to Google Play Console"
+      # below fails partway -- lets someone re-upload without a full
+      # rebuild. Not a long-term archive: once publish succeeds, Google
+      # Play Console itself permanently retains this exact bundle, so the
+      # "Delete AAB artifact after successful publish" step below removes
+      # this copy right away instead of leaving it to expire on its own.
+      # retention-days is only a fallback in case that delete step doesn't
+      # run (e.g. publish never reached, preflight-only runs).
+      # continue-on-error: this is a convenience backup, not the release
+      # itself -- "Publish to Google Play Console" below reads the AAB
+      # straight off local disk and never touches this. A GitHub storage
+      # hiccup here (quota, an outage, anything) must never be able to
+      # block the actual publish over a copy that was only ever a bonus.
       - name: Upload AAB artifact to GitHub
+        id: upload_aab
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "cyfamod-${{ matrix.route }}-release-aab-${{ github.sha }}"
           path: local-builds/android/**/*.aab
-          retention-days: 30
+          retention-days: 7
 
       # Only exists if scripts/build-android.mjs detected the docs/releases
       # filename doesn't match the versionCode Play actually required. The
       # notify-release job (a separate job, with no visibility into this
       # job's logs) downloads these to fold the mismatch into the Discord
       # message so it's not something only visible to whoever reads Actions.
+      # Same reasoning as above: never let this block the real publish step.
       - name: Upload version-mismatch info — ${{ matrix.route }}
+        id: upload_version_mismatch
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "version-mismatch-${{ matrix.route }}"
@@ -460,6 +493,22 @@ jobs:
           tracks: ${{ env.TRACK }}
           status: completed
           whatsNewDirectory: docs/releases/${{ matrix.route }}/
+
+      # Play Console now holds this exact bundle permanently -- our copy
+      # was only ever a bridge for a failed-publish retry, so it has no
+      # further purpose once publish succeeds. Deleting it here, instead
+      # of waiting out retention-days, is what actually keeps this from
+      # piling up in Actions storage build after build.
+      # || true, matching the same delete pattern in cleanup-actions-caches.yml:
+      # a transient failure here (a flaky API call, the artifact already gone)
+      # must not fail this step, or a real, successful Play publish would get
+      # reported as a failed release over nothing but storage housekeeping.
+      - name: Delete AAB artifact after successful publish
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true && steps.upload_aab.outputs.artifact-id != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.upload_aab.outputs.artifact-id }}" || true
 
       # needs.release-android.result on the whole matrix job is "failure" if
       # EITHER app failed, even when the other succeeded -- that's what
@@ -482,11 +531,20 @@ jobs:
         if: failure()
         run: echo "ROUTE_RESULT=failure" >> "$GITHUB_ENV"
 
+      # backupWarnings folds in the outcome of the two continue-on-error
+      # backup uploads above (AAB, version-mismatch) -- "outcome" is the
+      # step's real pass/fail, unaffected by continue-on-error, unlike
+      # "conclusion" which continue-on-error forces to success. This is
+      # what lets a failed backup surface as a visible ⚠️ in Discord and
+      # the job summary below, instead of vanishing silently.
       - name: Write release result — ${{ matrix.route }}
         if: always()
         run: |
           mkdir -p local-builds/android
-          printf '{"route":"%s","track":"%s","result":"%s","elapsed":"%s","maxRss":"%s","cpuCores":"%s","memoryTotal":"%s","diskAvailable":"%s"}\n' \
+          warnings=""
+          [ "${{ steps.upload_aab.outcome }}" = "failure" ] && warnings="${warnings}AAB backup upload failed; "
+          [ "${{ steps.upload_version_mismatch.outcome }}" = "failure" ] && warnings="${warnings}version-mismatch backup upload failed; "
+          printf '{"route":"%s","track":"%s","result":"%s","elapsed":"%s","maxRss":"%s","cpuCores":"%s","memoryTotal":"%s","diskAvailable":"%s","backupWarnings":"%s"}\n' \
             "${{ matrix.route }}" \
             "$TRACK" \
             "${ROUTE_RESULT:-cancelled}" \
@@ -495,10 +553,24 @@ jobs:
             "${{ steps.runner_resources.outputs.cpu_cores || 'unavailable' }}" \
             "${{ steps.runner_resources.outputs.memory_total || 'unavailable' }}" \
             "${{ steps.runner_resources.outputs.disk_available || 'unavailable' }}" \
+            "$warnings" \
             > "local-builds/android/release-track-${{ matrix.route }}.json"
 
+          if [ -n "$warnings" ]; then
+            echo "### ⚠️ Backup upload warning — ${{ matrix.route }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "$warnings (the release itself was unaffected — these are bookkeeping copies only)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # This runs on every event (always()), including plain PR preflight
+      # checks -- so it's the step that was actually failing on every PR
+      # check this week, not the two above. And it sits AFTER "Publish to
+      # Google Play Console", so without continue-on-error, a real
+      # successful production release could get reported as "failure" over
+      # a storage hiccup on this bookkeeping upload, after the app was
+      # already live.
       - name: Upload release result — ${{ matrix.route }}
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "release-track-${{ matrix.route }}"
@@ -621,6 +693,15 @@ jobs:
                           percent = round(peak_mib / total_mib * 100)
                           memory_part = f"{max_rss} ({percent}% of {memory_total})"
                   line += f"\n   Build time: {elapsed} | Peak memory: {memory_part}"
+
+              # continue-on-error keeps a failed backup upload from taking
+              # the whole release down, but that means it fails silently
+              # unless something surfaces it -- this is that something.
+              # The release itself (icon/result above) is never affected by
+              # this warning; it only ever reflects the backup copies.
+              backup_warnings = info.get("backupWarnings", "").strip()
+              if backup_warnings:
+                  line += f"\n   ⚠️ {backup_warnings}"
 
               return line
 

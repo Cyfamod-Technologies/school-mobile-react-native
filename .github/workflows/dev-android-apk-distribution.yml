@@ -132,8 +132,15 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: "npm"
-          cache-dependency-path: package-lock.json
+
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@v5
@@ -151,12 +158,13 @@ jobs:
             "build-tools;36.0.0"
 
       - name: Cache Gradle dependencies
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
@@ -363,8 +371,15 @@ jobs:
           }
           EOF
 
+      # Same class of bug fixed in release-android.yml (PR #89): this runs
+      # on every event, after "Upload APK to S3" -- the actual real work,
+      # already done and verified by this point. Without continue-on-error,
+      # a storage hiccup on this bookkeeping file alone marks the whole job
+      # "failure" even though the APK genuinely made it to S3 and was
+      # already verified downloadable.
       - name: Upload build info
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "dev-apk-info-${{ matrix.route }}"

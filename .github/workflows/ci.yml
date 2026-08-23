@@ -53,8 +53,15 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: "npm"
-          cache-dependency-path: package-lock.json
+
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
 
       - name: Install dependencies
         run: npm ci
@@ -109,8 +116,15 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: "npm"
-          cache-dependency-path: package-lock.json
+
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@v5
@@ -128,12 +142,13 @@ jobs:
             "build-tools;36.0.0"
 
       - name: Cache Gradle dependencies
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
@@ -162,10 +177,17 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
           SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+          # Passed through env instead of interpolated directly into the
+          # script text below: ${{ }} substitution happens before the shell
+          # ever runs, so quoting the input inline doesn't protect against
+          # injection the way reading it as a real shell variable does -
+          # this runs on our own self-hosted runner, not a throwaway one.
+          BUILD_ROUTE: ${{ github.event.inputs.route }}
+          BUILD_ARTIFACT: ${{ github.event.inputs.artifact }}
         run: |
           node scripts/build-android.mjs \
-            "${{ github.event.inputs.route }}" \
-            "${{ github.event.inputs.artifact }}"
+            "$BUILD_ROUTE" \
+            "$BUILD_ARTIFACT"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
