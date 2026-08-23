@@ -356,7 +356,7 @@ jobs:
       # this week: a storage-quota hiccup on the small relay file made a
       # genuinely successful build (S3 upload verified above) get reported
       # as "failed", or silently drop one app's link from a combined
-      # message (see notes/storage_quota_crisis_2026-08.md, PRs #89/#92).
+      # message (same class of bug as PRs #89/#92).
       # Posting from here means there's nothing to relay -- this step has
       # 100% of what it needs already, locally, so this specific class of
       # bug can't happen again. Trade-off: staff and student now post as
