@@ -3,7 +3,7 @@
 (staff or student). Called directly from dev-android-apk-distribution.yml
 -- each build job posts its own result, so there's nothing to relay
 between jobs, and nothing here can go missing the way the old artifact
-relay could (see notes/storage_quota_crisis_2026-08.md, PRs #89/#92/#93).
+relay could (same class of bug as PRs #89/#92/#93).
 
 NOTIFY_MODE selects which of the three messages to build: success,
 failure, or cancelled. A failure to actually reach Discord (a webhook
