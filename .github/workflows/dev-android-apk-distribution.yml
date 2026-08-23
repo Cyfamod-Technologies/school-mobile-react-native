@@ -350,7 +350,6 @@ jobs:
           APK_URL: ${{ steps.s3.outputs.url }}
         run: curl --fail --location --head "$APK_URL"
 
-
       # Each matrix leg now announces its own result directly -- no relay
       # through a downloaded artifact or job output to a separate "notify"
       # job. That relay was the actual root cause of an entire class of bug
