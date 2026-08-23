@@ -350,6 +350,7 @@ jobs:
           APK_URL: ${{ steps.s3.outputs.url }}
         run: curl --fail --location --head "$APK_URL"
 
+
       # Each matrix leg now announces its own result directly -- no relay
       # through a downloaded artifact or job output to a separate "notify"
       # job. That relay was the actual root cause of an entire class of bug
@@ -361,12 +362,25 @@ jobs:
       # 100% of what it needs already, locally, so this specific class of
       # bug can't happen again. Trade-off: staff and student now post as
       # two separate Discord messages instead of one combined one. Both
-      # carry the same "Build `<short sha>`" tag so they're still visibly
+      # carry the same "Build <short sha>" tag so they're still visibly
       # one build at a glance, without needing a real thread.
+      #
+      # continue-on-error on all three: a Discord webhook hiccup must never
+      # be able to fail this job -- the real build and S3 upload already
+      # succeeded by this point, and this step is announcement only. Found
+      # missing in code review before merge; without it, this would have
+      # reintroduced the exact class of bug this PR exists to remove, just
+      # relocated into this job instead of the old separate "notify" job.
+      #
+      # All three share scripts/notify-dev-apk-discord.py rather than each
+      # embedding its own ~40-line copy of the same request/error-handling
+      # code -- also a code-review finding on the first version of this PR.
       - name: Notify Discord — success
         if: success()
+        continue-on-error: true
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: success
           ROUTE: ${{ matrix.route }}
           BRANCH_NAME: ${{ github.ref_name }}
           SHORT_SHA: ${{ github.sha }}
@@ -376,138 +390,18 @@ jobs:
           CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
           MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
           DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
-        run: |
-          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
-            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
-            exit 0
-          fi
-
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          import urllib.error
-          import urllib.request
-
-          def parse_mib(value):
-              # Accepts values like "362MiB", "7.8Gi", "7.8G" -- returns None
-              # (rather than raising) for anything unparseable, so a stat we
-              # can't relate to anything just gets omitted, not crash the
-              # whole notification.
-              match = re.match(r"([\d.]+)\s*([GgMm])i?B?$", value.strip())
-              if not match:
-                  return None
-              amount, unit = float(match.group(1)), match.group(2).upper()
-              return amount * 1024 if unit == "G" else amount
-
-          route = os.environ["ROUTE"].capitalize()
-          short_sha = os.environ["SHORT_SHA"][:7]
-          run_url = (
-              f"{os.environ['GITHUB_SERVER_URL']}/"
-              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
-              f"{os.environ['GITHUB_RUN_ID']}"
-          )
-
-          max_rss = os.environ.get("MAX_RSS") or "unavailable"
-          memory_total = os.environ.get("MEMORY_TOTAL") or "unavailable"
-          memory_part = max_rss
-          if max_rss != "unavailable" and memory_total != "unavailable":
-              peak_mib = parse_mib(max_rss)
-              total_mib = parse_mib(memory_total)
-              if peak_mib is not None and total_mib:
-                  percent = round(peak_mib / total_mib * 100)
-                  memory_part = f"{max_rss} ({percent}% of {memory_total})"
-
-          payload = {
-              "content": (
-                  f"📦 Build `{short_sha}` — {route}\n"
-                  "🚀 **Dev Android APK ready for testing**\n"
-                  "\n"
-                  f"**{route} APK:** {os.environ['APK_URL']}\n"
-                  "\n"
-                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                  f"Runner: `self-hosted` "
-                  f"({os.environ.get('CPU_CORES') or 'unavailable'} CPU cores, "
-                  f"{memory_total} RAM)\n"
-                  f"Build time: {os.environ.get('ELAPSED') or 'unavailable'} | "
-                  f"Peak memory: {memory_part}\n"
-                  f"Disk available before build: "
-                  f"{os.environ.get('DISK_AVAILABLE') or 'unavailable'}\n"
-                  f"Run logs: {run_url}"
-              )
-          }
-
-          request = urllib.request.Request(
-              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Cyfamod-Build-Bot/1.0",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=20) as response:
-                  if response.status >= 300:
-                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
-          except urllib.error.HTTPError as error:
-              body = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
-          PY
+        run: python3 scripts/notify-dev-apk-discord.py
 
       - name: Notify Discord — failure
         if: failure()
+        continue-on-error: true
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: failure
           ROUTE: ${{ matrix.route }}
           BRANCH_NAME: ${{ github.ref_name }}
           SHORT_SHA: ${{ github.sha }}
-        run: |
-          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
-            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
-            exit 0
-          fi
-
-          python3 - <<'PY'
-          import json
-          import os
-          import urllib.error
-          import urllib.request
-
-          route = os.environ["ROUTE"].capitalize()
-          short_sha = os.environ["SHORT_SHA"][:7]
-          run_url = (
-              f"{os.environ['GITHUB_SERVER_URL']}/"
-              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
-              f"{os.environ['GITHUB_RUN_ID']}"
-          )
-          payload = {
-              "content": (
-                  f"📦 Build `{short_sha}` — {route}\n"
-                  "🚨 **Dev Android APK build failed**\n"
-                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                  f"Run logs: {run_url}\n"
-                  "Please check the failed step before sharing this APK."
-              )
-          }
-
-          request = urllib.request.Request(
-              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Cyfamod-Build-Bot/1.0",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=20) as response:
-                  if response.status >= 300:
-                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
-          except urllib.error.HTTPError as error:
-              body = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
-          PY
+        run: python3 scripts/notify-dev-apk-discord.py
 
       # A deliberately cancelled leg (e.g. superseded by a newer push) is
       # not a failure -- treating it as one reads as "something broke" when
@@ -515,57 +409,14 @@ jobs:
       # branch.
       - name: Notify Discord — cancelled
         if: cancelled()
+        continue-on-error: true
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: cancelled
           ROUTE: ${{ matrix.route }}
           BRANCH_NAME: ${{ github.ref_name }}
           SHORT_SHA: ${{ github.sha }}
-        run: |
-          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
-            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
-            exit 0
-          fi
-
-          python3 - <<'PY'
-          import json
-          import os
-          import urllib.error
-          import urllib.request
-
-          route = os.environ["ROUTE"].capitalize()
-          short_sha = os.environ["SHORT_SHA"][:7]
-          run_url = (
-              f"{os.environ['GITHUB_SERVER_URL']}/"
-              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
-              f"{os.environ['GITHUB_RUN_ID']}"
-          )
-          payload = {
-              "content": (
-                  f"📦 Build `{short_sha}` — {route}\n"
-                  "⏹️ **Dev Android APK build cancelled**\n"
-                  f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-                  f"Run logs: {run_url}\n"
-                  "This run was deliberately cancelled -- nothing failed."
-              )
-          }
-
-          request = urllib.request.Request(
-              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Cyfamod-Build-Bot/1.0",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=20) as response:
-                  if response.status >= 300:
-                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
-          except urllib.error.HTTPError as error:
-              body = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
-          PY
+        run: python3 scripts/notify-dev-apk-discord.py
 
   notify-existing-apks:
     name: "Notify Discord for existing S3 APKs"
