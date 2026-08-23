@@ -451,9 +451,15 @@ jobs:
       # this copy right away instead of leaving it to expire on its own.
       # retention-days is only a fallback in case that delete step doesn't
       # run (e.g. publish never reached, preflight-only runs).
+      # continue-on-error: this is a convenience backup, not the release
+      # itself -- "Publish to Google Play Console" below reads the AAB
+      # straight off local disk and never touches this. A GitHub storage
+      # hiccup here (quota, an outage, anything) must never be able to
+      # block the actual publish over a copy that was only ever a bonus.
       - name: Upload AAB artifact to GitHub
         id: upload_aab
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "cyfamod-${{ matrix.route }}-release-aab-${{ github.sha }}"
@@ -465,8 +471,10 @@ jobs:
       # notify-release job (a separate job, with no visibility into this
       # job's logs) downloads these to fold the mismatch into the Discord
       # message so it's not something only visible to whoever reads Actions.
+      # Same reasoning as above: never let this block the real publish step.
       - name: Upload version-mismatch info — ${{ matrix.route }}
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: "version-mismatch-${{ matrix.route }}"
