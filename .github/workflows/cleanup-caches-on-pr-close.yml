@@ -30,7 +30,7 @@ permissions:
 jobs:
   cleanup:
     name: Delete this PR's caches
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     steps:
       - name: Delete caches scoped to this PR
         env:
