@@ -30,16 +30,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Staff and student each get their own runner -- previously both built
-  # sequentially on ONE shared machine, which meant Metro's on-disk bundler
-  # cache (which staff's build populates first) could be reused for
-  # student's build right after, even though EXPO_PUBLIC_ROUTE had changed.
-  # metro.config.js and src/lib/colors.ts both key their output off that env
-  # var, but neither is part of Metro's cache key, so student's build could
-  # silently inherit staff's already-bundled styles: correct student screens
-  # (native, baked from app.config.ts) with staff's purple still showing in
-  # the UI. Separate runners share no disk and no cache, so this can't
-  # happen -- the same reason the Play Store release pipeline never could.
+  # This comment used to claim staff and student "each get their own
+  # runner" and that this was why a Metro cache leak between them "can't
+  # happen." That was never actually true -- this org has exactly one
+  # self-hosted runner, so both matrix legs always ran sequentially on the
+  # same machine, sharing the same disk and the same Metro cache. Because
+  # metro.config.js never made EXPO_PUBLIC_ROUTE part of Metro's cache key,
+  # this shipped a real production bug: both apps showing staff's screens,
+  # since staff builds first and Metro had no reason to invalidate anything
+  # for the student build after it. Fixed at the actual source --
+  # metro.config.js now sets cacheVersion to the route, so a route switch
+  # can never again silently reuse another route's bundle, regardless of
+  # how many runners this ever ends up on.
   build-and-upload:
     name: "Build ${{ matrix.route }} APK, upload to S3"
     # Always our self-hosted runner -- this workflow was the actual source
