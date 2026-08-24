@@ -16,6 +16,7 @@ ios/
 # .env; supplied locally and via `eas secret:create --type file` for CI.
 # See docs/plan/student-push-notifications-spec.md.
 google-services.json
+GoogleService-Info.plist
 
 # Environment variables
 .env

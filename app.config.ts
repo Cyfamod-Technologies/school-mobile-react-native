@@ -159,26 +159,45 @@ const sentryPlugin: NonNullable<ExpoConfig["plugins"]> = SENTRY_UPLOAD_ENABLED
   : [];
 
 // Student-only: push notifications aren't part of the Staff app, and the
-// Firebase project only has Android apps registered for the Student
-// package (com.cyfamod.student, plus its .dev/.preview build-profile
-// suffixes) — pointing a Staff build at this file would reference a
-// package Firebase doesn't know about.
+// Firebase project only registers apps for the Student package — pointing a
+// Staff build at either config file would reference a bundle/package
+// Firebase doesn't know about.
 //
-// `GOOGLE_SERVICES_JSON` is how an EAS cloud build gets this file at all —
-// the file itself is gitignored (see docs/setup.md), so a clean EAS
-// checkout has no local copy for the fallback path to find. EAS mounts a
-// file-type env var by handing back the path to it at build time, so this
-// env var — when set — always wins over the local path.
+// Each platform is gated on its own config file existing, so iOS can be
+// added (or fail to be added) without disturbing Android. A missing file is
+// a warning, never an error: a build that can't do push still has to build.
+//
+// `GOOGLE_SERVICES_JSON` / `GOOGLE_SERVICE_INFO_PLIST` are how an EAS cloud
+// build gets these files at all — both are gitignored (see docs/setup.md),
+// so a clean EAS checkout has no local copy for the fallback path to find.
+// EAS mounts a file-type env var by handing back the path to it at build
+// time, so these env vars — when set — always win over the local path.
 const GOOGLE_SERVICES_FILE =
   process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json";
-const FCM_ENABLED = ROUTE === "student" && existsSync(GOOGLE_SERVICES_FILE);
+const GOOGLE_SERVICE_INFO_PLIST =
+  process.env.GOOGLE_SERVICE_INFO_PLIST ?? "./GoogleService-Info.plist";
 
-if (ROUTE === "student" && !FCM_ENABLED) {
+const ANDROID_FCM_ENABLED =
+  ROUTE === "student" && existsSync(GOOGLE_SERVICES_FILE);
+const IOS_FCM_ENABLED =
+  ROUTE === "student" && existsSync(GOOGLE_SERVICE_INFO_PLIST);
+const FCM_ENABLED = ANDROID_FCM_ENABLED || IOS_FCM_ENABLED;
+
+if (ROUTE === "student" && !ANDROID_FCM_ENABLED) {
   console.warn(
-    `[fcm] ${GOOGLE_SERVICES_FILE} not found — building without push ` +
+    `[fcm] ${GOOGLE_SERVICES_FILE} not found — building without Android push ` +
       "notifications. Locally: get it from Firebase console → Project " +
       "settings → your Android app, and place it at the repo root. In " +
       "EAS: set the GOOGLE_SERVICES_JSON file-type env var — see docs/setup.md.",
+  );
+}
+
+if (ROUTE === "student" && !IOS_FCM_ENABLED) {
+  console.warn(
+    `[fcm] ${GOOGLE_SERVICE_INFO_PLIST} not found — building without iOS push ` +
+      "notifications. Locally: get it from Firebase console → Project " +
+      "settings → your iOS app, and place it at the repo root. In EAS: set " +
+      "the GOOGLE_SERVICE_INFO_PLIST file-type env var — see docs/setup.md.",
   );
 }
 
@@ -191,9 +210,31 @@ const notificationsPlugin: NonNullable<ExpoConfig["plugins"]> = FCM_ENABLED
           // falls back to the app icon un-tinted, which reads worse than a
           // proper small-status-bar icon but is not incorrect. Revisit once
           // a 24dp white-on-transparent asset exists.
+          //
+          // `mode` writes the `aps-environment` entitlement. It defaults to
+          // `"development"` in the plugin, which is the sandbox APNs
+          // environment — a production/TestFlight build carrying it gets
+          // every push dropped silently by Apple, with no error anywhere.
+          // Tied to the build variant rather than hardcoded so a dev build
+          // still lands in the sandbox where its tokens actually resolve.
+          mode: IS_DEV ? "development" : "production",
         },
       ],
     ]
+  : [];
+
+// iOS delivery goes through Firebase, not straight to APNs: the backend's
+// `FcmClient` posts to FCM v1 and only accepts an FCM registration token in
+// `message.token`. `expo-notifications`' own `getDevicePushTokenAsync()`
+// returns a raw *APNs* token on iOS, which that endpoint rejects — so the
+// Firebase iOS SDK has to be in the build to mint an FCM token that
+// Firebase can map back to APNs on delivery. Android needs none of this:
+// its `getDevicePushTokenAsync()` is already an FCM token.
+//
+// Android-only builds deliberately don't pull the plugin in, so nothing
+// about the existing Android pipeline changes shape.
+const firebasePlugin: NonNullable<ExpoConfig["plugins"]> = IOS_FCM_ENABLED
+  ? ["@react-native-firebase/app"]
   : [];
 
 const getUniqueIdentifier = () => {
@@ -240,6 +281,9 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         UIFileSharingEnabled: true,
         LSSupportsOpeningDocumentsInPlace: true,
       },
+      ...(IOS_FCM_ENABLED
+        ? { googleServicesFile: GOOGLE_SERVICE_INFO_PLIST }
+        : {}),
     },
     android: {
       package: getUniqueIdentifier(),
@@ -269,6 +313,14 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           ios: {
             deploymentTarget: "16.0",
             newArchEnabled: true,
+            // The Firebase iOS SDK ships as static frameworks and its pods
+            // don't build under the default dynamic-framework linkage —
+            // this is the linkage `@react-native-firebase/app` documents
+            // for Expo projects. Applied only when the iOS Firebase config
+            // is actually present, so an Android-only build keeps the
+            // stock CocoaPods setup rather than inheriting a constraint it
+            // has no use for.
+            ...(IOS_FCM_ENABLED ? { useFrameworks: "static" as const } : {}),
           },
           android: {
             minSdkVersion: 24,
@@ -294,6 +346,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       ],
       "expo-asset",
       ...sentryPlugin,
+      ...firebasePlugin,
       ...notificationsPlugin,
     ],
     experiments: {
@@ -323,6 +376,17 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         android: `https://play.google.com/store/apps/details?id=${BUNDLE_ID}`,
       },
       eas: { projectId: PROJECT_ID },
+      // Whether *this binary* was built with the Firebase config each
+      // platform needs to obtain a push token at all. Resolved here because
+      // it is a build-time fact the bundle cannot otherwise see: the app
+      // can check permission and hardware at runtime, but not whether a
+      // `google-services.json` was present on the machine that built it.
+      //
+      // Read by `src/lib/config/features.ts`. Without it, a Student build
+      // shipped without one of these files would show the student a
+      // "Turn on push notifications" button that spends the OS permission
+      // prompt and then can never fetch a token.
+      push: { android: ANDROID_FCM_ENABLED, ios: IOS_FCM_ENABLED },
     },
     updates: { url: `https://u.expo.dev/${PROJECT_ID}` },
     runtimeVersion: {
