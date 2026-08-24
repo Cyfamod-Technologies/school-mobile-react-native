@@ -6,9 +6,15 @@ import { router } from "expo-router";
 import { queryClient } from "~/providers/tanstack-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
 import { getOrCreateDeviceId } from "~/lib/device-id";
-import { isNotificationsEnabled } from "~/lib/config/features";
+import {
+  isNotificationsEnabled,
+  pushBuildSupport,
+} from "~/lib/config/features";
 import { useAuthStore } from "~/hooks/use-auth-store";
-import { reportSilentFailure } from "~/lib/utils/error-reporting";
+import {
+  reportSilentFailure,
+  reportSilentIssue,
+} from "~/lib/utils/error-reporting";
 import NotificationService from "./api";
 
 /** Matches the channel the backend already targets — `FcmClient::send` sets
@@ -65,16 +71,23 @@ function canUsePush(): boolean {
 
 /**
  * Whether this build can actually *register* for push, as opposed to merely
- * display a notification it was handed. Android-only for now:
- * `getDevicePushTokenAsync` returns an APNs device token on iOS, and the
- * backend's `FcmClient` posts whatever it is given to FCM v1's `token`
- * field — which only accepts FCM registration tokens and rejects an APNs
- * one on every send. iOS push needs either a Firebase iOS app plus
- * `@react-native-firebase/messaging` (so the token is an FCM one Firebase
- * can map to APNs) or a direct APNs sender on the backend; until one of
- * those exists, registering from iOS would only write device rows nothing
- * can ever be delivered to. See
- * docs/plan/student-push-notifications-spec.md.
+ * display a notification it was handed.
+ *
+ * Both platforms deliver through FCM, because the backend's `FcmClient`
+ * posts to FCM v1 and its `token` field only accepts FCM registration
+ * tokens. Android's `getDevicePushTokenAsync` already returns one. iOS's
+ * returns a raw *APNs* token, which that endpoint rejects — so iOS goes
+ * through the Firebase iOS SDK instead (see `getDevicePushToken`), which
+ * mints an FCM token Firebase maps back to APNs at delivery time. The
+ * backend needs no change for either: it already sends an `apns` block
+ * alongside the `android` one.
+ *
+ * Gated per-platform on `pushBuildSupport`, because the SDK alone isn't
+ * enough — the matching Firebase config file has to have been present at
+ * build time. A build without it can never fetch a token, and must not
+ * offer a permission prompt it can't act on. iOS shows that dialog exactly
+ * once for the app's lifetime; spending it on a build that cannot register
+ * is unrecoverable without a trip to Settings.
  *
  * Also the single gate for `EXPO_PUBLIC_ENABLE_NOTIFICATIONS` on this side
  * of the feature — with it off, `getPushPermissionState` reports
@@ -84,7 +97,41 @@ function canUsePush(): boolean {
  * fetching.
  */
 function canRegisterForPush(): boolean {
-  return canUsePush() && Platform.OS === "android" && isNotificationsEnabled;
+  if (!canUsePush() || !isNotificationsEnabled) return false;
+  if (Platform.OS === "ios") return pushBuildSupport.ios;
+  if (Platform.OS === "android") return pushBuildSupport.android;
+  return false;
+}
+
+/**
+ * The raw facts behind `canRegisterForPush`, for a caller that needs to
+ * explain a negative rather than just obey it.
+ *
+ * `"unsupported"` collapses several very different situations: a simulator
+ * (benign, expected in development), the kill switch being off (deliberate),
+ * and a *shipped build that was compiled without its Firebase config*
+ * (a release defect — push is dead for every user of that binary, and
+ * nothing at runtime would otherwise say so). Only the caller has the
+ * context to tell which of those is worth an alert, so this reports the
+ * inputs rather than a verdict.
+ */
+export function getPushDiagnostics(): {
+  platform: string;
+  isDevice: boolean;
+  notificationsEnabled: boolean;
+  buildSupportsPush: boolean;
+} {
+  return {
+    platform: Platform.OS,
+    isDevice: Device.isDevice,
+    notificationsEnabled: isNotificationsEnabled,
+    buildSupportsPush:
+      Platform.OS === "ios"
+        ? pushBuildSupport.ios
+        : Platform.OS === "android"
+          ? pushBuildSupport.android
+          : false,
+  };
 }
 
 /** Idempotent — safe to call on every app start, not just once ever. */
@@ -120,12 +167,28 @@ export function configureForegroundHandler(): void {
 
 /**
  * `"unavailable"` covers every case where asking would be pointless — web,
- * a simulator, or iOS (see `canRegisterForPush`). `"denied"` specifically
- * means the OS will no longer show the dialog, so the only way forward is
- * Settings; `"undetermined"` means asking will actually prompt.
+ * a simulator, the kill switch being off, or a build that shipped without
+ * the Firebase config its platform needs (see `canRegisterForPush`).
+ * `"denied"` specifically means the OS will no longer show the dialog, so
+ * the only way forward is Settings; `"undetermined"` means asking will
+ * actually prompt.
  */
 export type PushPermissionState =
   "granted" | "undetermined" | "denied" | "unavailable";
+
+/**
+ * Why a registration attempt ended the way it did.
+ *
+ * Registration is best-effort and silent, which is correct for the student
+ * but leaves nobody able to tell "push is off because they never opted in"
+ * apart from "push is off because it is broken." The two benign outcomes
+ * (`"unsupported"`, `"permission_missing"`) are ordinary states; the two
+ * failures (`"no_token"`, `"failed"`) mean a student who *asked* for push
+ * will silently never receive one. `PushNotificationBootstrap` is what
+ * turns that distinction into a Sentry alert.
+ */
+export type PushRegistrationOutcome =
+  "registered" | "unsupported" | "permission_missing" | "no_token" | "failed";
 
 /** Reads the current permission state without ever prompting — this is what
  * decides whether the app may register silently or has to ask first. */
@@ -168,24 +231,85 @@ export async function requestPushPermission(): Promise<PushPermissionState> {
   await Notifications.requestPermissionsAsync();
 
   const state = await getPushPermissionState();
-  if (state === "granted") await registerCurrentDevice();
+  if (state !== "granted") return state;
+
+  const outcome = await registerCurrentDevice();
+
+  // The one path where the student has explicitly asked for push. A silent
+  // failure here is the worst version of it: they tapped the button, saw
+  // the card disappear, and will conclude push is on when it never will be.
+  // Reported separately from the app-start attempt because the two carry
+  // very different weight — this one has a person waiting on it.
+  if (outcome !== "registered") {
+    reportSilentIssue("Push registration failed after an explicit opt-in", {
+      tags: { type: "push_opt_in_failed" },
+      extra: { ...getPushDiagnostics(), outcome },
+      level: "error",
+    });
+  }
+
   return state;
 }
 
-/** The raw FCM/APNs token — `FcmClient` on the backend posts straight to
- * `fcm.googleapis.com/v1/...` with whatever token it's given, so this must
- * stay `getDevicePushTokenAsync`, never `getExpoPushTokenAsync` (which
- * returns an `ExponentPushToken[...]` string meant for Expo's own relay
- * service and that FCM has no way to deliver to). */
+/**
+ * The Firebase iOS SDK, loaded only when iOS actually needs it.
+ *
+ * Deliberately a dynamic import rather than a top-level one. `push.ts` is
+ * reachable from `src/features/auth/hooks.ts` (`unregisterCurrentDevice` on
+ * logout), which is shared code — so the *Staff* bundle imports this module
+ * too, on both platforms. Staff has no Firebase config of any kind, and
+ * `@react-native-firebase/app` touches its native module at import time; a
+ * static import would run that on every Staff launch to serve a branch
+ * Staff never takes. Keeping it lazy means the module is only ever
+ * evaluated inside the one branch that has a configured Firebase app.
+ */
+async function getIosFcmToken(): Promise<string | null> {
+  const { default: messaging } =
+    await import("@react-native-firebase/messaging");
+
+  // Getting an FCM token requires the device to hold an APNs token first;
+  // Firebase maps one to the other. Auto-registration is the default, so
+  // this is normally already true — it's called explicitly for the case
+  // where it isn't, since `getToken()` throws rather than waits.
+  if (!messaging().isDeviceRegisteredForRemoteMessages) {
+    await messaging().registerDeviceForRemoteMessages();
+  }
+
+  const token = await messaging().getToken();
+  return token || null;
+}
+
+/** The raw FCM registration token. `FcmClient` on the backend posts straight
+ * to `fcm.googleapis.com/v1/...` with whatever token it's given, so this must
+ * never return an `ExponentPushToken[...]` (Expo's own relay format, which
+ * FCM cannot deliver to) or a bare APNs token (which FCM v1 rejects).
+ *
+ * Android's `getDevicePushTokenAsync` is already an FCM token. iOS's is an
+ * APNs token, so it goes through Firebase instead — see `getIosFcmToken`. */
 async function getDevicePushToken(): Promise<string | null> {
   try {
+    if (Platform.OS === "ios") return await getIosFcmToken();
+
     const token = await Notifications.getDevicePushTokenAsync();
     return typeof token.data === "string" ? token.data : null;
-  } catch {
-    // Genuinely expected on an emulator without Google Play services, or if
-    // the native Firebase config is missing/mismatched for this build — see
-    // `canUsePush`'s Device.isDevice check for the former; the latter is a
-    // build-time problem this function can't recover from at runtime.
+  } catch (error) {
+    // Expected on an emulator without Google Play services (see
+    // `canUsePush`'s Device.isDevice check) and on an iOS device that has
+    // no APNs connectivity yet. Not expected once `canRegisterForPush` has
+    // already confirmed a real device, a granted permission, and a build
+    // that shipped the Firebase config — at that point a null token is the
+    // silent-breakage case this reports rather than swallows, because
+    // nothing else in the chain will ever produce an error to notice.
+    await reportSilentFailure(error, {
+      tags: { type: "push_token_fetch_failed" },
+      extra: {
+        platform: Platform.OS,
+        buildSupportsPush:
+          Platform.OS === "ios"
+            ? pushBuildSupport.ios
+            : pushBuildSupport.android,
+      },
+    });
     return null;
   }
 }
@@ -237,11 +361,11 @@ let isUnregistering = false;
  * where permission has *already* been granted, and swallows every failure
  * rather than surfacing one over whatever the student is looking at.
  */
-export async function registerDeviceToken(token: string): Promise<void> {
-  if (!canRegisterForPush() || isUnregistering) return;
+export async function registerDeviceToken(token: string): Promise<boolean> {
+  if (!canRegisterForPush() || isUnregistering) return false;
 
   try {
-    if ((await getPushPermissionState()) !== "granted") return;
+    if ((await getPushPermissionState()) !== "granted") return false;
 
     lastKnownToken = token;
 
@@ -250,8 +374,9 @@ export async function registerDeviceToken(token: string): Promise<void> {
     const key = `${token}|${deviceId}|${appVersion}`;
 
     // Already registered these exact values in this run — the server would
-    // upsert the same row back onto itself.
-    if (key === lastRegisteredKey) return;
+    // upsert the same row back onto itself. Reported as success: the device
+    // *is* registered, this call simply had nothing left to do.
+    if (key === lastRegisteredKey) return true;
 
     // No `await` between this check and the assignment below, so two callers
     // racing on the same key can never both start a request.
@@ -275,6 +400,7 @@ export async function registerDeviceToken(token: string): Promise<void> {
     }
 
     await inFlightRegistration;
+    return true;
   } catch (error) {
     // Best-effort — a failed registration leaves `lastRegisteredKey` unset,
     // so the next app start (or token event) tries again. Reported so a
@@ -290,6 +416,7 @@ export async function registerDeviceToken(token: string): Promise<void> {
         appVersion: Constants.expoConfig?.version,
       },
     });
+    return false;
   }
 }
 
@@ -316,16 +443,22 @@ export async function registerDeviceToken(token: string): Promise<void> {
  * error posting to `/student/devices` — none of it should block login or
  * surface as an error the student has to dismiss. Worst case, push just
  * doesn't arrive on this device until the next successful attempt.
+ *
+ * It does, however, *report* what happened via its return value, so that
+ * swallowing a failure and never knowing it happened stop being the same
+ * thing. See `PushRegistrationOutcome`.
  */
-export async function registerCurrentDevice(): Promise<void> {
-  if (!canRegisterForPush()) return;
+export async function registerCurrentDevice(): Promise<PushRegistrationOutcome> {
+  if (!canRegisterForPush()) return "unsupported";
 
   // The one deliberate re-entry point after a logout, so it is what lifts the
   // suppression that logout put in place — see `isUnregistering`.
   isUnregistering = false;
 
   try {
-    if ((await getPushPermissionState()) !== "granted") return;
+    if ((await getPushPermissionState()) !== "granted") {
+      return "permission_missing";
+    }
 
     // Android 13+ requires the channel to exist before a push token is
     // requested. Awaiting it here makes that ordering guaranteed rather
@@ -335,9 +468,9 @@ export async function registerCurrentDevice(): Promise<void> {
     await ensureNotificationChannel();
 
     const token = await getDevicePushToken();
-    if (!token) return;
+    if (!token) return "no_token";
 
-    await registerDeviceToken(token);
+    return (await registerDeviceToken(token)) ? "registered" : "failed";
   } catch (error) {
     // Best-effort — see docstring. Reported: a channel-creation or
     // permission-state read failing outright is not the expected "no
@@ -346,6 +479,7 @@ export async function registerCurrentDevice(): Promise<void> {
       tags: { type: "push_setup_failed" },
       extra: { platform: Platform.OS, role: useAuthStore.getState().role },
     });
+    return "failed";
   }
 }
 
@@ -382,6 +516,59 @@ export async function unregisterCurrentDevice(): Promise<void> {
     inFlightKey = null;
     inFlightRegistration = null;
   }
+}
+
+/**
+ * Subscribes to push-token rotation, hiding the fact that the two platforms
+ * emit it from entirely different places: Android's token comes from
+ * `expo-notifications`, iOS's from Firebase (`onTokenRefresh`), and only the
+ * platform that owns the token knows when it changed.
+ *
+ * Returns an unsubscribe function in both cases. On iOS the real
+ * subscription is established asynchronously (the Firebase module is loaded
+ * lazily — see `getIosFcmToken`), so unsubscribing before that resolves has
+ * to cancel the pending subscribe rather than no-op, or a listener outlives
+ * the component that asked for it.
+ *
+ * A failure to subscribe is reported rather than swallowed: without this
+ * listener a rotated token is never re-registered, and push dies on that
+ * device at the next rotation with nothing anywhere indicating why.
+ */
+export function addPushTokenRefreshListener(
+  onToken: (token: string) => void,
+): () => void {
+  if (!canRegisterForPush()) return () => {};
+
+  if (Platform.OS === "ios") {
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+
+    import("@react-native-firebase/messaging")
+      .then(({ default: messaging }) => {
+        if (cancelled) return;
+        unsubscribe = messaging().onTokenRefresh(onToken);
+      })
+      .catch(async (error: unknown) => {
+        await reportSilentFailure(error, {
+          tags: { type: "push_token_listener_failed" },
+          extra: { platform: Platform.OS },
+        });
+      });
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }
+
+  // Registers the token the event *hands us*, never one fetched here:
+  // `getDevicePushTokenAsync` emits this same event on every call, so a
+  // listener that fetches re-triggers itself without end. See
+  // `registerDeviceToken`.
+  const subscription = Notifications.addPushTokenListener((token) => {
+    if (typeof token.data === "string") onToken(token.data);
+  });
+  return () => subscription.remove();
 }
 
 /**

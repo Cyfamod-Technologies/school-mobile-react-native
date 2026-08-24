@@ -79,12 +79,23 @@ issue arrives with readable file names and line numbers.
 ## Push notifications (Student app only)
 
 The Student app registers for Firebase Cloud Messaging after login (see
-`src/features/notifications/push.ts`). This needs a `google-services.json` at
-the repo root — it is **not** committed (same treatment as `.env`; see
-`.gitignore`) and only affects the Student build:
-`app.config.ts` wires `android.googleServicesFile` and the
-`expo-notifications` config plugin only when `EXPO_PUBLIC_ROUTE=student` **and**
-the file is present; the Staff app never references it.
+`src/features/notifications/push.ts`). **Both platforms deliver through FCM**
+— the backend posts to FCM v1 and its `token` field only accepts an FCM
+registration token, so iOS goes through Firebase too rather than straight to
+APNs. Each platform needs its own Firebase config file at the repo root;
+neither is committed (same treatment as `.env`; see `.gitignore`), and both
+only affect the Student build. `app.config.ts` wires each platform's config
+only when `EXPO_PUBLIC_ROUTE=student` **and** that platform's file is
+present; the Staff app never references either.
+
+The two are gated independently, so a missing file degrades one platform
+rather than breaking the build. A build made without a given platform's file
+reports `push: { <platform>: false }` in `extra`, which makes the app hide
+the "Turn on push notifications" card there instead of spending the OS
+permission prompt on a token it can never fetch — and, on a release build,
+fires a `push_unsupported_build` Sentry alert.
+
+### Android
 
 Get the file from Firebase console → Project settings → your Android app →
 `google-services.json`, and place it at the repo root as `google-services.json`.
@@ -118,6 +129,53 @@ eas env:set --name GOOGLE_SERVICES_JSON --type file \
 mounts the file at) over the local path, so this is the only step needed for
 CI/EAS builds to pick it up — no code change required when the file is
 updated.
+
+### iOS
+
+iOS needs three things that Android doesn't, because APNs is Apple's to
+authorize and Firebase only relays through it:
+
+1. **An APNs authentication key.** Apple Developer → Certificates,
+   Identifiers & Profiles → Keys → new key with "Apple Push Notifications
+   service (APNs)" enabled. Download the `.p8` — Apple lets you download it
+   **once**.
+2. **That key uploaded to Firebase**, under Project settings → Cloud
+   Messaging → APNs Authentication Key, along with the Key ID and your Team
+   ID. This is what lets FCM deliver to APNs on your behalf; without it
+   every iOS send is accepted by FCM and then dropped.
+3. **An iOS app registered in the same Firebase project** for the bundle
+   identifier you are building (see the package-coverage note above — the
+   same one-entry-per-variant rule applies to iOS bundle IDs). Download
+   `GoogleService-Info.plist` and place it at the repo root.
+
+With the plist present, `app.config.ts` adds the
+`@react-native-firebase/app` config plugin, sets `ios.googleServicesFile`,
+and switches CocoaPods to `useFrameworks: "static"` (the linkage the
+Firebase iOS SDK requires). The Firebase iOS SDK is what mints an FCM token
+on iOS — `expo-notifications`' own `getDevicePushTokenAsync()` returns a raw
+APNs token there, which FCM v1 rejects.
+
+For EAS builds, supply the plist the same way as the Android file:
+
+```bash
+eas env:set --name GOOGLE_SERVICE_INFO_PLIST --type file \
+  --value ./GoogleService-Info.plist --visibility secret --scope project \
+  --environment production --environment preview --environment development
+```
+
+> **`aps-environment` follows the build variant.** The `expo-notifications`
+> plugin writes this entitlement, and its own default is `development` —
+> the APNs _sandbox_. A production or TestFlight build carrying the sandbox
+> entitlement has every push dropped silently by Apple, with no error
+> anywhere. `app.config.ts` ties it to `APP_VARIANT` instead, so a dev build
+> gets `development` and everything else gets `production`. A token minted
+> under one environment does not work in the other, so a device switched
+> between build variants must re-register (it does, on next launch).
+
+There is currently **no iOS build pipeline** — the GitHub Actions workflows
+are Android-only and there is no `ios/` prebuild. Producing an iOS binary
+needs EAS Build (`npm run build:ios:student`) or a local macOS build; see
+[docs/dev.md](dev.md).
 
 ## Demo mode
 
