@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError, type AxiosError } from "axios";
 import { router } from "expo-router";
-import { axiosPrivate, setLoggingOut } from "~/lib/config/axios";
-import { saveToken, deleteToken } from "~/lib/secure-storage";
+import { axiosPrivate, performLogout, setLoggingOut } from "~/lib/config/axios";
+import { saveToken } from "~/lib/secure-storage";
 import { getApiErrorMessage, handleApiError } from "~/lib/utils/error-handler";
 import { notifyError, notifySuccess } from "~/lib/utils/toast";
 import { useAuthStore, type UserRole } from "~/hooks/use-auth-store";
@@ -146,7 +146,7 @@ export function useStudentLogin() {
 }
 
 export function useLogout() {
-  const { clearAuthToken, token, role } = useAuthStore();
+  const { token, role } = useAuthStore();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -169,19 +169,19 @@ export function useLogout() {
 
       return token ? AuthService.logout(role ?? undefined) : Promise.resolve();
     },
+    // Both outcomes go through the same teardown as the forced logout in
+    // the axios interceptor (see `performLogout`), which is what clears the
+    // `Authorization` default header and defers the cache clear until the
+    // authenticated screens have unmounted.
     onSuccess: async () => {
-      clearAuthToken();
-      queryClient.clear();
-      await deleteToken();
+      await performLogout();
       notifySuccess({ message: "Logged out successfully" });
-      router.replace("/(auth)/login");
     },
+    // The user is signed out locally even when the server never confirmed:
+    // a logout that leaves them signed in is worse than one the backend
+    // did not hear about.
     onError: async () => {
-      // Force logout even on error
-      clearAuthToken();
-      queryClient.clear();
-      await deleteToken();
-      router.replace("/(auth)/login");
+      await performLogout();
     },
   });
 }
