@@ -6,7 +6,7 @@ import type { AppVersionConfig } from "./types";
 export function useGetAppVersionConfig() {
   return useQuery<AppVersionConfig | null, Error>({
     queryKey: QUERY_KEYS.appVersion.config,
-    queryFn: AppVersionService.getMinRequiredVersion,
+    queryFn: AppVersionService.getLatestBuild,
     staleTime: 1000 * 60 * 60, // Cache for 1 hour to avoid hammering the endpoint
     retry: 1,
   });

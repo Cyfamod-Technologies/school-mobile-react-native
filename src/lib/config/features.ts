@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import type { AppRoute } from "../../../app.config";
 
 /**
  * Feature flags driven by public env vars (`EXPO_PUBLIC_*`), inlined into the
@@ -71,3 +72,15 @@ export const pushBuildSupport = {
   android: pushExtra.android === true,
   ios: pushExtra.ios === true,
 } as const;
+
+/**
+ * Which of the two apps this binary is — resolved at build time from
+ * `EXPO_PUBLIC_ROUTE` into `extra.route` by `app.config.ts`.
+ *
+ * Staff and Student ship as separate listings with separate build-number
+ * sequences, so anything that has to name the app to the backend (the
+ * app-version check) reads it from here rather than re-deriving it from
+ * the env var. Defaults to `staff`, matching `app.config.ts`.
+ */
+export const appRoute: AppRoute =
+  (Constants.expoConfig?.extra?.route as AppRoute) ?? "staff";

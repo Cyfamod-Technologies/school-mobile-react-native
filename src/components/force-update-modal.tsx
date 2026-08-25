@@ -12,6 +12,7 @@ import Constants from "expo-constants";
 import { Ionicons } from "@expo/vector-icons";
 import { useThemeColors } from "~/lib/colors";
 import { useGetAppVersionConfig } from "~/features/app-version/hooks";
+import { getInstalledBuildNumber } from "~/features/app-version/api";
 
 // ─── Store URLs & name ──────────────────────────────────────────────────────
 // Sourced from app.config.ts's per-route `extra.storeUrls`/`name`, so this
@@ -28,45 +29,45 @@ const APP_NAME = Constants.expoConfig?.name ?? "the app";
 const STORAGE_KEY = "FORCE_UPDATE_DISMISS_COUNT";
 const MAX_DISMISSALS = 3;
 
-/** Returns true if version `a` is strictly older than version `b`. */
-function isVersionOlder(a: string, b: string): boolean {
-  const partsA = a.split(".").map(Number);
-  const partsB = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(partsA.length, partsB.length); i++) {
-    const numA = partsA[i] ?? 0;
-    const numB = partsB[i] ?? 0;
-    if (numA < numB) return true;
-    if (numA > numB) return false;
-  }
-  return false;
-}
-
 /**
  * ForceUpdateModal
  *
- * Checks the backend for the minimum required app version and shows a
- * modal when the installed version is behind.
+ * Checks the backend for the latest published build number and shows a
+ * modal when the installed binary is behind it.
  *
  * Dismissal behaviour:
  *   - The user can tap "Later" up to 3 times across launches.
  *   - After 3 dismissals the modal becomes non-dismissable (force-update).
  *   - The dismiss count resets automatically once the user is on the
- *     latest version.
+ *     latest build.
  *
  * Backend contract:
- *   GET /get-app-version  →  { version: "1.2.3" }
+ *   GET /get-app-version?app=student&platform=android  →  { build: 9 }
  *
- * The version check fails open (see features/app-version), so this modal
- * simply never appears until the endpoint is wired up.
+ * Build numbers, not version names: `app.config.ts` reads the version name
+ * from `APP_VERSION`, which EAS never sets, so every EAS build reports
+ * "1.0.0" while `autoIncrement: true` moves the build number on each
+ * production build. Comparing names could therefore never detect an update.
+ *
+ * The check fails open (see features/app-version), so this modal simply
+ * never appears until the endpoint is wired up.
  */
 export function ForceUpdateModal() {
   const colors = useThemeColors();
   const { data: appVersionConfig, isLoading } = useGetAppVersionConfig();
 
-  const currentVersion = Constants.expoConfig?.version ?? "0.0.0";
-  const latestVersion = appVersionConfig?.version ?? currentVersion;
+  const installedBuild = getInstalledBuildNumber();
+  const latestBuild = appVersionConfig?.build ?? null;
+
+  // Both sides must be known to claim the user is behind. A null on either
+  // side means "we could not tell" — an unreachable endpoint or a platform
+  // that cannot report its own build number — and that must read as "no
+  // update", never as a blocking modal the user has no way to satisfy.
   const needsUpdate =
-    !isLoading && isVersionOlder(currentVersion, latestVersion);
+    !isLoading &&
+    installedBuild !== null &&
+    latestBuild !== null &&
+    latestBuild > installedBuild;
 
   const [visible, setVisible] = useState(false);
   const [canDismiss, setCanDismiss] = useState(true);
