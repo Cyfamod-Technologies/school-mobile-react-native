@@ -145,9 +145,14 @@ component needs a runtime color value (e.g. an icon `color` prop).
   `updates.url` and `runtimeVersion` in `app.config.ts`; channels are set per
   profile in `eas.json`.
 - **Force update / version checks** — `ForceUpdateModal` compares the installed
-  version against config fetched via the `app-version` feature and prompts the
-  user to update. The check **fails open**, so the modal never appears until you
-  wire up the `/get-app-version` endpoint and set your store URLs.
+  **build number** (`expo-application`'s `nativeBuildVersion` — Android
+  `versionCode`, iOS `CFBundleVersion`) against the latest published build
+  fetched via the `app-version` feature, and prompts the user to update.
+  Build numbers rather than version names, because `app.config.ts` derives the
+  version name from `APP_VERSION`, which EAS never sets — every EAS build
+  reports `1.0.0`, while `autoIncrement: true` moves the build number on each
+  production build. The check **fails open**, so the modal never appears until
+  you wire up `GET /get-app-version?app=…&platform=…` and set your store URLs.
 - **Offline banner** — `OfflineBanner` surfaces connectivity loss via
   `@react-native-community/netinfo`.
 

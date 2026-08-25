@@ -32,7 +32,7 @@ The API README contains 130 documented operations. The mobile app only needs the
 | `POST /auth/logout` with `{ token }`                                       | API-071 or API-098 logout                                                                                                    | Use bearer token; no request body is documented. Select logout by authenticated guard.           |
 | `GET /auth/me`                                                             | API-092 `GET /api/v1/staff/me`, API-099 `GET /api/v1/student/profile`, or API-074 `GET /api/v1/user`                         | Dispatch by audience/role. There is no single cross-role profile endpoint.                       |
 | `/auth/forgot-password`, `/auth/confirm-password`, `/auth/change-password` | Actual server routes are `POST /api/v1/password/forgot`, `POST /api/v1/password/reset`, and staff `PUT /api/v1/staff/me`     | Use the actual routes; reset requires `email`, `token`, `password`, and `password_confirmation`. |
-| `/get-app-version`                                                         | Not present in API README                                                                                                    | Keep fail-open or add a backend endpoint.                                                        |
+| `/get-app-version`                                                         | Not present in API README                                                                                                    | Add the endpoint; contract is under [App version](#app-version). Fails open until it exists.     |
 | Mobile filters use names                                                   | Results/attendance use UUIDs                                                                                                 | Load reference data first and keep selected IDs in form state.                                   |
 | Student result form requires a PIN                                         | The live routes include `POST /api/v1/student/results/preview` for PIN validation and `GET /api/v1/student/results/download` | Validate with `pin_code` first, then download with the selected session and term IDs.            |
 
@@ -324,15 +324,30 @@ The backend needs a separate parent guard and self-scoped routes. See proposed c
 
 ### App version
 
-`GET /get-app-version` is not in the API README. Keep `AppVersionService` fail-open until the backend adds a public endpoint returning at minimum:
+`GET /get-app-version` is not in the API README. `AppVersionService` fails open until the backend adds it. The mobile side is already written against this contract:
+
+```text
+GET /get-app-version?app=student&platform=android
+```
+
+| Query param | Values               | Notes                                                    |
+| ----------- | -------------------- | -------------------------------------------------------- |
+| `app`       | `staff` \| `student` | Resolved from `extra.route`. Parent mode uses `student`. |
+| `platform`  | `ios` \| `android`   | From `Platform.OS`.                                      |
 
 ```json
 {
-  "version": "1.2.0"
+  "build": 9
 }
 ```
 
-For the two independently published apps, the preferred contract also accepts `platform` and `audience` (`staff` or `student`) and returns store URLs or minimum/recommended versions per app. Parent mode uses the student app version policy.
+`build` is the **build number** of the latest release published to that app's store listing on that platform — Android `versionCode`, iOS `CFBundleVersion` — not a `MAJOR.MINOR.PATCH` version name.
+
+This is deliberate. `app.config.ts` derives the version name from `APP_VERSION`, which EAS does not set, so every EAS build reports `1.0.0`; a version-name comparison could never detect an update. The build number is what EAS increments (`autoIncrement: true`).
+
+All four combinations of `app` and `platform` carry independent sequences, because Staff and Student ship as separate listings and EAS tracks each platform's number separately. The endpoint must be public — the check runs before login.
+
+Anything other than a positive integer `build` is treated as "could not tell" and the check is skipped, so a malformed response degrades to no modal rather than to a modal the user cannot dismiss.
 
 ## Additional API audit findings
 
