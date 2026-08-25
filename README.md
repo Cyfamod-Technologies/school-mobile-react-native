@@ -23,8 +23,8 @@ Query · Axios · Zustand · EAS · Sentry**.
 - **Networking** — Axios instances (public + authenticated) with retry, token
   injection, global error handling, and an in-app debug overlay.
 - **Production update handling** — OTA update banner (`expo-updates`) and a
-  force-update modal driven by a `/get-app-version` endpoint (fails open until
-  wired up).
+  force-update modal that compares the installed build number against a
+  `/get-app-version` endpoint (fails open until wired up).
 - **Tooling** — ESLint (expo config), Prettier (with Tailwind class sorting),
   TypeScript strict mode, and a GitHub Actions CI workflow.
 

@@ -193,7 +193,7 @@ What it changes:
   on each login screen. Wrong credentials show the normal "Invalid
   credentials" error.
 - **Forgot/reset password** succeed unconditionally (any input).
-- **App-version check** reports the current app version, so the force-update
+- **App-version check** reports the installed build number, so the force-update
   modal never appears mid-demo.
 - **Home tab dashboards** (staff/student/parent roles) render fixture data from
   `src/features/{staff,student,parent}/demo-data.ts` instead of the generic

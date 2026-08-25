@@ -64,6 +64,40 @@ def mismatch_section(route):
     )
 
 
+def version_publish_section(route):
+    # scripts/publish-app-version.mjs writes this file after Play accepts a
+    # build, recording which backends took the new versionCode and which
+    # didn't. Read directly here, same in-job hand-off as mismatch_section().
+    #
+    # It matters most on the failure path: without it, a run where Play
+    # published fine and only this endpoint update failed would announce
+    # itself as "release failed", sending someone to re-run a release that
+    # already shipped.
+    path = f"local-builds/android/version-publish-{route}.json"
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        info = json.load(f)
+
+    published = info.get("published", [])
+    failed = info.get("failed", [])
+
+    if not failed:
+        return (
+            f"\nVersion endpoint: updated to build {info['build']} on "
+            f"{len(published)} deployment(s)."
+        )
+
+    hosts = ", ".join(f"`{item['baseUrl']}`" for item in failed)
+    return (
+        "\n\n⚠️ **The release IS published to Play** -- only the version "
+        f"endpoint update failed, on {hosts}. Until it is set to build "
+        f"{info['build']}, the in-app update prompt stays silent for those "
+        "users. Re-run that step, or POST the number by hand -- re-sending "
+        "the same value is a safe no-op."
+    )
+
+
 def build_content(mode, is_preflight, route, tag):
     branch_or_pr = location_line()
 
@@ -84,6 +118,7 @@ def build_content(mode, is_preflight, route, tag):
             f"{branch_or_pr}"
             f"Run logs: {run_url()}\n"
             "Please check the failed step before retrying."
+            f"{version_publish_section(route)}"
         )
 
     # mode == "success"
@@ -121,6 +156,7 @@ def build_content(mode, is_preflight, route, tag):
         f"Disk available before build: {disk_available}\n"
         f"{branch_or_pr}"
         f"Run logs: {run_url()}"
+        f"{version_publish_section(route)}"
         f"{mismatch_section(route)}"
     )
 
