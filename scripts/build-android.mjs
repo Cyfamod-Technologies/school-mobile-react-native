@@ -264,6 +264,21 @@ if (artifact === "aab") {
     : previousBuildNumber + 1;
 }
 
+// The release workflow publishes this number to the backend's app-version
+// endpoint once Play accepts the build, which is what lets the in-app
+// force-update check know a newer build exists (see release-android.yml).
+//
+// Emitted from here rather than recomputed in YAML as
+// PLAY_MAX_VERSION_CODE + 1: the reuse branch above can leave buildNumber
+// unchanged, and the aab branch derives it from Play's own history, so any
+// second calculation would eventually disagree with the binary that shipped.
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `version_code=${buildNumber}\nversion_name=${buildVersion}\n`,
+  );
+}
+
 // Gradle 8.14.3, pinned by the Expo Android template, cannot run on a JVM
 // newer than Java 24, and Android Studio's bundled runtime has already moved
 // past it. So the JDK is resolved and version-checked instead of assumed:

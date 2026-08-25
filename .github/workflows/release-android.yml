@@ -156,6 +156,7 @@ jobs:
           ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
           ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
         run: |
           missing=0
           required_vars=(
@@ -174,6 +175,7 @@ jobs:
             PLAY_STORE_SERVICE_ACCOUNT_JSON
             DISCORD_BUILD_WEBHOOK_URL
             PLAY_STORE_TRACK
+            APP_VERSION_PUBLISH_KEY
           )
 
           if [[ "${{ matrix.route }}" == "staff" ]]; then
@@ -492,6 +494,33 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.upload_aab.outputs.artifact-id }}" || true
+
+      # Play has accepted the build, so its versionCode is now the newest
+      # published number for this app -- the only moment that becomes true.
+      # Telling the backend here is what removes the manual step that left
+      # the in-app force-update check dormant since it was written: a number
+      # nobody owned updating, whose staleness is invisible precisely because
+      # the symptom is a modal that never appears.
+      #
+      # Deliberately NOT continue-on-error, unlike the artifact housekeeping
+      # above. A green release with a stale version endpoint is exactly the
+      # silent failure this whole mechanism exists to prevent, so it must not
+      # be possible to scroll past. The script prints plainly that Play
+      # publishing already succeeded, and re-running this step alone is safe:
+      # re-posting the same number is a no-op on the backend.
+      #
+      # Values go through env rather than being interpolated into the script
+      # text, matching the "Resolve release track" step above.
+      - name: Publish build number to backend — ${{ matrix.route }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        env:
+          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          ROUTE: ${{ matrix.route }}
+          VERSION_CODE: ${{ steps.build.outputs.version_code }}
+        run: node scripts/publish-app-version.mjs "$ROUTE" android "$VERSION_CODE"
 
       # Each matrix leg now announces its own result directly -- same fix as
       # dev-android-apk-distribution.yml (PR #93), applied here after this

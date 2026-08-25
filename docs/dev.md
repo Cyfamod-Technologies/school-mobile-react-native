@@ -77,6 +77,69 @@ So the operational rule is: **merging into `main` runs preview; merging into
   `submit.production` in `eas.json`); otherwise an OTA update ships on the
   `production` channel.
 
+## Publishing the build number for force-update
+
+The in-app force-update check compares the installed build number against the
+newest one published to the store, read from the backend's
+`GET /get-app-version`. Keeping that number current is **automatic for Android
+releases** and must not be done by hand.
+
+`release-android.yml` runs `scripts/publish-app-version.mjs` after Google Play
+accepts the build — the only moment the number becomes true. It posts the
+shipped `versionCode` to every backend the app is configured to talk to,
+deriving that list from `EXPO_PUBLIC_API_BASE_URL`,
+`EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL`, and
+`EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL` rather than a separate secret, so the
+set cannot drift out of step with what an installed app can actually reach.
+
+The step fails the job if any deployment rejects it. That is deliberate: Play
+has already published by then, so the release itself is out, but a green run
+with a stale version endpoint is the exact silent failure this mechanism
+exists to prevent. Re-running the step is safe — re-posting the same number is
+a no-op on the backend — and the Discord message says explicitly that the
+release shipped and only this update failed.
+
+Requires the `APP_VERSION_PUBLISH_KEY` secret, which must match
+`APP_VERSION_PUBLISH_KEY` on every backend deployment. A deployment missing it
+answers `503` and fails the step.
+
+### iOS is not automated — publish it by hand
+
+There is no iOS release workflow (all three Android workflows are
+Android-only, and there is no `ios/` prebuild), so nothing derives, posts, or
+checks an iOS build number. Until an iOS pipeline exists, **every App Store
+release needs this done manually, and nothing will tell you if you forget** —
+the symptom is the update prompt silently never appearing for iOS users, which
+is indistinguishable from everything working.
+
+After a build is live on the App Store, read its build number from App Store
+Connect (the `CFBundleVersion` of the release, not the `1.2.3` version name)
+and post it to **each** backend deployment:
+
+```bash
+curl -sS -X POST "https://<api-host>/api/v1/app-version" \
+  -H "Content-Type: application/json" \
+  -H "X-App-Version-Key: $APP_VERSION_PUBLISH_KEY" \
+  -d '{"app":"student","platform":"ios","build":12}'
+```
+
+`app` is `staff` or `student`. Re-sending the same number is a safe no-op, so
+it is fine to run twice. The endpoint refuses to _lower_ a published build with
+a `409` — add `"force":true` only to undo a number posted in error, which
+otherwise leaves every user facing an update they cannot satisfy.
+
+Until a number is posted, `GET /get-app-version` returns `404` for that
+platform and the app skips the check silently rather than prompting. That is
+the intended state for an app with no iOS release, so there is no harm in
+leaving it unset until the first App Store build ships.
+
+Two related iOS gaps, tracked in the same place: the `extra.storeUrls.ios`
+placeholder in `app.config.ts` (`id000000000`) still needs the real App Store
+ID before the modal's "Update Now" button works on iOS, and `APP_VERSION` is
+unset under EAS, so an EAS-built iOS binary reports version name `1.0.0` —
+harmless for a build-number comparison, but worth knowing. See
+[plan/app-update-detection-spec.md](./plan/app-update-detection-spec.md).
+
 ## Secrets
 
 Do not commit API keys, keystores, or provider tokens. Use EAS **environment
@@ -88,6 +151,8 @@ secrets** (referenced as `${{ env.SECRET_NAME }}` in workflows), GitHub
 - `.eas/workflows/publish-preview-update.yml` — preview pipeline (push to `main`).
 - `.eas/workflows/deploy-to-production.yml` — production pipeline (push to `prod`).
 - `.github/workflows/ci.yml` — PR checks (format, lint, typecheck, build).
+- `.github/workflows/release-android.yml` — Play Store build and publish, plus
+  the app-version publish step described above.
 - `eas.json` — build/submit profile names and channels referenced by the
   workflows.
 
