@@ -1,6 +1,10 @@
+import Constants from "expo-constants";
+import type { AppRoute } from "../../../app.config";
+
 /**
  * Feature flags driven by public env vars (`EXPO_PUBLIC_*`), inlined into the
- * bundle at build time. Keep these here so gating logic lives in one place.
+ * bundle at build time, plus the build-time capability facts `app.config.ts`
+ * resolves into `extra`. Keep these here so gating logic lives in one place.
  */
 
 /**
@@ -42,3 +46,41 @@ export const isAssignmentsEnabled =
  */
 export const isNotificationsEnabled =
   process.env.EXPO_PUBLIC_ENABLE_NOTIFICATIONS !== "false";
+
+/**
+ * Whether *this binary* was built with the Firebase config each platform
+ * needs to obtain a push token, resolved at build time in `app.config.ts`
+ * (see the `extra.push` block there) and read back here.
+ *
+ * This is not a preference — it is a property of the artifact. A Student
+ * build made without `google-services.json` (Android) or
+ * `GoogleService-Info.plist` (iOS) can never fetch a token on that
+ * platform, no matter what permission the student grants. Distinguishing
+ * that from "permission not granted yet" is what keeps `EnablePushCard`
+ * from offering a button that spends the OS prompt and then fails.
+ *
+ * Defaults to `false` on both platforms rather than `true`: an absent or
+ * unreadable `extra` means we cannot prove push works, and claiming it does
+ * is the more expensive mistake.
+ */
+const pushExtra = (Constants.expoConfig?.extra?.push ?? {}) as {
+  android?: boolean;
+  ios?: boolean;
+};
+
+export const pushBuildSupport = {
+  android: pushExtra.android === true,
+  ios: pushExtra.ios === true,
+} as const;
+
+/**
+ * Which of the two apps this binary is — resolved at build time from
+ * `EXPO_PUBLIC_ROUTE` into `extra.route` by `app.config.ts`.
+ *
+ * Staff and Student ship as separate listings with separate build-number
+ * sequences, so anything that has to name the app to the backend (the
+ * app-version check) reads it from here rather than re-deriving it from
+ * the env var. Defaults to `staff`, matching `app.config.ts`.
+ */
+export const appRoute: AppRoute =
+  (Constants.expoConfig?.extra?.route as AppRoute) ?? "staff";

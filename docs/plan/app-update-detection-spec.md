@@ -1,10 +1,12 @@
 # App Update Detection Spec
 
-Status: **analysis only — no decision made, nothing implemented.**
+Status: **decided — Option A implemented on 2026-08-25.** The backend endpoint
+it depends on is not built yet, so the check still fails open until that lands.
 
-Records why `ForceUpdateModal` never appears, what EAS can and cannot version
-for this project, and the options for fixing it. Written so the decision can be
-made later without re-deriving any of it.
+Records why `ForceUpdateModal` never appeared, what EAS can and cannot version
+for this project, and the options that were weighed. Kept as written so the
+reasoning behind the choice stays legible; see
+[Outcome](#outcome) at the end for what actually shipped.
 
 ## The reported problem
 
@@ -86,7 +88,7 @@ only production builds get a fresh number from EAS. Local APKs built through
 `scripts/build-android.mjs` are versioned separately again, from
 `local-builds/android/.version-state.json`.
 
-## Option A — compare build numbers (recommended)
+## Option A — compare build numbers (recommended — chosen)
 
 Stop comparing version names. Compare the one number EAS already increments.
 
@@ -192,5 +194,51 @@ not a side effect.
 3. If A: who owns publishing the build number, and where it lives so it cannot
    drift from the release record.
 
-Until one of these lands, `ForceUpdateModal` remains inert and users will keep
+## Outcome
+
+**Option A was chosen**, on 2026-08-25, after confirming the backend team would
+add a small dedicated endpoint. Options B and the `APP_VERSION` override were
+both declined for now — B because its Android half cannot be tested against the
+`npm run apk:all` builds this project relies on, and the override because the
+`runtimeVersion: appVersion` consequence documented above is a deliberate
+decision that has not been taken.
+
+Implemented in the mobile app:
+
+- `expo-application` added as a direct dependency. It was already linked
+  transitively through `expo-notifications`, so this needed no new native
+  module and no rebuild beyond the next scheduled one.
+- `getInstalledBuildNumber()` in
+  [`api.ts`](../../src/features/app-version/api.ts) reads
+  `Application.nativeBuildVersion`, returning `null` when it is absent or
+  unparseable.
+- `isVersionOlder` is gone from
+  [`force-update-modal.tsx`](../../src/components/force-update-modal.tsx),
+  replaced by `latestBuild > installedBuild`. A `null` on either side reads as
+  "no update", never as a blocking modal — which also removes the `NaN`
+  failure mode.
+- `AppVersionConfig` is now `{ build: number }`, and the request carries
+  `app` and `platform` query params so one endpoint can serve all four
+  sequences.
+- The response is coerced and range-checked rather than trusted, so a backend
+  answering `"9"`, `null`, or an error envelope cannot silently disable the
+  check.
+
+Still outstanding:
+
+- **The backend endpoint itself.** Contract is written up in
+  [api-implementation-spec.md → App version](../api-implementation-spec.md#app-version).
+- **Publishing the number on each release — resolved for Android, open for
+  iOS.** Open decision 3 is answered by automating it rather than assigning
+  it: `release-android.yml` posts the shipped `versionCode` after Play accepts
+  a build, taking the value from `scripts/build-android.mjs`, which already
+  derives it from Play's own history via `get-play-version-code.mjs`. That
+  sidesteps the drift problem entirely — the release record's build number was
+  never the source of truth for Android, Play was. iOS has no release workflow,
+  so its numbers stay manual, and nothing will report when they go stale.
+- **The placeholder iOS store URL** (`id000000000`) in
+  [`app.config.ts`](../../app.config.ts), which the modal's "Update Now"
+  button still opens.
+
+Until the endpoint lands, `ForceUpdateModal` remains inert and users will keep
 finding updates only through the store.

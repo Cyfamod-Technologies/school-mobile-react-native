@@ -233,10 +233,9 @@ if (artifact === "aab") {
       );
     }
 
-    // Also written as a small file so the Discord notification (a separate
-    // job, which can't see this job's console output or step summary) can
-    // pick it up too — see the "Upload version-mismatch info" workflow step
-    // and the notify-release job that downloads it.
+    // Also written as a small file so the Discord notification step later
+    // in this same job can read it directly and fold it into the release
+    // message — see scripts/notify-release-discord.py's mismatch_section().
     mkdirSync(outputDirectory, { recursive: true });
     writeFileSync(
       join(outputDirectory, `version-mismatch-${route}.json`),
@@ -263,6 +262,21 @@ if (artifact === "aab") {
   buildNumber = canReuseCurrentRelease
     ? previousBuildNumber
     : previousBuildNumber + 1;
+}
+
+// The release workflow publishes this number to the backend's app-version
+// endpoint once Play accepts the build, which is what lets the in-app
+// force-update check know a newer build exists (see release-android.yml).
+//
+// Emitted from here rather than recomputed in YAML as
+// PLAY_MAX_VERSION_CODE + 1: the reuse branch above can leave buildNumber
+// unchanged, and the aab branch derives it from Play's own history, so any
+// second calculation would eventually disagree with the binary that shipped.
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `version_code=${buildNumber}\nversion_name=${buildVersion}\n`,
+  );
 }
 
 // Gradle 8.14.3, pinned by the Expo Android template, cannot run on a JVM

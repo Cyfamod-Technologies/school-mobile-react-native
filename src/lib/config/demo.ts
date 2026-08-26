@@ -1,5 +1,5 @@
-import Constants from "expo-constants";
 import type { AppRoute } from "../../../app.config";
+import { appRoute } from "./features";
 
 /**
  * When on, every service function in src/features/* returns a canned
@@ -15,7 +15,7 @@ export function demoDelay(ms = 600): Promise<void> {
 
 /** Which build route (staff/student) this demo response should be shaped for. */
 export function demoRoute(): AppRoute {
-  return (Constants.expoConfig?.extra?.route as AppRoute) ?? "staff";
+  return appRoute;
 }
 
 /**

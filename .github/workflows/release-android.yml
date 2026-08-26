@@ -63,7 +63,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
     name: "Release Build — Android (${{ matrix.route }})"
-    runs-on: [self-hosted, cyfamod]
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     # Any qualifying PR (see the paths filter above) runs preflight only,
     # for either base branch, as long as it isn't the "closed" action.
     # workflow_dispatch is the only path that can reach a real build/publish
@@ -156,6 +156,7 @@ jobs:
           ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
           ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
         run: |
           missing=0
           required_vars=(
@@ -174,6 +175,7 @@ jobs:
             PLAY_STORE_SERVICE_ACCOUNT_JSON
             DISCORD_BUILD_WEBHOOK_URL
             PLAY_STORE_TRACK
+            APP_VERSION_PUBLISH_KEY
           )
 
           if [[ "${{ matrix.route }}" == "staff" ]]; then
@@ -466,23 +468,6 @@ jobs:
           path: local-builds/android/**/*.aab
           retention-days: 7
 
-      # Only exists if scripts/build-android.mjs detected the docs/releases
-      # filename doesn't match the versionCode Play actually required. The
-      # notify-release job (a separate job, with no visibility into this
-      # job's logs) downloads these to fold the mismatch into the Discord
-      # message so it's not something only visible to whoever reads Actions.
-      # Same reasoning as above: never let this block the real publish step.
-      - name: Upload version-mismatch info — ${{ matrix.route }}
-        id: upload_version_mismatch
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: "version-mismatch-${{ matrix.route }}"
-          path: "local-builds/android/version-mismatch-${{ matrix.route }}.json"
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: Publish to Google Play Console
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         uses: r0adkll/upload-google-play@v1
@@ -510,281 +495,92 @@ jobs:
         run: |
           gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.upload_aab.outputs.artifact-id }}" || true
 
-      # needs.release-android.result on the whole matrix job is "failure" if
-      # EITHER app failed, even when the other succeeded -- that's what
-      # produced the always-vague "Apps: Staff and/or Student" message.
-      # failure() here reports specifically whether *this* route's steps
-      # failed, so notify-release (a separate job with no matrix/route
-      # context) can show each app's real outcome. if: always() runs this
-      # even when an earlier step in this same route failed, which is
-      # exactly the case that needs recording.
-      # failure()/success() are only valid inside an `if:` condition, not in
-      # an arbitrary ${{ }} expression elsewhere -- that's an invalid
-      # workflow file (0 jobs run, not just a failed step) if attempted
-      # inline in a run: command, which is what the first version of this
-      # step did. Two if:-gated steps setting the same env var instead.
-      - name: Record release result — success — ${{ matrix.route }}
+      # Play has accepted the build, so its versionCode is now the newest
+      # published number for this app -- the only moment that becomes true.
+      # Telling the backend here is what removes the manual step that left
+      # the in-app force-update check dormant since it was written: a number
+      # nobody owned updating, whose staleness is invisible precisely because
+      # the symptom is a modal that never appears.
+      #
+      # Deliberately NOT continue-on-error, unlike the artifact housekeeping
+      # above. A green release with a stale version endpoint is exactly the
+      # silent failure this whole mechanism exists to prevent, so it must not
+      # be possible to scroll past. The script prints plainly that Play
+      # publishing already succeeded, and re-running this step alone is safe:
+      # re-posting the same number is a no-op on the backend.
+      #
+      # Values go through env rather than being interpolated into the script
+      # text, matching the "Resolve release track" step above.
+      - name: Publish build number to backend — ${{ matrix.route }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        env:
+          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          ROUTE: ${{ matrix.route }}
+          VERSION_CODE: ${{ steps.build.outputs.version_code }}
+        run: node scripts/publish-app-version.mjs "$ROUTE" android "$VERSION_CODE"
+
+      # Each matrix leg now announces its own result directly -- same fix as
+      # dev-android-apk-distribution.yml (PR #93), applied here after this
+      # workflow hit the exact same failure mode live: on 2026-08-23, every
+      # backup upload above (AAB, and this job's own release-result file)
+      # failed together on a storage-quota hiccup, leaving the old separate
+      # "notify-release" job with zero data and nothing to post but the
+      # permanently-vague "Apps: Staff and/or Student" fallback -- even
+      # though the release had already genuinely published. Posting from
+      # here means there's nothing left to relay, so that can't happen
+      # again.
+      #
+      # continue-on-error on all three: a Discord webhook hiccup must never
+      # be able to fail this job -- the real publish above already
+      # succeeded (or genuinely failed, in which case the failure step
+      # below still needs to actually post), and this step is announcement
+      # only.
+      - name: Notify Discord — success
         if: success()
-        run: echo "ROUTE_RESULT=success" >> "$GITHUB_ENV"
-
-      - name: Record release result — failure — ${{ matrix.route }}
-        if: failure()
-        run: echo "ROUTE_RESULT=failure" >> "$GITHUB_ENV"
-
-      # backupWarnings folds in the outcome of the two continue-on-error
-      # backup uploads above (AAB, version-mismatch) -- "outcome" is the
-      # step's real pass/fail, unaffected by continue-on-error, unlike
-      # "conclusion" which continue-on-error forces to success. This is
-      # what lets a failed backup surface as a visible ⚠️ in Discord and
-      # the job summary below, instead of vanishing silently.
-      - name: Write release result — ${{ matrix.route }}
-        if: always()
-        run: |
-          mkdir -p local-builds/android
-          warnings=""
-          [ "${{ steps.upload_aab.outcome }}" = "failure" ] && warnings="${warnings}AAB backup upload failed; "
-          [ "${{ steps.upload_version_mismatch.outcome }}" = "failure" ] && warnings="${warnings}version-mismatch backup upload failed; "
-          printf '{"route":"%s","track":"%s","result":"%s","elapsed":"%s","maxRss":"%s","cpuCores":"%s","memoryTotal":"%s","diskAvailable":"%s","backupWarnings":"%s"}\n' \
-            "${{ matrix.route }}" \
-            "$TRACK" \
-            "${ROUTE_RESULT:-cancelled}" \
-            "${{ steps.build.outputs.elapsed || 'unavailable' }}" \
-            "${{ steps.build.outputs.max_rss || 'unavailable' }}" \
-            "${{ steps.runner_resources.outputs.cpu_cores || 'unavailable' }}" \
-            "${{ steps.runner_resources.outputs.memory_total || 'unavailable' }}" \
-            "${{ steps.runner_resources.outputs.disk_available || 'unavailable' }}" \
-            "$warnings" \
-            > "local-builds/android/release-track-${{ matrix.route }}.json"
-
-          if [ -n "$warnings" ]; then
-            echo "### ⚠️ Backup upload warning — ${{ matrix.route }}" >> "$GITHUB_STEP_SUMMARY"
-            echo "$warnings (the release itself was unaffected — these are bookkeeping copies only)" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      # This runs on every event (always()), including plain PR preflight
-      # checks -- so it's the step that was actually failing on every PR
-      # check this week, not the two above. And it sits AFTER "Publish to
-      # Google Play Console", so without continue-on-error, a real
-      # successful production release could get reported as "failure" over
-      # a storage hiccup on this bookkeeping upload, after the app was
-      # already live.
-      - name: Upload release result — ${{ matrix.route }}
-        if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: "release-track-${{ matrix.route }}"
-          path: "local-builds/android/release-track-${{ matrix.route }}.json"
-          retention-days: 7
-
-  notify-release:
-    name: "Notify Discord — Play release result"
-    runs-on: [self-hosted, cyfamod]
-    needs: release-android
-    if: >-
-      always() &&
-      (
-        github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'pull_request' && github.event.action != 'closed')
-      )
-
-    permissions:
-      contents: read
-      actions: read
-
-    steps:
-      # No-op (leaves version-mismatches/ empty) when neither app has a
-      # mismatch, or when this run never reached the build step at all
-      # (preflight-only runs) — nothing for the Discord step below to find.
-      - name: Download version-mismatch info, if any
-        uses: actions/download-artifact@v4
-        with:
-          pattern: version-mismatch-*
-          path: version-mismatches
-          merge-multiple: true
-        continue-on-error: true
-
-      # Staff and student can use different tracks (see "Resolve release
-      # track" in the release-android job), so there's no single track value
-      # this job -- which has no matrix/route context of its own -- could
-      # otherwise report. Each matrix leg always uploads its resolved track,
-      # preflight or not, specifically so this download works in every case.
-      - name: Download resolved track info
-        uses: actions/download-artifact@v4
-        with:
-          pattern: release-track-*
-          path: release-tracks
-          merge-multiple: true
-        continue-on-error: true
-
-      - name: Notify Discord build channel
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-          RELEASE_RESULT: ${{ needs.release-android.result }}
-          PREFLIGHT_ONLY: ${{ !(github.event_name == 'workflow_dispatch' && inputs.preflight_only != true) }}
-          # For pull_request events, GITHUB_REF_NAME is the synthetic
-          # "<PR number>/merge" ref GitHub tests against, not the actual PR
-          # branch -- github.head_ref is the real one, but it's only set for
-          # pull_request events, so fall back to github.ref_name (the real
-          # branch) for workflow_dispatch runs.
+          NOTIFY_MODE: success
+          IS_PREFLIGHT: ${{ !(github.event_name == 'workflow_dispatch' && inputs.preflight_only != true) }}
+          ROUTE: ${{ matrix.route }}
+          TRACK: ${{ env.TRACK }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
-          # Only set for pull_request events -- empty for workflow_dispatch,
-          # where there is no PR to link to.
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: |
-          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
-            echo "DISCORD_BUILD_WEBHOOK_URL secret is not configured; skipping Discord notification."
-            exit 0
-          fi
+          SHORT_SHA: ${{ github.sha }}
+          ELAPSED: ${{ steps.build.outputs.elapsed }}
+          MAX_RSS: ${{ steps.build.outputs.max_rss }}
+          CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
+          MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
+          DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
+        run: python3 scripts/notify-release-discord.py
 
-          python3 - <<'PY'
-          import glob
-          import json
-          import os
-          import re
-          import urllib.error
-          import urllib.request
+      - name: Notify Discord — failure
+        if: failure()
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: failure
+          IS_PREFLIGHT: ${{ !(github.event_name == 'workflow_dispatch' && inputs.preflight_only != true) }}
+          ROUTE: ${{ matrix.route }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          SHORT_SHA: ${{ github.sha }}
+        run: python3 scripts/notify-release-discord.py
 
-          run_url = (
-              f"{os.environ['GITHUB_SERVER_URL']}/"
-              f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
-              f"{os.environ['GITHUB_RUN_ID']}"
-          )
-          result = os.environ["RELEASE_RESULT"]
-
-          preflight_only = os.environ["PREFLIGHT_ONLY"] == "true"
-
-          # needs.release-android.result is "failure" if EITHER app failed,
-          # even when the other succeeded -- that's what made "Apps: Staff
-          # and/or Student" permanently vague. Each matrix leg now uploads
-          # its own route/track/result, independent of whether other legs
-          # failed (see "Record release result" -- if: always()), so this
-          # can show exactly which app(s) actually failed and which didn't.
-          apps_by_route = {}
-          for path in sorted(glob.glob("release-tracks/*.json")):
-              with open(path, encoding="utf-8") as track_file:
-                  info = json.load(track_file)
-              apps_by_route[info["route"]] = info
-
-          def parse_mib(value):
-              # Same parser as the Dev APK notify job -- accepts "362MiB",
-              # "7.8Gi", "7.8G", etc. Returns None for anything unparseable
-              # rather than raising, so a stat we can't relate to anything
-              # just gets omitted instead of crashing the whole notification.
-              match = re.match(r"([\d.]+)\s*([GgMm])i?B?$", value.strip())
-              if not match:
-                  return None
-              amount, unit = float(match.group(1)), match.group(2).upper()
-              return amount * 1024 if unit == "G" else amount
-
-          def app_line(info):
-              icon = {"success": "✅", "cancelled": "⏹️"}.get(info.get("result"), "❌")
-              line = f"{icon} **{info['route']}**: {info.get('result', 'unknown')} (track: `{info['track']}`)"
-
-              elapsed = info.get("elapsed")
-              if elapsed and elapsed != "unavailable":
-                  max_rss = info.get("maxRss", "unavailable")
-                  memory_total = info.get("memoryTotal", "unavailable")
-                  memory_part = max_rss
-                  if max_rss != "unavailable" and memory_total != "unavailable":
-                      peak_mib = parse_mib(max_rss)
-                      total_mib = parse_mib(memory_total)
-                      if peak_mib is not None and total_mib:
-                          percent = round(peak_mib / total_mib * 100)
-                          memory_part = f"{max_rss} ({percent}% of {memory_total})"
-                  line += f"\n   Build time: {elapsed} | Peak memory: {memory_part}"
-
-              # continue-on-error keeps a failed backup upload from taking
-              # the whole release down, but that means it fails silently
-              # unless something surfaces it -- this is that something.
-              # The release itself (icon/result above) is never affected by
-              # this warning; it only ever reflects the backup copies.
-              backup_warnings = info.get("backupWarnings", "").strip()
-              if backup_warnings:
-                  line += f"\n   ⚠️ {backup_warnings}"
-
-              return line
-
-          if apps_by_route:
-              apps_section = "\n".join(app_line(info) for _, info in sorted(apps_by_route.items())) + "\n"
-          else:
-              apps_section = "Apps: `Staff` and/or `Student`\n"
-
-          # A PR link is strictly more useful than a branch name -- one
-          # click gets the diff, description, and checks -- but only exists
-          # for pull_request-triggered runs. workflow_dispatch runs have no
-          # PR, so fall back to the branch name there.
-          pr_url = os.environ.get("PR_URL", "")
-          location_line = f"PR: {pr_url}\n" if pr_url else f"Branch: `{os.environ['BRANCH_NAME']}`\n"
-
-          mismatch_lines = []
-          for path in sorted(glob.glob("version-mismatches/*.json")):
-              with open(path, encoding="utf-8") as mismatch_file:
-                  info = json.load(mismatch_file)
-              mismatch_lines.append(
-                  f"⚠️ **{info['route']}**: release notes say build "
-                  f"{info['documentedBuildNumber']}, but this shipped as "
-                  f"versionCode {info['actualVersionCode']} (Play's prior "
-                  f"highest was {info['playMaxVersionCode']}). Update "
-                  f"docs/releases/{info['route']}/ to match."
-              )
-          mismatch_section = ("\n\n" + "\n".join(mismatch_lines)) if mismatch_lines else ""
-
-          if result == "success" and preflight_only:
-              title = "✅ **Play Store Android release preflight passed**"
-              body = (
-                  apps_section
-                  + "Checked: required secrets, Play track, upload-key SHA1 fingerprints, and FCM config file\n"
-                  "No AAB was built or submitted.\n"
-                  + location_line
-                  + f"Run logs: {run_url}"
-              )
-          elif result == "success":
-              title = "🚀 **Play Store Android release submitted**"
-              body = (
-                  apps_section
-                  + location_line
-                  + f"Run logs: {run_url}"
-                  + mismatch_section
-              )
-          elif result == "cancelled":
-              # needs.release-android.result is "cancelled", not "failure",
-              # when a run is deliberately cancelled (e.g. to save CI minutes
-              # on a run superseded by a newer dispatch). Treating that the
-              # same as a real failure reads as "something broke" when
-              # nothing did -- distinct, calmer wording instead.
-              title = "⏹️ **Play Store Android release cancelled**"
-              body = (
-                  apps_section
-                  + location_line
-                  + f"Run logs: {run_url}\n"
-                  "This run was deliberately cancelled -- nothing failed."
-              )
-          else:
-              title = "🚨 **Play Store Android release preflight failed**" if preflight_only else "🚨 **Play Store Android release failed**"
-              body = (
-                  apps_section
-                  + location_line
-                  + f"Run logs: {run_url}\n"
-                  "Please check the failed Play build/publish step before retrying."
-              )
-
-          payload = {"content": f"{title}\n{body}"}
-
-          request = urllib.request.Request(
-              os.environ["DISCORD_BUILD_WEBHOOK_URL"],
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Cyfamod-Build-Bot/1.0",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=20) as response:
-                  if response.status >= 300:
-                      raise SystemExit(f"Discord notification failed with HTTP {response.status}")
-          except urllib.error.HTTPError as error:
-              body = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Discord notification failed with HTTP {error.code}: {body}")
-          PY
+      # A deliberately cancelled leg (e.g. superseded by a newer dispatch,
+      # or cancelled to save CI minutes) is not a failure -- treating it as
+      # one reads as "something broke" when nothing did.
+      - name: Notify Discord — cancelled
+        if: cancelled()
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: cancelled
+          ROUTE: ${{ matrix.route }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          SHORT_SHA: ${{ github.sha }}
+        run: python3 scripts/notify-release-discord.py

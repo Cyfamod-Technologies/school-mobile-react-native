@@ -4,6 +4,8 @@ import { getToken, deleteToken } from "~/lib/secure-storage";
 import { router } from "expo-router";
 import { logger } from "~/lib/utils/logger";
 import { useUnauthorizedStore } from "~/hooks/use-unauthorized-store";
+import { useAuthStore } from "~/hooks/use-auth-store";
+import { queryClient } from "~/providers/tanstack-query";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
 import { scrubPathIdentifiers } from "~/lib/config/sentry";
 import { reportSilentFailure } from "~/lib/utils/error-reporting";
@@ -38,11 +40,6 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
-async function logout() {
-  await deleteToken();
-  router.replace("/(auth)/login");
-}
-
 // Set synchronously the moment a deliberate logout starts (before the
 // `/logout` network call), and cleared once a subsequent login succeeds.
 // `useLogout` invalidates the token server-side immediately, so any other
@@ -50,10 +47,55 @@ async function logout() {
 // with the generic "Unauthenticated." message right as the user is logging
 // out on purpose — this flag tells the interceptor below to not pop the
 // "Access Denied" modal for that race.
+//
+// It is a latch rather than a scope, so it is not load-bearing on its own:
+// the modal is also gated on the request having actually carried a session
+// token (see `hadSessionToken` below), which covers every request fired
+// after a logout regardless of which path tore the session down.
 let isLoggingOut = false;
 export function setLoggingOut(value: boolean) {
   isLoggingOut = value;
 }
+
+/**
+ * The one teardown every logout goes through — the deliberate one in
+ * `useLogout` and the forced one below.
+ *
+ * They used to do different subsets of this, and each left behind what the
+ * other cleaned up: the forced path deleted the token but left the auth
+ * store populated, the query cache warm and the `Authorization` default
+ * header set from login, so the requests that followed it went out
+ * authenticated as the user who had just been signed out.
+ *
+ * Order matters. The token and the default header go first, so nothing that
+ * fires afterwards can leave carrying the dead session. The cache is cleared
+ * last and on a later task: `clear()` while the authenticated screens are
+ * still mounted makes every one of their queries refetch immediately, which
+ * is a burst of requests into a session that no longer exists — the very
+ * thing that was popping "Access Denied" on the login screen.
+ */
+export async function performLogout() {
+  isLoggingOut = true;
+  delete axiosPrivate.defaults.headers.common["Authorization"];
+  await deleteToken();
+  useAuthStore.getState().clearAuthToken();
+  useUnauthorizedStore.getState().hide();
+  router.replace("/(auth)/login");
+
+  // Deferred by one task so the navigation has committed and the
+  // authenticated screens have unmounted, leaving no observer to refetch
+  // what this removes.
+  setTimeout(() => queryClient.clear(), 0);
+}
+
+/**
+ * Whether a request left this client with a session token attached.
+ *
+ * A 401 on a request that carried none is not "this account may not do
+ * that" — it is "there is no session", which is the ordinary state on the
+ * way out of a logout and must never surface as the Access Denied modal.
+ */
+type SessionAwareRequest = { _hadSessionToken?: boolean };
 
 axiosPrivate.interceptors.request.use(
   async (request) => {
@@ -62,6 +104,8 @@ axiosPrivate.interceptors.request.use(
     if (token) {
       request.headers.Authorization = `Bearer ${token}`;
     }
+    (request as typeof request & SessionAwareRequest)._hadSessionToken =
+      Boolean(token);
     return request;
   },
   (error) => Promise.reject(error),
@@ -101,16 +145,31 @@ axiosPrivate.interceptors.response.use(
         },
       };
 
+      // `undefined` means the request never passed through the request
+      // interceptor above, which cannot happen on this instance — treated as
+      // authenticated rather than silently disabling the modal.
+      const hadSessionToken =
+        (originalRequest as SessionAwareRequest)._hadSessionToken !== false;
+
       if (
         message === "Token is invalid or expired" ||
         message === "Token is blacklisted"
       ) {
-        await reportSilentFailure(error, {
-          tags: { type: "session_invalidated" },
-          ...sessionErrorContext,
-        });
-        await logout();
-      } else if (message === "Unauthenticated." && !isLoggingOut) {
+        // Skipped when a logout is already tearing the session down: one
+        // dead session fails every request in flight at once, and each of
+        // those would otherwise report again and navigate again.
+        if (!isLoggingOut) {
+          await reportSilentFailure(error, {
+            tags: { type: "session_invalidated" },
+            ...sessionErrorContext,
+          });
+          await performLogout();
+        }
+      } else if (
+        message === "Unauthenticated." &&
+        !isLoggingOut &&
+        hadSessionToken
+      ) {
         // The backend's default guard-failure message — surfaces when a
         // signed-in role hits an endpoint/resource it isn't permitted to
         // access. Distinct from endpoints with their own 401 business-logic

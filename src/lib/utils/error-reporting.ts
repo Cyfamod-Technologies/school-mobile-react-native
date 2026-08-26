@@ -47,3 +47,39 @@ export async function reportSilentFailure(
 
   Sentry.captureException(error, { tags: context.tags, extra: context.extra });
 }
+
+/**
+ * Reports a diagnosed condition that produced no exception to catch.
+ *
+ * `reportSilentFailure` needs something to have thrown. Some failures never
+ * do: a token fetch that resolves to `null`, a permission that is granted
+ * while registration still never completes, a native module that simply
+ * isn't in the build. Those are the failures that leave a feature quietly
+ * not working, which is exactly the class that most needs an alert — but
+ * `captureException("a string")` produces an untitled, stack-less Sentry
+ * entry that groups badly, so they get `captureMessage` instead.
+ *
+ * Synchronous, unlike `reportSilentFailure`: there is no error to inspect
+ * and so no connectivity check to make first. Callers state the level
+ * themselves — a condition that is merely suspicious should not page anyone,
+ * while one that means the feature is dead for this user should.
+ *
+ * Same `__DEV__` gate as the rest of this module's reporting: dev builds
+ * stay silent (see `shouldWrapWithSentry`).
+ */
+export function reportSilentIssue(
+  message: string,
+  context: {
+    tags: Record<string, string>;
+    extra?: Record<string, unknown>;
+    level?: "warning" | "error";
+  },
+): void {
+  if (__DEV__) return;
+
+  Sentry.captureMessage(message, {
+    level: context.level ?? "warning",
+    tags: context.tags,
+    extra: context.extra,
+  });
+}
