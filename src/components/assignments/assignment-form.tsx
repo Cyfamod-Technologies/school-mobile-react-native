@@ -11,6 +11,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useThemeColors } from "~/lib/colors";
+import { formatTermName } from "~/lib/utils/helpers";
 import { assignmentFormSchema } from "~/features/assignments/schemas";
 import type {
   AssignmentAttachment,
@@ -174,7 +175,8 @@ export function AssignmentForm({
             />
             <View className="flex-1">
               <Text className="text-sm font-semibold text-foreground">
-                {selectedContext.session} · {selectedContext.term}
+                {selectedContext.session} ·{" "}
+                {formatTermName(selectedContext.term)}
               </Text>
               <Text className="text-xs text-muted-foreground">
                 {selectedContext.studentCount} students will receive this
