@@ -8,6 +8,18 @@ export function useGetSchoolBranding() {
   return useQuery({
     queryKey: QUERY_KEYS.school.branding,
     queryFn: SchoolService.getSchoolBranding,
+    // `staleTime` is 30 minutes because logo/name rarely change, but this
+    // response also carries `currentSession`/`currentTerm` — the field
+    // `useInvalidateDashboardOnSessionChange` (features/staff/hooks.ts)
+    // watches to catch a school advancing its session, and the field
+    // `useCurrentAcademicPeriod` hands out as ground truth to every staff
+    // screen. Neither override forced this query to actually refetch while
+    // the app stayed foregrounded, so a staff member could sit on a stale
+    // session for the full 30 minutes — the same bug fixed on the student
+    // side in `useGetStudentDashboard` (features/student/hooks.ts), just
+    // with a longer window. `"always"` plus polling closes it here too.
+    refetchOnWindowFocus: "always",
+    refetchInterval: 1000 * 60 * 2,
     staleTime: 30 * 60 * 1000,
   });
 }
