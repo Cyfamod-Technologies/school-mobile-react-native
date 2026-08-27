@@ -36,6 +36,14 @@ const VALID_PLATFORMS = new Set(["ios", "android"]);
 const ATTEMPTS = 3;
 const RETRY_DELAY_MS = 3000;
 
+// Node's fetch defaults to `User-Agent: node`, which is useless in a WAF log
+// and impossible to write an allow rule against. This is a stable selector a
+// Cloudflare (or any WAF) rule can match on to let the release pipeline
+// through — see the Cloudflare note in docs/dev.md. It is not a security
+// control: the shared key is. It only makes this traffic identifiable.
+const USER_AGENT =
+  "cyfamod-release-bot/1.0 (+https://github.com/Cyfamod-Technologies)";
+
 const [app, platform, buildRaw] = process.argv.slice(2);
 const build = Number(buildRaw);
 
@@ -112,6 +120,7 @@ async function publishTo(baseUrl) {
           "Content-Type": "application/json",
           Accept: "application/json",
           "X-App-Version-Key": publishKey,
+          "User-Agent": USER_AGENT,
         },
         body: JSON.stringify({ app, platform, build }),
         signal: AbortSignal.timeout(20000),
@@ -131,6 +140,31 @@ async function publishTo(baseUrl) {
     if (response.ok) return { ok: true };
 
     const body = await response.text().catch(() => "");
+
+    // A WAF challenge is an HTML interstitial, not an API response. Pasting
+    // 300 characters of `<!DOCTYPE html><title>Just a moment...` into the job
+    // log buries the one thing worth knowing: the request never reached the
+    // backend, so the key, the payload, and the build number are all
+    // irrelevant to the fix.
+    const isChallenge =
+      /^\s*</.test(body) &&
+      /just a moment|cf-browser-verification|challenge-platform|attention required/i.test(
+        body,
+      );
+
+    if (isChallenge) {
+      return {
+        ok: false,
+        error:
+          `HTTP ${response.status}: blocked by a WAF challenge before reaching the backend ` +
+          `(Cloudflare or similar). This is not an auth or payload problem — it is where the ` +
+          `request came from. Allow this endpoint for the release runner: match on the ` +
+          `User-Agent "${USER_AGENT}" or the path, and skip bot protection for it. ` +
+          `The endpoint is protected by its own shared key, so skipping bot management ` +
+          `exposes nothing new. See docs/dev.md.`,
+      };
+    }
+
     const detail = body.slice(0, 300);
 
     // 4xx means the request itself is wrong — a bad key, an unconfigured

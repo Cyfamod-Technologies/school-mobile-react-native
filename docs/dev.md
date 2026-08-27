@@ -103,6 +103,40 @@ Requires the `APP_VERSION_PUBLISH_KEY` secret, which must match
 `APP_VERSION_PUBLISH_KEY` on every backend deployment. A deployment missing it
 answers `503` and fails the step.
 
+### If the publish step is blocked by a WAF
+
+`api.cyfamod.com` sits behind Cloudflare; `api.sprint-freight.com` does not.
+On 2026-08-25 a Staff release published to Play and to sprint-freight, but
+Cloudflare served the release runner an "attention required" interstitial
+instead of passing the `POST` through, so that deployment kept serving the
+previous build number.
+
+The give-away is an HTML body where JSON belongs — the script names this
+case explicitly rather than pasting the markup into the log. When it happens,
+**nothing is wrong with the key, the payload, or the build number**: the
+request never reached Laravel. What Cloudflare objects to is the origin of the
+request, not its shape — the same `POST` succeeds from a developer laptop and
+from `curl`, which is why it cannot be reproduced locally.
+
+Fix it on the Cloudflare side, once: add a WAF custom rule that **skips** bot
+protection for this endpoint. Either selector works —
+
+- path: `http.request.uri.path eq "/api/v1/app-version"` and
+  `http.request.method eq "POST"`, or
+- user agent: `http.user_agent contains "cyfamod-release-bot"`
+
+The endpoint is already protected by `APP_VERSION_PUBLISH_KEY`, so skipping
+bot management there exposes nothing that the shared key does not already
+guard. Allowlisting the self-hosted runner's egress IP works too, but breaks
+whenever that address changes.
+
+Note the read path is unaffected — `GET /get-app-version` passes Cloudflare
+normally, so users are never impacted by this. Only the publish is blocked,
+and the symptom is the update prompt failing to appear for that deployment.
+
+Until the rule exists, post the number by hand with the `curl` below after
+each release, substituting `android` and the versionCode the run reported.
+
 ### iOS is not automated — publish it by hand
 
 There is no iOS release workflow (all three Android workflows are
