@@ -40,6 +40,17 @@ export function useGetStudentDashboard() {
     // seeing the old session. `"always"` forces a refetch on app-foreground
     // regardless of staleness, same as `useStudentSessions` below.
     refetchOnWindowFocus: "always",
+    // Staff has `useInvalidateDashboardOnSessionChange`, which watches a
+    // separate, already-fetched `GET /school` call to catch a session switch
+    // immediately. Students have no equivalent lightweight endpoint — this
+    // dashboard call *is* the only source of `currentSessionId`/`subjects`
+    // — so a student who stays foregrounded through a session switch (never
+    // triggering the app-foreground refetch above) would otherwise keep
+    // serving the previous session's data for the full 5-minute staleTime.
+    // Polling on a timer closes that gap. `refetchIntervalInBackground`
+    // defaults to false, and `focusManager` is wired to `AppState` above, so
+    // this only fires while the app is actually foregrounded.
+    refetchInterval: 1000 * 60 * 2,
   });
 }
 
