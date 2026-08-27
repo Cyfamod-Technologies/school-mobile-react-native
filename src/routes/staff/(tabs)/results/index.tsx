@@ -36,6 +36,7 @@ import {
 } from "~/features/staff/hooks";
 import { useDebouncedValue } from "~/hooks/use-debounced-value";
 import { useThemeColors } from "~/lib/colors";
+import { formatTermName } from "~/lib/utils/helpers";
 
 const toOptions = (items?: ReferenceOption[]): SelectOption[] =>
   (items ?? []).map((item) => ({ label: item.name, value: item.id }));
@@ -305,7 +306,7 @@ export default function ResultEntryScreen() {
               <Input
                 containerClassName="flex-1"
                 label="Current term"
-                value={termName || "Not set"}
+                value={formatTermName(termName) || "Not set"}
                 editable={false}
                 accessibilityLabel="Current term"
               />
@@ -367,7 +368,7 @@ export default function ResultEntryScreen() {
                   {subjectName}
                 </Text>
                 <Text className="text-xs text-muted-foreground">
-                  {sessionName} • {termName}
+                  {sessionName} • {formatTermName(termName)}
                 </Text>
               </View>
               <Button

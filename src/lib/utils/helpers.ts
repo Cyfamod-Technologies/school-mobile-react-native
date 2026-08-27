@@ -186,6 +186,55 @@ export function formatString(str: string) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+const TERM_ORDINAL_WORDS: Record<string, number> = {
+  first: 1,
+  second: 2,
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+};
+
+function ordinalSuffix(n: number): string {
+  const lastTwo = n % 100;
+  if (lastTwo >= 11 && lastTwo <= 13) return "th";
+  switch (n % 10) {
+    case 1:
+      return "st";
+    case 2:
+      return "nd";
+    case 3:
+      return "rd";
+    default:
+      return "th";
+  }
+}
+
+/**
+ * Normalizes a term value into the one form users should always see,
+ * "1st Term" — the backend and demo fixtures hand it back inconsistently
+ * ("1", "1st", "1st Term", "First", "Third Term", ...) depending on the
+ * source. Digits win over words when both could match ("1st Term" already
+ * has a digit, so it's read straight off rather than re-parsed as a word).
+ * Missing or unparseable input falls back to the trimmed original rather
+ * than blanking it out — a value we don't recognise is still the user's
+ * data, same reasoning as `toDateInputValue` above.
+ */
+export function formatTermName(term?: string | null): string {
+  const trimmed = term?.trim() ?? "";
+  if (!trimmed) return "";
+
+  const digitMatch = trimmed.match(/\d+/);
+  if (digitMatch) {
+    const n = Number(digitMatch[0]);
+    return `${n}${ordinalSuffix(n)} Term`;
+  }
+
+  const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, "");
+  const n = firstWord ? TERM_ORDINAL_WORDS[firstWord] : undefined;
+  return n ? `${n}${ordinalSuffix(n)} Term` : trimmed;
+}
+
 export function timeAgo(dateInput: string | Date | null | undefined): string {
   if (!dateInput) return "-";
   try {

@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Ionicons } from "@expo/vector-icons";
 import { useThemeColors } from "~/lib/colors";
+import { formatTermName } from "~/lib/utils/helpers";
 import { Modal } from "~/components/ui/modal";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -62,7 +63,7 @@ function ResultPinRow({
     <View className="gap-3 rounded-3xl bg-muted px-4 py-3">
       <View className="flex-row items-center justify-between gap-3">
         <Text className="text-base font-bold text-foreground">
-          {resultPin.session.name} · {resultPin.term.name} term
+          {resultPin.session.name} · {formatTermName(resultPin.term.name)}
         </Text>
         <Badge
           label={resultPin.status}

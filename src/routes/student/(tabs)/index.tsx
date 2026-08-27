@@ -18,6 +18,7 @@ import {
   useStudentSessions,
 } from "~/features/student/hooks";
 import { formatFullName } from "~/features/student/utils";
+import { formatTermName } from "~/lib/utils/helpers";
 import { useGetProfile } from "~/features/auth/hooks";
 import { useUnreadNotificationCount } from "~/features/notifications/hooks";
 import { useAuthStore } from "~/hooks/use-auth-store";
@@ -345,7 +346,7 @@ export default function DashboardScreen() {
           </View>
           <View className="rounded-full bg-primary px-3 py-1.5">
             <Text className="text-xs font-bold text-primary-foreground">
-              {dashboard.profile.term}
+              {formatTermName(dashboard.profile.term)}
             </Text>
           </View>
         </View>
