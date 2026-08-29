@@ -230,7 +230,10 @@ export function formatTermName(term?: string | null): string {
     return `${n}${ordinalSuffix(n)} Term`;
   }
 
-  const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, "");
+  const firstWord = trimmed
+    .split(/\s+/)[0]
+    ?.toLowerCase()
+    .replace(/[^a-z]/g, "");
   const n = firstWord ? TERM_ORDINAL_WORDS[firstWord] : undefined;
   return n ? `${n}${ordinalSuffix(n)} Term` : trimmed;
 }
