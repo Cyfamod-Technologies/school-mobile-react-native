@@ -12,6 +12,7 @@ import { Card, cardShadow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { SchoolBrandingBar } from "~/components/school-branding-bar";
 import { useThemeColors } from "~/lib/colors";
+import { formatTermName } from "~/lib/utils/helpers";
 import {
   useIsAdmin,
   useGetStaffDashboard,
@@ -144,7 +145,7 @@ export default function DashboardScreen() {
             </View>
             <View className="rounded-full bg-primary px-3 py-1.5">
               <Text className="text-xs font-bold text-primary-foreground">
-                {period.termName || "Term not set"}
+                {formatTermName(period.termName) || "Term not set"}
               </Text>
             </View>
           </View>

@@ -9,6 +9,7 @@ import { Card } from "~/components/ui/card";
 import { Screen } from "~/components/screen";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
+import { formatTermName } from "~/lib/utils/helpers";
 import {
   useDeleteTeacherAssignment,
   useTeacherAssignment,
@@ -183,7 +184,7 @@ export default function AssignmentDetailScreen() {
         <DetailRow
           icon="calendar-outline"
           label="Academic period"
-          value={`${assignment.context.session} · ${assignment.context.term}`}
+          value={`${assignment.context.session} · ${formatTermName(assignment.context.term)}`}
         />
         <DetailRow
           icon="create-outline"

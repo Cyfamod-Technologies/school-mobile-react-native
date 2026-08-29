@@ -34,6 +34,7 @@ import {
 import { useCurrentAcademicPeriod } from "~/features/staff/hooks";
 import type { StaffClass } from "~/features/staff/types";
 import { getApiErrorMessage } from "~/lib/utils/error-handler";
+import { formatTermName } from "~/lib/utils/helpers";
 import { useThemeColors } from "~/lib/colors";
 
 /** Per-row save state. The status itself lives in the register cache. */
@@ -449,7 +450,10 @@ export default function StaffAttendanceScreen() {
           <Card className="gap-4 rounded-[28px] p-5">
             <View className="flex-row gap-3">
               <ReadOnlyRow label="Session" value={period.sessionName || "—"} />
-              <ReadOnlyRow label="Term" value={period.termName || "—"} />
+              <ReadOnlyRow
+                label="Term"
+                value={formatTermName(period.termName) || "—"}
+              />
             </View>
 
             <DateTimeField
@@ -501,8 +505,8 @@ export default function StaffAttendanceScreen() {
                     .join(" ") || "Class"}
                 </Text>
                 <Text className="text-sm text-muted-foreground">
-                  {formatAttendanceDate(activeContext.date)} · {period.termName}{" "}
-                  term
+                  {formatAttendanceDate(activeContext.date)} ·{" "}
+                  {formatTermName(period.termName)}
                 </Text>
               </View>
               <Button

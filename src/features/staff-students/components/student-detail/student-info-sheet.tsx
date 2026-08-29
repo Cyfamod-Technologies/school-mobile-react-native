@@ -10,6 +10,7 @@ import { SelectField } from "~/components/forms/select-field";
 import { DateField } from "~/components/forms/date-field";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { Modal } from "~/components/ui/modal";
+import { formatTermName } from "~/lib/utils/helpers";
 import { useUpdateStaffStudent } from "~/features/staff-students/hooks";
 import {
   studentInfoSchema,
@@ -324,7 +325,7 @@ export default function StudentInfoSheet({
             />
             <ProfileInfoRow
               label="Current term"
-              value={values.term}
+              value={formatTermName(values.term)}
               icon="book-outline"
             />
             <ProfileInfoRow
@@ -354,7 +355,7 @@ export default function StudentInfoSheet({
             />
             <ProfileInfoRow
               label="Current term"
-              value={values.term}
+              value={formatTermName(values.term)}
               icon="book-outline"
             />
             <ProfileInfoRow

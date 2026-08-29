@@ -9,6 +9,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useThemeColors } from "~/lib/colors";
+import { formatTermName } from "~/lib/utils/helpers";
 import { useGetMyResultPins } from "~/features/result-pins/hooks";
 import type { ResultPin } from "~/features/result-pins/types";
 import {
@@ -38,7 +39,7 @@ function ResultPinCard({ resultPin }: { resultPin: ResultPin }) {
     <Card className="gap-3 rounded-[28px] p-5">
       <View className="flex-row items-center justify-between gap-3">
         <Text className="flex-1 text-base font-bold text-foreground">
-          {resultPin.session.name} · {resultPin.term.name} term
+          {resultPin.session.name} · {formatTermName(resultPin.term.name)}
         </Text>
         <Badge
           label={resultPin.status}
@@ -57,7 +58,7 @@ function ResultPinCard({ resultPin }: { resultPin: ResultPin }) {
           onPress={handleCopy}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={`Copy PIN for ${resultPin.session.name} ${resultPin.term.name} term`}
+          accessibilityLabel={`Copy PIN for ${resultPin.session.name} ${formatTermName(resultPin.term.name)}`}
           className="h-10 w-10 items-center justify-center rounded-full bg-card active:opacity-70"
         >
           <Ionicons
