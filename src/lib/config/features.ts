@@ -84,3 +84,23 @@ export const pushBuildSupport = {
  */
 export const appRoute: AppRoute =
   (Constants.expoConfig?.extra?.route as AppRoute) ?? "staff";
+
+/**
+ * Whether this binary is a production build — `APP_VARIANT` resolved into
+ * `extra.appVariant` by app.config.ts, read the same way Sentry's own
+ * environment tag is (see lib/config/sentry.ts's getAppVariant).
+ *
+ * The one consumer today is the app-version check: production must never
+ * fall back to `EXPO_PUBLIC_API_BASE_URL` (repurposed as a staging host), so
+ * it needs to know it is production rather than merely "no school selected
+ * yet". Dev and preview builds keep using the single configured host, same
+ * as every other endpoint, which is what makes the check testable at all
+ * against a local or staging backend.
+ */
+export const isProductionBuild: boolean = (() => {
+  const variant = Constants.expoConfig?.extra?.appVariant;
+  if (typeof variant === "string" && variant.length > 0) {
+    return variant === "production";
+  }
+  return !__DEV__;
+})();
