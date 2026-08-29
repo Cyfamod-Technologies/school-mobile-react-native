@@ -86,11 +86,24 @@ releases** and must not be done by hand.
 
 `release-android.yml` runs `scripts/publish-app-version.mjs` after Google Play
 accepts the build — the only moment the number becomes true. It posts the
-shipped `versionCode` to every backend the app is configured to talk to,
-deriving that list from `EXPO_PUBLIC_API_BASE_URL`,
-`EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL`, and
-`EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL` rather than a separate secret, so the
-set cannot drift out of step with what an installed app can actually reach.
+shipped `versionCode` to the two production school servers,
+`EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL` and
+`EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL`, rather than a separate secret, so
+the set cannot drift out of step with what a production install can actually
+reach.
+
+`EXPO_PUBLIC_API_BASE_URL` is deliberately excluded, even though it is set in
+this workflow's environment for the native build itself. It is the staging
+host — the app's own force-update check never queries it in a production
+build either (see `isProductionBuild` in `src/lib/config/features.ts`), so
+publishing there would put a production build number in front of staging for
+no reason, and let a staging outage fail a production release job.
+
+Before a school is selected, a production install asks **both** production
+servers in parallel and takes the higher build number, reporting a
+disagreement between them to Sentry rather than gating on it — they describe
+one external fact (the newest build on the store listing), so a disagreement
+means one deployment is stale, not that either answer is wrong.
 
 The step fails the job if any deployment rejects it. That is deliberate: Play
 has already published by then, so the release itself is out, but a green run
