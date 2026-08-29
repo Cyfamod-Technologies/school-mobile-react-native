@@ -511,11 +511,18 @@ jobs:
       #
       # Values go through env rather than being interpolated into the script
       # text, matching the "Resolve release track" step above.
+      #
+      # EXPO_PUBLIC_API_BASE_URL is deliberately NOT passed here. It is the
+      # staging host (see lib/config/features.ts's isProductionBuild), and
+      # this step only ever runs for a real production release -- publishing
+      # to it would leak a production build number into staging and let a
+      # staging outage fail a production release job. Only the two
+      # production school servers get the number; see
+      # scripts/publish-app-version.mjs's header comment.
       - name: Publish build number to backend — ${{ matrix.route }}
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         env:
           APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
-          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
           EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
           EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
           ROUTE: ${{ matrix.route }}

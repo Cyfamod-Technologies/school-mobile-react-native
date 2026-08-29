@@ -13,15 +13,24 @@
 //
 // Required env:
 //   APP_VERSION_PUBLISH_KEY  shared secret, sent as X-App-Version-Key
-//   at least one of EXPO_PUBLIC_API_BASE_URL,
-//   EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL,
+//   at least one of EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL,
 //   EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL
 //
-// The target list is derived from the app's own configured API base URLs
-// rather than a separate secret. Those are by definition the deployments an
-// installed app can ask, so the set cannot drift out of step with reality —
-// add a backend the app talks to and it is covered automatically; a
-// deployment nothing points at needs nothing published to it.
+// The target list is derived from the app's own configured production API
+// base URLs rather than a separate secret. Those are by definition the
+// deployments a production install can ask, so the set cannot drift out of
+// step with reality — add a backend the app talks to and it is covered
+// automatically; a deployment nothing points at needs nothing published to
+// it.
+//
+// EXPO_PUBLIC_API_BASE_URL is deliberately NOT read here, even though it is
+// present in this workflow's environment. It is the staging host — see
+// lib/config/api-base-url.ts's getFallbackApiBaseUrl and
+// lib/config/features.ts's isProductionBuild, which exist precisely so a
+// production build never asks it for the latest version. This script only
+// ever runs for a real production release, so publishing to it would leak a
+// production build number into staging and make a staging outage able to
+// fail a production release job for no reason.
 //
 // Writes local-builds/android/version-publish-<route>.json for the Discord
 // notification step, following the same in-job hand-off that
@@ -70,8 +79,9 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outputDirectory = join(projectRoot, "local-builds", "android");
 
 function targets() {
+  // EXPO_PUBLIC_API_BASE_URL is intentionally excluded -- see the header
+  // comment. Only the two production school servers get the number.
   const raw = [
-    process.env.EXPO_PUBLIC_API_BASE_URL,
     process.env.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL,
     process.env.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL,
   ];

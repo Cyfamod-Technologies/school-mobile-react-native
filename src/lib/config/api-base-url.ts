@@ -58,16 +58,34 @@ function configuredBaseUrls(): Set<string> {
   return new Set(urls);
 }
 
-export async function getApiBaseUrl(): Promise<string | undefined> {
-  const fallbackBaseUrl =
-    normalizeBaseUrl(process.env.EXPO_PUBLIC_API_BASE_URL) ?? undefined;
+/**
+ * The single fixed base URL every request used before dual-server school
+ * selection existed, and the one every endpoint still falls back to until a
+ * school is chosen (or where `EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY` isn't set at
+ * all). Exported separately from `getApiBaseUrl` because the app-version
+ * check needs to reason about it on its own — production must not use it
+ * (see `isProductionBuild` in lib/config/features.ts), while dev/preview
+ * builds use nothing else.
+ */
+export function getFallbackApiBaseUrl(): string | undefined {
+  return normalizeBaseUrl(process.env.EXPO_PUBLIC_API_BASE_URL) ?? undefined;
+}
 
+/**
+ * The school API base URL the user has actually picked, with no fallback —
+ * `null` means "not yet selected" (or dual-server lookup isn't configured),
+ * distinct from `undefined`/a URL meaning "selected". Extracted out of
+ * `getApiBaseUrl` so the app-version check can tell "no selection yet" apart
+ * from "selected", which it needs in order to decide whether to ask one
+ * school server or fan out to both.
+ */
+export async function getSelectedApiBaseUrl(): Promise<string | null> {
   if (!process.env.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY?.trim()) {
-    return fallbackBaseUrl;
+    return null;
   }
 
   if (selectedApiBaseUrl !== undefined) {
-    return selectedApiBaseUrl ?? fallbackBaseUrl;
+    return selectedApiBaseUrl;
   }
 
   if (!hydrationPromise) {
@@ -82,7 +100,11 @@ export async function getApiBaseUrl(): Promise<string | undefined> {
   }
 
   selectedApiBaseUrl = await hydrationPromise;
-  return selectedApiBaseUrl ?? fallbackBaseUrl;
+  return selectedApiBaseUrl;
+}
+
+export async function getApiBaseUrl(): Promise<string | undefined> {
+  return (await getSelectedApiBaseUrl()) ?? getFallbackApiBaseUrl();
 }
 
 export async function saveSelectedApiBaseUrl(baseUrl: string): Promise<void> {
