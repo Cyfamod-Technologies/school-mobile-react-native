@@ -77,6 +77,19 @@ jobs:
     permissions:
       contents: write
       actions: write # needed to delete the AAB artifact once Play publish succeeds
+    # Gate the real publish path behind required reviewers. This is
+    # deliberately independent of branch protection / CODEOWNERS: those only
+    # guard merges to dev/main, but workflow_dispatch lets anyone with write
+    # access run this job directly, on any branch, with the Play track typed
+    # in free-text - skipping every merge-time review entirely. Job-level
+    # `environment:` applies regardless of how the run was triggered, so a
+    # manual dispatch that would actually build+publish to Play (i.e.
+    # preflight_only left unchecked) is held for the "production" GitHub
+    # Environment's required reviewers before any step below runs. A
+    # pull_request run - already preflight-only, never publishes - and an
+    # explicit preflight_only=true dispatch both resolve to an empty
+    # environment name, meaning no gate and no wait.
+    environment: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.preflight_only != 'true') && 'production' || '' }}
 
     strategy:
       fail-fast: false
