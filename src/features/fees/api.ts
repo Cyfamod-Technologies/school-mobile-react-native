@@ -60,6 +60,13 @@ interface BackendEvidence {
   size_bytes?: number | null;
 }
 
+interface BackendPaymentAllocation {
+  id: string;
+  student_bill_item_id: string;
+  amount?: string | null;
+  fee_name?: string | null;
+}
+
 interface BackendPayment {
   id: string;
   reference: string;
@@ -76,6 +83,8 @@ interface BackendPayment {
   session?: { name?: string | null } | null;
   term?: { name?: string | null } | null;
   evidence?: BackendEvidence[];
+  allocations?: BackendPaymentAllocation[];
+  unallocated_amount?: string | null;
 }
 
 interface BackendPaymentAccount {
@@ -149,6 +158,13 @@ function mapPayment(payment: BackendPayment): Payment {
       mimeType: file.mime_type ?? "application/octet-stream",
       sizeBytes: file.size_bytes ?? 0,
     })),
+    allocations: payment.allocations?.map((allocation) => ({
+      id: allocation.id,
+      studentBillItemId: allocation.student_bill_item_id,
+      amount: allocation.amount ?? "0.00",
+      feeName: allocation.fee_name ?? null,
+    })),
+    unallocatedAmount: payment.unallocated_amount ?? undefined,
   };
 }
 
@@ -231,6 +247,22 @@ const FeesService = {
       "/student/fees/payments",
     );
     return (data.data ?? []).map(mapPayment);
+  },
+
+  /** The "Payment Details" drill-in (spec §2/§5): evidence and which fees a
+   * payment was applied to, on top of what Payment History already shows. */
+  getPayment: async (paymentId: string): Promise<Payment> => {
+    if (isDemoModeEnabled) {
+      await demoDelay(300);
+      const found = DEMO_PAYMENTS.find((payment) => payment.id === paymentId);
+      if (!found) demoError(404, "Payment not found.");
+      return found;
+    }
+
+    const { data } = await axiosPrivate.get<{ data: BackendPayment }>(
+      `/student/fees/payments/${paymentId}`,
+    );
+    return mapPayment(data.data);
   },
 
   getPaymentAccounts: async (

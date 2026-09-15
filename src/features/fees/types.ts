@@ -58,6 +58,15 @@ export interface PaymentEvidenceFile {
   sizeBytes: number;
 }
 
+/** Which of the student's own fees a payment was applied to -- part of the
+ * "Payment Details" drill-in (spec §2/§5), not just an admin concern. */
+export interface PaymentAllocation {
+  id: string;
+  studentBillItemId: string;
+  amount: string;
+  feeName: string | null;
+}
+
 export interface Payment {
   id: string;
   reference: string;
@@ -74,6 +83,10 @@ export interface Payment {
   sessionName: string | null;
   termName: string | null;
   evidence: PaymentEvidenceFile[];
+  /** Present on the single-payment detail fetch; omitted from the list to
+   * keep Payment History light. */
+  allocations?: PaymentAllocation[];
+  unallocatedAmount?: string;
 }
 
 export interface PaymentAccount {
