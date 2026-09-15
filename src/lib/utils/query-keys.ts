@@ -58,8 +58,6 @@ export const QUERY_KEYS = {
     bill: (billId: string) => ["fees", "bill", billId] as const,
     payments: (admissionNumber?: string) =>
       ["fees", "payments", admissionNumber ?? "self"] as const,
-    paymentAccounts: (admissionNumber?: string) =>
-      ["fees", "paymentAccounts", admissionNumber ?? "self"] as const,
   },
   editRequests: {
     byChild: (admissionNumber?: string) =>

@@ -89,21 +89,6 @@ export interface Payment {
   unallocatedAmount?: string;
 }
 
-export interface PaymentAccount {
-  id: string;
-  bankName: string;
-  accountName: string;
-  accountNumber: string;
-  branch: string | null;
-  isDefault: boolean;
-}
-
-export interface PaymentAccountsResult {
-  accounts: PaymentAccount[];
-  /** What the school asks a payer to put in the transfer narration. */
-  paymentReference: string;
-}
-
 export interface SubmitPaymentParams {
   amount: string;
   method: PaymentMethod;
@@ -111,7 +96,6 @@ export interface SubmitPaymentParams {
   sessionId: string;
   termId: string;
   payerReference?: string;
-  bankDetailId?: string;
   note?: string;
   evidenceUris: { uri: string; name: string; mimeType: string }[];
 }

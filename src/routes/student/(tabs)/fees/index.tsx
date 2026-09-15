@@ -159,12 +159,6 @@ export default function FeesScreen() {
             <Button onPress={() => router.push("./fees/submit")}>
               Submit Payment Evidence
             </Button>
-            <Button
-              variant="outline"
-              onPress={() => router.push("./fees/payment-info")}
-            >
-              Where To Pay
-            </Button>
           </View>
         </>
       )}

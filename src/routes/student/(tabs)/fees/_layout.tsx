@@ -18,7 +18,6 @@ export default function FeesLayout() {
       <Stack.Screen name="history" options={{ headerShown: false }} />
       <Stack.Screen name="payments" options={{ headerShown: false }} />
       <Stack.Screen name="submit" options={{ headerShown: false }} />
-      <Stack.Screen name="payment-info" options={{ headerShown: false }} />
     </Stack>
   );
 }

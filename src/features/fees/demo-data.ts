@@ -1,4 +1,4 @@
-import type { Payment, PaymentAccountsResult, StudentBill } from "./types";
+import type { Payment, StudentBill } from "./types";
 
 export const DEMO_CURRENT_BILL: StudentBill = {
   id: "demo-bill-current",
@@ -165,17 +165,3 @@ export const DEMO_PAYMENTS: Payment[] = [
     ],
   },
 ];
-
-export const DEMO_PAYMENT_ACCOUNTS: PaymentAccountsResult = {
-  accounts: [
-    {
-      id: "demo-account-1",
-      bankName: "First Bank",
-      accountName: "Bright Future Academy Ltd",
-      accountNumber: "1234567890",
-      branch: null,
-      isDefault: true,
-    },
-  ],
-  paymentReference: "Aisha Abdullahi / DIS006-2024/2025/83",
-};

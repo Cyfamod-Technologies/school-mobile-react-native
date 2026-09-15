@@ -4,14 +4,12 @@ import {
   DEMO_BILL_HISTORY,
   DEMO_CURRENT_BILL,
   DEMO_PAYMENTS,
-  DEMO_PAYMENT_ACCOUNTS,
 } from "./demo-data";
 import type {
   BillItem,
   BillStatus,
   BillTotals,
   Payment,
-  PaymentAccountsResult,
   PaymentEvidenceFile,
   PaymentMethod,
   PaymentStatus,
@@ -85,15 +83,6 @@ interface BackendPayment {
   evidence?: BackendEvidence[];
   allocations?: BackendPaymentAllocation[];
   unallocated_amount?: string | null;
-}
-
-interface BackendPaymentAccount {
-  id: string;
-  bank_name?: string | null;
-  account_name?: string | null;
-  account_number?: string | null;
-  branch?: string | null;
-  is_default?: boolean;
 }
 
 function mapTotals(totals?: BackendBillTotals | null): BillTotals {
@@ -265,34 +254,6 @@ const FeesService = {
     return mapPayment(data.data);
   },
 
-  getPaymentAccounts: async (
-    admissionNumber?: string,
-  ): Promise<PaymentAccountsResult> => {
-    if (isDemoModeEnabled) {
-      await demoDelay(300);
-      return DEMO_PAYMENT_ACCOUNTS;
-    }
-
-    assertOwnChild(admissionNumber);
-
-    const { data } = await axiosPrivate.get<{
-      data: BackendPaymentAccount[];
-      payment_reference: string;
-    }>("/student/fees/payment-accounts");
-
-    return {
-      accounts: (data.data ?? []).map((account) => ({
-        id: account.id,
-        bankName: account.bank_name ?? "",
-        accountName: account.account_name ?? "",
-        accountNumber: account.account_number ?? "",
-        branch: account.branch ?? null,
-        isDefault: Boolean(account.is_default),
-      })),
-      paymentReference: data.payment_reference,
-    };
-  },
-
   submitPayment: async (params: SubmitPaymentParams): Promise<Payment> => {
     if (isDemoModeEnabled) {
       await demoDelay(900);
@@ -334,7 +295,6 @@ const FeesService = {
     form.append("term_id", params.termId);
     if (params.payerReference)
       form.append("payer_reference", params.payerReference);
-    if (params.bankDetailId) form.append("bank_detail_id", params.bankDetailId);
     if (params.note) form.append("note", params.note);
 
     params.evidenceUris.forEach((file) => {

@@ -19,7 +19,6 @@ export const submitPaymentSchema = z.object({
   method: z.enum(PAYMENT_METHODS),
   paidAt: z.string().trim().min(1, "Select the date you paid"),
   payerReference: z.string().trim().max(100).optional(),
-  bankDetailId: z.string().trim().optional(),
   note: z.string().trim().max(1000).optional(),
 });
 

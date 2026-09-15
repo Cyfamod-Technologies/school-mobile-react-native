@@ -60,17 +60,6 @@ export function useGetPayments() {
   });
 }
 
-export function useGetPaymentAccounts() {
-  const admissionNumber = useActiveChildAdmissionNumber();
-
-  return useQuery({
-    queryKey: QUERY_KEYS.fees.paymentAccounts(admissionNumber),
-    queryFn: () => FeesService.getPaymentAccounts(admissionNumber),
-    // The school's bank details rarely change; no need to refetch on focus.
-    staleTime: 1000 * 60 * 10,
-  });
-}
-
 export function useSubmitPayment() {
   const queryClient = useQueryClient();
   const admissionNumber = useActiveChildAdmissionNumber();
