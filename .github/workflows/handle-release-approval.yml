@@ -129,6 +129,18 @@ jobs:
     needs: verify-approval
     if: needs.verify-approval.outputs.approved == 'true'
     uses: Cyfamod-Technologies/school-mobile-react-native/.github/workflows/_publish-android.yml@dev
+    # A reusable workflow's job permissions are capped by whatever the
+    # calling job declares -- they can't grant more than the caller has,
+    # regardless of what the called workflow's own job requests. Found
+    # live: GitHub rejected the workflow outright ("The nested job
+    # 'publish' is requesting 'actions: write, contents: write', but is
+    # only allowed 'actions: none, contents: read'") because this job had
+    # no permissions block, so it fell back to the repo's read-only
+    # default. Must match or exceed what _publish-android.yml's own
+    # `publish` job needs.
+    permissions:
+      contents: write
+      actions: write
     with:
       route: ${{ needs.verify-approval.outputs.route }}
       track: ${{ needs.verify-approval.outputs.track }}
