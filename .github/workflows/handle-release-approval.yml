@@ -107,14 +107,28 @@ jobs:
           echo "requested_by=$requested_by" >> "$GITHUB_OUTPUT"
 
   # The only job in this whole system allowed to reach the real publish
-  # workflow. `uses:` with a local path -- not workflow_dispatch, not an
-  # API call -- is how a reusable workflow is invoked; see
-  # _publish-android.yml's header comment for why nothing else can start it.
+  # workflow. `uses:` -- not workflow_dispatch, not an API call -- is how
+  # a reusable workflow is invoked; see _publish-android.yml's header
+  # comment for why nothing else can start it.
+  #
+  # Referenced explicitly by repo + ref (@dev), NOT as a relative
+  # "./.github/workflows/_publish-android.yml" path. Found by actually
+  # testing this, not by reading the YAML: pull_request_review events
+  # resolve a relative reusable-workflow path against the pull request's
+  # own merge ref, not against the ref this calling workflow runs from.
+  # Since release-gate PRs' base branch is a frozen snapshot that never
+  # has this file, that resolution failed outright (startup_failure,
+  # zero jobs scheduled) the first time this was actually run. Pinning
+  # to @dev makes the lookup unambiguous: always the version of
+  # _publish-android.yml currently reviewed and merged to dev, which is
+  # also the correct trust anchor -- this is first-party code already
+  # under the same CODEOWNERS protection as every other workflow file,
+  # not a third-party supply-chain concern needing a SHA pin.
   publish:
     name: Publish approved release
     needs: verify-approval
     if: needs.verify-approval.outputs.approved == 'true'
-    uses: ./.github/workflows/_publish-android.yml
+    uses: Cyfamod-Technologies/school-mobile-react-native/.github/workflows/_publish-android.yml@dev
     with:
       route: ${{ needs.verify-approval.outputs.route }}
       track: ${{ needs.verify-approval.outputs.track }}
