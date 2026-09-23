@@ -69,7 +69,7 @@ jobs:
 
           if [[ "$is_allowed" != "true" ]]; then
             echo "::error::@$APPROVER is not an authorized release approver."
-            gh pr comment "$PR_NUMBER" --body "@$APPROVER's approval was recorded but ignored — not one of the authorized release approvers in .github/CODEOWNERS. This request is still waiting on an authorized approval."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "@$APPROVER's approval was recorded but ignored — not one of the authorized release approvers in .github/CODEOWNERS. This request is still waiting on an authorized approval."
             echo "approved=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -89,7 +89,7 @@ jobs:
           request_file="$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR_NUMBER/files" --jq '.[] | select(.filename | startswith("release-requests/")) | .filename' | head -n1)"
           if [[ -z "$request_file" ]]; then
             echo "::error::Could not find the release-request metadata file on this PR."
-            gh pr comment "$PR_NUMBER" --body "⚠️ Could not read a release-request metadata file from this PR — not proceeding. If this PR wasn't opened by the release workflow, that's expected."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "⚠️ Could not read a release-request metadata file from this PR — not proceeding. If this PR wasn't opened by the release workflow, that's expected."
             echo "approved=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -101,14 +101,14 @@ jobs:
 
           if [[ -z "$route" || -z "$track" || -z "$requested_by" || "$route" == "null" || "$track" == "null" || "$requested_by" == "null" ]]; then
             echo "::error::Release-request metadata file is missing required fields."
-            gh pr comment "$PR_NUMBER" --body "⚠️ The release-request metadata file is malformed (missing route/track/requested_by) — not proceeding. Fail closed, not open."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "⚠️ The release-request metadata file is malformed (missing route/track/requested_by) — not proceeding. Fail closed, not open."
             echo "approved=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           if [[ "$APPROVER" == "$requested_by" ]]; then
             echo "::error::@$APPROVER cannot approve their own release request."
-            gh pr comment "$PR_NUMBER" --body "@$APPROVER — you requested this release, so your own approval doesn't count. A *different* authorized approver needs to approve this."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "@$APPROVER — you requested this release, so your own approval doesn't count. A *different* authorized approver needs to approve this."
             echo "approved=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -180,8 +180,8 @@ jobs:
           APPROVER: ${{ github.event.review.user.login }}
         run: |
           if [[ "$RESULT" == "success" ]]; then
-            gh pr comment "$PR_NUMBER" --body "✅ Approved by @$APPROVER. Publish completed successfully."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "✅ Approved by @$APPROVER. Publish completed successfully."
           else
-            gh pr comment "$PR_NUMBER" --body "⚠️ Approved by @$APPROVER, but the publish job did not succeed (result: $RESULT). Check the Actions run for details -- nothing further will happen automatically."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "⚠️ Approved by @$APPROVER, but the publish job did not succeed (result: $RESULT). Check the Actions run for details -- nothing further will happen automatically."
           fi
-          gh pr close "$PR_NUMBER" --delete-branch
+          gh pr close "$PR_NUMBER" --repo "${{ github.repository }}" --delete-branch
