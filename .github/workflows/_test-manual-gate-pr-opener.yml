@@ -1,0 +1,72 @@
+name: (TEMPORARY TEST) Manual gate PR opener
+
+# TEMPORARY, test-only. Not part of the real design -- exists solely to
+# open a real, bot-authored release-request PR without needing the Play
+# Console permission fix, so handle-release-approval.yml's approval logic
+# (self-approval rejection, unauthorized-approver rejection, the real
+# two-person happy path) can be tested end to end while that fix is still
+# pending. Delete this file once testing is done; it must never exist
+# alongside a real release cycle.
+on:
+  workflow_dispatch:
+    inputs:
+      route:
+        description: "Fake route for the test request (staff or student)"
+        required: true
+        default: "student"
+        type: choice
+        options:
+          - staff
+          - student
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  open-test-request:
+    name: Open test release-request PR
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Open bot-authored test gate PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ROUTE: ${{ inputs.route }}
+          REQUESTED_BY: ${{ github.actor }}
+        run: |
+          request_id="test-${{ github.run_id }}"
+          branch="release-request/$request_id"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+
+          mkdir -p release-requests
+          cat > "release-requests/$request_id.json" <<JSON
+          {
+            "route": "$ROUTE",
+            "track": "TEST-NOT-A-REAL-TRACK",
+            "requested_by": "$REQUESTED_BY",
+            "run_id": "${{ github.run_id }}",
+            "requested_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          }
+          JSON
+
+          git add "release-requests/$request_id.json"
+          git commit -m "TEST release request: ${ROUTE} requested by @${REQUESTED_BY} (not a real release)"
+          git push origin "$branch"
+
+          gh pr create \
+            --base release-gate \
+            --head "$branch" \
+            --title "TEST ONLY — release request: ${ROUTE} — requested by @${REQUESTED_BY}" \
+            --body "## THIS IS A TEST, NOT A REAL RELEASE REQUEST
+
+          Opened by the temporary _test-manual-gate-pr-opener.yml workflow to validate handle-release-approval.yml's approval logic without needing the Play Console permission fix. Track is a placeholder and will never actually reach Google Play — approving this only exercises the approval-gate code path.
+
+          - **App:** ${ROUTE}
+          - **Requested by:** @${REQUESTED_BY}
+          - **Triggering run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
