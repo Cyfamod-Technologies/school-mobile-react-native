@@ -74,7 +74,19 @@ jobs:
             exit 0
           fi
 
-          request_file="$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER/files" --jq '.[0].filename')"
+          # Filtered by path, NOT taken as the first file in the diff.
+          # release-gate is a static branch that was only ever synced to
+          # dev once, at creation -- every commit merged to dev since
+          # then shows up as "changed" when this PR (branched from a
+          # recent dev) is diffed against that stale base. Taking
+          # .[0].filename blindly picked up whatever unrelated file
+          # sorted first (found live: it grabbed .github/CODEOWNERS and
+          # tried to parse it as the request JSON, which is obviously
+          # not JSON at all -- jq failed outright). --paginate: with
+          # release-gate this stale, the diff can exceed one page of the
+          # files endpoint's default 30-per-page limit, and the real
+          # target file is not guaranteed to sort onto page 1.
+          request_file="$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR_NUMBER/files" --jq '.[] | select(.filename | startswith("release-requests/")) | .filename' | head -n1)"
           if [[ -z "$request_file" ]]; then
             echo "::error::Could not find the release-request metadata file on this PR."
             gh pr comment "$PR_NUMBER" --body "⚠️ Could not read a release-request metadata file from this PR — not proceeding. If this PR wasn't opened by the release workflow, that's expected."
