@@ -137,7 +137,7 @@ jobs:
 
       - name: Cache npm dependencies
         if: runner.environment == 'github-hosted'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
@@ -161,7 +161,7 @@ jobs:
 
       - name: Cache Gradle dependencies
         if: runner.environment == 'github-hosted'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
