@@ -74,9 +74,15 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.action != 'closed')
     # Grant write permission so the action can create a GitHub Release tag
+    # and open the release-approval request PR (see "Open release-approval
+    # request" below). This job never touches Play Store or signing secrets
+    # any more -- those moved to _publish-android.yml, reachable only via
+    # workflow_call from handle-release-approval.yml after a second, named,
+    # different person approves. See docs/dev.md for the full design.
     permissions:
       contents: write
       actions: write # needed to delete the AAB artifact once Play publish succeeds
+      pull-requests: write # needed to open the release-approval request PR
 
     strategy:
       fail-fast: false
@@ -121,7 +127,7 @@ jobs:
 
       - name: Cache npm dependencies
         if: runner.environment == 'github-hosted'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
@@ -264,52 +270,6 @@ jobs:
 
           echo "${{ matrix.route }} upload key fingerprint matches expected SHA1."
 
-      - name: Setup Android SDK
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Platform 36 & Build Tools
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        run: |
-          sdkmanager --install \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Cache Gradle dependencies
-        if: ${{ runner.environment == 'github-hosted' && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Create production env file for native build
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        run: |
-          cat > .env.prod <<'EOF'
-          EXPO_PUBLIC_API_BASE_URL=${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
-          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL=${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
-          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL=${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
-          EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY=${{ secrets.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY }}
-          EXPO_PUBLIC_SENTRY_DSN_STAFF=${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STAFF }}
-          EXPO_PUBLIC_SENTRY_DSN_STUDENT=${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STUDENT }}
-          SENTRY_PROJECT_STAFF=${{ secrets.SENTRY_PROJECT_STAFF }}
-          SENTRY_PROJECT_STUDENT=${{ secrets.SENTRY_PROJECT_STUDENT }}
-          SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
-          EXPO_PUBLIC_ENABLE_THEME_SWITCH=${{ secrets.EXPO_PUBLIC_ENABLE_THEME_SWITCH }}
-          EXPO_PUBLIC_ENABLE_ASSIGNMENTS=${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
-          EXPO_PUBLIC_DEMO_MODE=${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
-          EOF
-
-      - name: Restore google-services.json
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true && matrix.route == 'student' }}
-        run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-
       # Deliberately NOT gated behind the "skip on preflight" condition used
       # below: this is a read-only Play Console API call that takes seconds,
       # so every dev PR exercises the service account's androidpublisher
@@ -324,210 +284,57 @@ jobs:
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ matrix.route }}: $version_code"
           echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
 
-      # Same runner-health visibility the internal Dev APK pipeline already
-      # has -- there's no reason the pipeline that actually ships to real
-      # users should have less insight into its own resource usage than the
-      # internal one.
-      - name: Print runner resources before build — ${{ matrix.route }}
+      # Real publish steps (Android SDK, build, sign, upload to Play) no
+      # longer live in this job at all -- see _publish-android.yml, which
+      # has no trigger of its own and can only be reached via workflow_call
+      # from handle-release-approval.yml. This step is the only thing the
+      # real-dispatch path does beyond preflight: it opens a small PR
+      # recording who's asking for what, and stops. Nothing below this
+      # point touches Play Store or signing secrets. The actual publish
+      # only happens if a second, different, named person from
+      # .github/CODEOWNERS approves that PR.
+      - name: Open release-approval request
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        id: runner_resources
-        run: |
-          cpu_cores="$(nproc)"
-          memory_total="$(free -h | awk '/^Mem:/ {print $2}')"
-          disk_available="$(df -h / | awk 'NR==2 {print $4}')"
-
-          echo "cpu_cores=$cpu_cores" >> "$GITHUB_OUTPUT"
-          echo "memory_total=$memory_total" >> "$GITHUB_OUTPUT"
-          echo "disk_available=$disk_available" >> "$GITHUB_OUTPUT"
-
-          echo "CPU cores: $cpu_cores"
-          echo
-          echo "CPU details:"
-          lscpu
-          echo
-          echo "Memory:"
-          free -h
-          echo
-          echo "Disk:"
-          df -h
-          echo
-          echo "Top memory processes:"
-          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
-          echo
-          echo "Top CPU processes:"
-          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
-
-      - name: Ensure GNU time is available
-        # GitHub-hosted runner images ship /usr/bin/time preinstalled; a bare
-        # Ubuntu base (this self-hosted runner) doesn't -- it's a separate
-        # package, not the bash built-in `time` keyword. Install it only if
-        # it's actually missing, so this stays a no-op on hosted runners too.
-        run: |
-          if [ ! -x /usr/bin/time ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y time
-          fi
-
-      - name: Build production AAB — ${{ matrix.route }}
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        id: build
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
-          SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
-          ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
-          ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
-          ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
-          ANDROID_UPLOAD_KEY_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STAFF }}
-          ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT }}
-          ANDROID_UPLOAD_STORE_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STUDENT }}
-          ANDROID_UPLOAD_KEY_ALIAS_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STUDENT }}
-          ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
-        run: |
-          if [[ "${{ matrix.route }}" == "staff" ]]; then
-            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF"
-            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STAFF"
-            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STAFF"
-            key_password="$ANDROID_UPLOAD_KEY_PASSWORD_STAFF"
-          else
-            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT"
-            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STUDENT"
-            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STUDENT"
-            key_password="$ANDROID_UPLOAD_KEY_PASSWORD_STUDENT"
-          fi
-
-          keystore_path="$RUNNER_TEMP/cyfamod-${{ matrix.route }}-upload-key.jks"
-          printf '%s' "$keystore_base64" | base64 --decode > "$keystore_path"
-
-          (
-            while true; do
-              echo "::group::${{ matrix.route }} build resource sample $(date -u +%H:%M:%S)"
-              free -h
-              df -h /
-              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
-              echo "::endgroup::"
-              sleep 60
-            done
-          ) &
-          monitor_pid="$!"
-          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
-
-          ANDROID_UPLOAD_KEYSTORE_FILE="$keystore_path" \
-          ANDROID_UPLOAD_STORE_PASSWORD="$store_password" \
-          ANDROID_UPLOAD_KEY_ALIAS="$key_alias" \
-          ANDROID_UPLOAD_KEY_PASSWORD="$key_password" \
-          /usr/bin/time -v -o build-time.txt node scripts/build-android.mjs "${{ matrix.route }}" aab
-
-          kill "$monitor_pid" 2>/dev/null || true
-          trap - EXIT
-
-          cat build-time.txt
-
-          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' build-time.txt)"
-          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' build-time.txt)"
-          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
-
-          echo "elapsed=${elapsed:-unavailable}" >> "$GITHUB_OUTPUT"
-          echo "max_rss=${max_rss_mib:-unavailable}" >> "$GITHUB_OUTPUT"
-
-      - name: Print runner resources after build — ${{ matrix.route }}
-        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        run: |
-          echo "Memory after ${{ matrix.route }} build:"
-          free -h
-          echo
-          echo "Disk after ${{ matrix.route }} build:"
-          df -h
-          echo
-          echo "Top memory processes after ${{ matrix.route }} build:"
-          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
-          echo
-          echo "Top CPU processes after ${{ matrix.route }} build:"
-          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
-
-      # Kept only as a short bridge in case "Publish to Google Play Console"
-      # below fails partway -- lets someone re-upload without a full
-      # rebuild. Not a long-term archive: once publish succeeds, Google
-      # Play Console itself permanently retains this exact bundle, so the
-      # "Delete AAB artifact after successful publish" step below removes
-      # this copy right away instead of leaving it to expire on its own.
-      # retention-days is only a fallback in case that delete step doesn't
-      # run (e.g. publish never reached, preflight-only runs).
-      # continue-on-error: this is a convenience backup, not the release
-      # itself -- "Publish to Google Play Console" below reads the AAB
-      # straight off local disk and never touches this. A GitHub storage
-      # hiccup here (quota, an outage, anything) must never be able to
-      # block the actual publish over a copy that was only ever a bonus.
-      - name: Upload AAB artifact to GitHub
-        id: upload_aab
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: "cyfamod-${{ matrix.route }}-release-aab-${{ github.sha }}"
-          path: local-builds/android/**/*.aab
-          retention-days: 7
-
-      - name: Publish to Google Play Console
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-          packageName: com.cyfamod.${{ matrix.route }}
-          releaseFiles: local-builds/android/**/*.aab
-          tracks: ${{ env.TRACK }}
-          status: completed
-          whatsNewDirectory: docs/releases/${{ matrix.route }}/
-
-      # Play Console now holds this exact bundle permanently -- our copy
-      # was only ever a bridge for a failed-publish retry, so it has no
-      # further purpose once publish succeeds. Deleting it here, instead
-      # of waiting out retention-days, is what actually keeps this from
-      # piling up in Actions storage build after build.
-      # || true, matching the same delete pattern in cleanup-actions-caches.yml:
-      # a transient failure here (a flaky API call, the artifact already gone)
-      # must not fail this step, or a real, successful Play publish would get
-      # reported as a failed release over nothing but storage housekeeping.
-      - name: Delete AAB artifact after successful publish
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true && steps.upload_aab.outputs.artifact-id != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.upload_aab.outputs.artifact-id }}" || true
-
-      # Play has accepted the build, so its versionCode is now the newest
-      # published number for this app -- the only moment that becomes true.
-      # Telling the backend here is what removes the manual step that left
-      # the in-app force-update check dormant since it was written: a number
-      # nobody owned updating, whose staleness is invisible precisely because
-      # the symptom is a modal that never appears.
-      #
-      # Deliberately NOT continue-on-error, unlike the artifact housekeeping
-      # above. A green release with a stale version endpoint is exactly the
-      # silent failure this whole mechanism exists to prevent, so it must not
-      # be possible to scroll past. The script prints plainly that Play
-      # publishing already succeeded, and re-running this step alone is safe:
-      # re-posting the same number is a no-op on the backend.
-      #
-      # Values go through env rather than being interpolated into the script
-      # text, matching the "Resolve release track" step above.
-      #
-      # EXPO_PUBLIC_API_BASE_URL is deliberately NOT passed here. It is the
-      # staging host (see lib/config/features.ts's isProductionBuild), and
-      # this step only ever runs for a real production release -- publishing
-      # to it would leak a production build number into staging and let a
-      # staging outage fail a production release job. Only the two
-      # production school servers get the number; see
-      # scripts/publish-app-version.mjs's header comment.
-      - name: Publish build number to backend — ${{ matrix.route }}
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        env:
-          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
-          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
-          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
           ROUTE: ${{ matrix.route }}
-          VERSION_CODE: ${{ steps.build.outputs.version_code }}
-        run: node scripts/publish-app-version.mjs "$ROUTE" android "$VERSION_CODE"
+          TRACK: ${{ env.TRACK }}
+          REQUESTED_BY: ${{ github.actor }}
+        run: |
+          request_id="${{ github.run_id }}-${{ matrix.route }}"
+          branch="release-request/$request_id"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+
+          mkdir -p release-requests
+          cat > "release-requests/$request_id.json" <<JSON
+          {
+            "route": "$ROUTE",
+            "track": "$TRACK",
+            "requested_by": "$REQUESTED_BY",
+            "run_id": "${{ github.run_id }}",
+            "requested_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          }
+          JSON
+
+          git add "release-requests/$request_id.json"
+          git commit -m "release request: ${ROUTE} (${TRACK}) requested by @${REQUESTED_BY}"
+          git push origin "$branch"
+
+          gh pr create \
+            --base release-gate \
+            --head "$branch" \
+            --title "Release request: ${ROUTE} — requested by @${REQUESTED_BY}" \
+            --body "## Release request
+
+          - **App:** ${ROUTE}
+          - **Play Store track:** ${TRACK}
+          - **Requested by:** @${REQUESTED_BY}
+          - **Triggering run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          **This PR does not get merged.** Approving it (from anyone in .github/CODEOWNERS other than @${REQUESTED_BY}) triggers the real build and Play Store publish via handle-release-approval.yml. Denying or ignoring it means nothing ships."
 
       # Each matrix leg now announces its own result directly -- same fix as
       # dev-android-apk-distribution.yml (PR #93), applied here after this
@@ -541,28 +348,45 @@ jobs:
       # again.
       #
       # continue-on-error on all three: a Discord webhook hiccup must never
-      # be able to fail this job -- the real publish above already
-      # succeeded (or genuinely failed, in which case the failure step
-      # below still needs to actually post), and this step is announcement
-      # only.
+      # be able to fail this job.
+      #
+      # IS_PREFLIGHT is hardcoded true here, unconditionally -- this job
+      # never builds or publishes anything any more, on any trigger,
+      # including a real-dispatch run. "Success" here always means
+      # "preflight passed" (and, on the real-dispatch path, that a release
+      # request was opened -- see the dedicated "release requested" notify
+      # step below, which carries that news instead of this one). Saying
+      # anything else here would risk this message reading as "the app
+      # shipped" when it hasn't -- see _publish-android.yml's own Discord
+      # steps for the actual publish outcome.
       - name: Notify Discord — success
         if: success()
         continue-on-error: true
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
           NOTIFY_MODE: success
-          IS_PREFLIGHT: ${{ !(github.event_name == 'workflow_dispatch' && inputs.preflight_only != true) }}
+          IS_PREFLIGHT: "true"
           ROUTE: ${{ matrix.route }}
           TRACK: ${{ env.TRACK }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           SHORT_SHA: ${{ github.sha }}
-          ELAPSED: ${{ steps.build.outputs.elapsed }}
-          MAX_RSS: ${{ steps.build.outputs.max_rss }}
-          CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
-          MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
-          DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
         run: python3 scripts/notify-release-discord.py
+
+      # Only fires on the real-dispatch path (see the "Open release-approval
+      # request" step's own if condition -- if that step didn't run, its
+      # outcome is neither success nor failure). Separate from the notify
+      # step above so a real request never gets buried under a generic
+      # "preflight passed" message.
+      - name: Notify Discord — release requested
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+        run: |
+          curl -sf -X POST "$DISCORD_BUILD_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"content\": \"🔐 **Release requested**: ${{ matrix.route }} (${{ env.TRACK }}) by @${{ github.actor }} — needs approval from someone else in .github/CODEOWNERS before it ships. Nothing has been built or published yet.\"}"
 
       - name: Notify Discord — failure
         if: failure()
@@ -570,7 +394,7 @@ jobs:
         env:
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
           NOTIFY_MODE: failure
-          IS_PREFLIGHT: ${{ !(github.event_name == 'workflow_dispatch' && inputs.preflight_only != true) }}
+          IS_PREFLIGHT: "true"
           ROUTE: ${{ matrix.route }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
           PR_URL: ${{ github.event.pull_request.html_url }}

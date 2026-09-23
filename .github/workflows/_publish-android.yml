@@ -1,0 +1,455 @@
+name: (internal) Publish Android to Play Store
+
+# This workflow has exactly one trigger: workflow_call. That is deliberate
+# and load-bearing, not a style choice -- it means this file can ONLY be
+# started by another workflow explicitly `uses:`-ing it (currently only
+# handle-release-approval.yml, after it has verified a second, named,
+# different person approved the request). There is no workflow_dispatch,
+# no pull_request, no push trigger here. No token, no API call, no human
+# clicking "Run workflow" can reach this file directly -- the GitHub API
+# has no endpoint that starts a workflow_call-only workflow from outside
+# another workflow. If a trigger other than workflow_call is ever added
+# here, the entire two-person approval gate in release-android.yml and
+# handle-release-approval.yml becomes a no-op: there would be a second,
+# direct door straight to these secrets that skips approval entirely,
+# and nothing about that would look broken from the outside. The
+# "workflow trigger guard" step in ci.yml exists specifically to catch
+# that before it merges.
+on:
+  workflow_call:
+    inputs:
+      route:
+        description: "Which app to release: staff or student"
+        required: true
+        type: string
+      track:
+        description: "Resolved Google Play track to publish to"
+        required: true
+        type: string
+      requested_by:
+        description: "GitHub login who requested this release (for Discord notification only)"
+        required: true
+        type: string
+      approved_by:
+        description: "GitHub login who approved this release (for Discord notification only)"
+        required: true
+        type: string
+      gate_pr_url:
+        description: "URL of the release-gate PR this publish was approved from"
+        required: true
+        type: string
+
+concurrency:
+  group: publish-android-${{ inputs.route }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: "Publish Android — ${{ inputs.route }}"
+    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    permissions:
+      contents: write
+      actions: write # needed to delete the AAB artifact once Play publish succeeds
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Cache npm dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      # Re-validated here, not just trusted from whenever the release was
+      # requested: the request that got approved may have sat open for
+      # hours or days, and secrets can be rotated, revoked, or expire in
+      # that window. Never assume a check that passed earlier still holds
+      # at the moment secrets are actually about to be used.
+      - name: Validate required release secrets
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY: ${{ secrets.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY }}
+          EXPO_PUBLIC_SENTRY_DSN_STAFF: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STAFF }}
+          EXPO_PUBLIC_SENTRY_DSN_STUDENT: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STUDENT }}
+          EXPO_PUBLIC_ENABLE_THEME_SWITCH: ${{ secrets.EXPO_PUBLIC_ENABLE_THEME_SWITCH }}
+          EXPO_PUBLIC_ENABLE_ASSIGNMENTS: ${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
+          EXPO_PUBLIC_DEMO_MODE: ${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
+          SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          PLAY_STORE_TRACK: ${{ inputs.track }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_KEY_ALIAS_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STUDENT }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
+          ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
+        run: |
+          missing=0
+          required_vars=(
+            EXPO_PUBLIC_API_BASE_URL
+            EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL
+            EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL
+            EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY
+            EXPO_PUBLIC_SENTRY_DSN_STAFF
+            EXPO_PUBLIC_SENTRY_DSN_STUDENT
+            EXPO_PUBLIC_ENABLE_THEME_SWITCH
+            EXPO_PUBLIC_ENABLE_ASSIGNMENTS
+            EXPO_PUBLIC_DEMO_MODE
+            SENTRY_AUTH_TOKEN
+            SENTRY_PROJECT_STAFF
+            SENTRY_PROJECT_STUDENT
+            PLAY_STORE_SERVICE_ACCOUNT_JSON
+            DISCORD_BUILD_WEBHOOK_URL
+            PLAY_STORE_TRACK
+            APP_VERSION_PUBLISH_KEY
+          )
+
+          if [[ "${{ inputs.route }}" == "staff" ]]; then
+            required_vars+=(
+              ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF
+              ANDROID_UPLOAD_STORE_PASSWORD_STAFF
+              ANDROID_UPLOAD_KEY_ALIAS_STAFF
+              ANDROID_UPLOAD_KEY_PASSWORD_STAFF
+              ANDROID_UPLOAD_SHA1_STAFF
+            )
+          else
+            required_vars+=(
+              ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT
+              ANDROID_UPLOAD_STORE_PASSWORD_STUDENT
+              ANDROID_UPLOAD_KEY_ALIAS_STUDENT
+              ANDROID_UPLOAD_KEY_PASSWORD_STUDENT
+              ANDROID_UPLOAD_SHA1_STUDENT
+              GOOGLE_SERVICES_JSON
+            )
+          fi
+
+          for name in "${required_vars[@]}"; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret: ${name}"
+              missing=1
+            fi
+          done
+
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+          case "$EXPO_PUBLIC_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_SENTRY_DSN_STAFF" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STAFF must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_SENTRY_DSN_STUDENT" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STUDENT must start with https://"; exit 1 ;; esac
+          case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Verify Android upload key fingerprint — ${{ inputs.route }}
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_KEY_ALIAS_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STUDENT }}
+          ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
+          ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
+        run: |
+          if [[ "${{ inputs.route }}" == "staff" ]]; then
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STAFF"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STAFF"
+            expected_sha1="$ANDROID_UPLOAD_SHA1_STAFF"
+          else
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STUDENT"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STUDENT"
+            expected_sha1="$ANDROID_UPLOAD_SHA1_STUDENT"
+          fi
+
+          keystore_path="$RUNNER_TEMP/cyfamod-${{ inputs.route }}-upload-key-check.jks"
+          printf '%s' "$keystore_base64" | base64 --decode > "$keystore_path"
+
+          keytool_output="$(keytool -list -v \
+            -keystore "$keystore_path" \
+            -storepass "$store_password" \
+            -alias "$key_alias")"
+
+          if ! grep -Fq "SHA1: $expected_sha1" <<< "$keytool_output"; then
+            echo "::error::${{ inputs.route }} upload key SHA1 does not match Play Console/EAS expected SHA1."
+            echo "::error::Expected SHA1: $expected_sha1"
+            echo "$keytool_output" | grep -E "SHA1:|Alias name:"
+            exit 1
+          fi
+
+          echo "${{ inputs.route }} upload key fingerprint matches expected SHA1."
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 36 & Build Tools
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Cache Gradle dependencies
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app.config.ts', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Create production env file for native build
+        run: |
+          cat > .env.prod <<'EOF'
+          EXPO_PUBLIC_API_BASE_URL=${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL=${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL=${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY=${{ secrets.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY }}
+          EXPO_PUBLIC_SENTRY_DSN_STAFF=${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STAFF }}
+          EXPO_PUBLIC_SENTRY_DSN_STUDENT=${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STUDENT }}
+          SENTRY_PROJECT_STAFF=${{ secrets.SENTRY_PROJECT_STAFF }}
+          SENTRY_PROJECT_STUDENT=${{ secrets.SENTRY_PROJECT_STUDENT }}
+          SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_PUBLIC_ENABLE_THEME_SWITCH=${{ secrets.EXPO_PUBLIC_ENABLE_THEME_SWITCH }}
+          EXPO_PUBLIC_ENABLE_ASSIGNMENTS=${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
+          EXPO_PUBLIC_DEMO_MODE=${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
+          EOF
+
+      - name: Restore google-services.json
+        if: inputs.route == 'student'
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+
+      - name: Resolve release track — ${{ inputs.route }}
+        run: echo "TRACK=${{ inputs.track }}" >> "$GITHUB_ENV"
+
+      - name: Get current Play Store version code — ${{ inputs.route }}
+        env:
+          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          version_code="$(node scripts/get-play-version-code.mjs com.cyfamod.${{ inputs.route }} "$TRACK")"
+          echo "Highest existing Play Console versionCode for com.cyfamod.${{ inputs.route }}: $version_code"
+          echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+
+      - name: Print runner resources before build — ${{ inputs.route }}
+        id: runner_resources
+        run: |
+          cpu_cores="$(nproc)"
+          memory_total="$(free -h | awk '/^Mem:/ {print $2}')"
+          disk_available="$(df -h / | awk 'NR==2 {print $4}')"
+
+          echo "cpu_cores=$cpu_cores" >> "$GITHUB_OUTPUT"
+          echo "memory_total=$memory_total" >> "$GITHUB_OUTPUT"
+          echo "disk_available=$disk_available" >> "$GITHUB_OUTPUT"
+
+          echo "CPU cores: $cpu_cores"
+          echo
+          echo "CPU details:"
+          lscpu
+          echo
+          echo "Memory:"
+          free -h
+          echo
+          echo "Disk:"
+          df -h
+          echo
+          echo "Top memory processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
+
+      - name: Ensure GNU time is available
+        run: |
+          if [ ! -x /usr/bin/time ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y time
+          fi
+
+      - name: Build production AAB — ${{ inputs.route }}
+        id: build
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
+          SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEY_ALIAS_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STAFF }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STAFF: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STAFF }}
+          ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT }}
+          ANDROID_UPLOAD_STORE_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD_STUDENT }}
+          ANDROID_UPLOAD_KEY_ALIAS_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS_STUDENT }}
+          ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
+        run: |
+          if [[ "${{ inputs.route }}" == "staff" ]]; then
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STAFF"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STAFF"
+            key_password="$ANDROID_UPLOAD_KEY_PASSWORD_STAFF"
+          else
+            keystore_base64="$ANDROID_UPLOAD_KEYSTORE_BASE64_STUDENT"
+            store_password="$ANDROID_UPLOAD_STORE_PASSWORD_STUDENT"
+            key_alias="$ANDROID_UPLOAD_KEY_ALIAS_STUDENT"
+            key_password="$ANDROID_UPLOAD_KEY_PASSWORD_STUDENT"
+          fi
+
+          keystore_path="$RUNNER_TEMP/cyfamod-${{ inputs.route }}-upload-key.jks"
+          printf '%s' "$keystore_base64" | base64 --decode > "$keystore_path"
+
+          (
+            while true; do
+              echo "::group::${{ inputs.route }} build resource sample $(date -u +%H:%M:%S)"
+              free -h
+              df -h /
+              ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 10
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid="$!"
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+
+          ANDROID_UPLOAD_KEYSTORE_FILE="$keystore_path" \
+          ANDROID_UPLOAD_STORE_PASSWORD="$store_password" \
+          ANDROID_UPLOAD_KEY_ALIAS="$key_alias" \
+          ANDROID_UPLOAD_KEY_PASSWORD="$key_password" \
+          /usr/bin/time -v -o build-time.txt node scripts/build-android.mjs "${{ inputs.route }}" aab
+
+          kill "$monitor_pid" 2>/dev/null || true
+          trap - EXIT
+
+          cat build-time.txt
+
+          elapsed="$(awk -F': ' '/Elapsed \(wall clock\) time/ {print $2}' build-time.txt)"
+          max_rss_kb="$(awk -F': ' '/Maximum resident set size/ {print $2}' build-time.txt)"
+          max_rss_mib="$(awk -v kb="$max_rss_kb" 'BEGIN {printf "%.0fMiB", kb / 1024}')"
+
+          echo "elapsed=${elapsed:-unavailable}" >> "$GITHUB_OUTPUT"
+          echo "max_rss=${max_rss_mib:-unavailable}" >> "$GITHUB_OUTPUT"
+
+      - name: Print runner resources after build — ${{ inputs.route }}
+        if: always()
+        run: |
+          echo "Memory after ${{ inputs.route }} build:"
+          free -h
+          echo
+          echo "Disk after ${{ inputs.route }} build:"
+          df -h
+          echo
+          echo "Top memory processes after ${{ inputs.route }} build:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-rss | head -n 15
+          echo
+          echo "Top CPU processes after ${{ inputs.route }} build:"
+          ps -eo pid,ppid,comm,%cpu,%mem,rss --sort=-%cpu | head -n 15
+
+      - name: Upload AAB artifact to GitHub
+        id: upload_aab
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: "cyfamod-${{ inputs.route }}-release-aab-${{ github.sha }}"
+          path: local-builds/android/**/*.aab
+          retention-days: 7
+
+      - name: Publish to Google Play Console
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: com.cyfamod.${{ inputs.route }}
+          releaseFiles: local-builds/android/**/*.aab
+          tracks: ${{ env.TRACK }}
+          status: completed
+          whatsNewDirectory: docs/releases/${{ inputs.route }}/
+
+      - name: Delete AAB artifact after successful publish
+        if: steps.upload_aab.outputs.artifact-id != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.upload_aab.outputs.artifact-id }}" || true
+
+      - name: Publish build number to backend — ${{ inputs.route }}
+        env:
+          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          ROUTE: ${{ inputs.route }}
+          VERSION_CODE: ${{ steps.build.outputs.version_code }}
+        run: node scripts/publish-app-version.mjs "$ROUTE" android "$VERSION_CODE"
+
+      - name: Notify Discord — published
+        if: success()
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: success
+          IS_PREFLIGHT: "false"
+          ROUTE: ${{ inputs.route }}
+          TRACK: ${{ env.TRACK }}
+          BRANCH_NAME: dev
+          PR_URL: ${{ inputs.gate_pr_url }}
+          SHORT_SHA: ${{ github.sha }}
+          ELAPSED: ${{ steps.build.outputs.elapsed }}
+          MAX_RSS: ${{ steps.build.outputs.max_rss }}
+          CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
+          MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
+          DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
+        run: python3 scripts/notify-release-discord.py
+
+      - name: Notify Discord — failure
+        if: failure()
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: failure
+          IS_PREFLIGHT: "false"
+          ROUTE: ${{ inputs.route }}
+          BRANCH_NAME: dev
+          PR_URL: ${{ inputs.gate_pr_url }}
+          SHORT_SHA: ${{ github.sha }}
+        run: python3 scripts/notify-release-discord.py
+
+      - name: Notify Discord — cancelled
+        if: cancelled()
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          NOTIFY_MODE: cancelled
+          ROUTE: ${{ inputs.route }}
+          BRANCH_NAME: dev
+          PR_URL: ${{ inputs.gate_pr_url }}
+          SHORT_SHA: ${{ github.sha }}
+        run: python3 scripts/notify-release-discord.py
