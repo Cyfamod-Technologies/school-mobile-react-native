@@ -77,5 +77,3 @@ Full docs live in [`docs/`](docs/):
 - [Student App Features](docs/student-app-features.md) — planned feature spec for the student app
 
 Contributing with an AI agent? See [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md).
-
-<!-- Security scan triggered at 2026-08-31 18:23:10 -->
