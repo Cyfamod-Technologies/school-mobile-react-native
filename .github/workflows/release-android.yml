@@ -1,14 +1,17 @@
-name: Release — Build & Publish Android
+name: Request Android Release
 
 on:
   # Every pull_request run -- against dev or main -- is preflight only:
   # secrets/signing/Play-track checks, no AAB build, no Play publish.
   # "Code is merged to main" and "this app gets released to Play" are
-  # deliberately different events. The only way a real build+publish ever
-  # happens is workflow_dispatch below, with preflight_only left unchecked,
-  # choosing exactly which app(s) to ship. That's what a merge to main used
-  # to do automatically for both apps at once -- which is exactly what
-  # broke here: an unrelated fix for one app forced a rebuild and Play
+  # deliberately different events. workflow_dispatch below, with
+  # preflight_only left unchecked, doesn't build or publish anything
+  # either -- it only opens a release-request PR for someone else to
+  # approve (see "Open release-approval request" below; the real
+  # build+publish lives entirely in _publish-android.yml, reachable only
+  # after that approval). That's what a merge to main used to do
+  # automatically for both apps at once -- which is exactly what broke
+  # here: an unrelated fix for one app forced a rebuild and Play
   # resubmission of the other, mid-review, for nothing.
   pull_request:
     branches:
@@ -29,11 +32,14 @@ on:
       - "package.json"
       - "scripts/**"
       - "src/**"
-  # Also allow triggering manually in case a hotfix is needed outside the normal cycle
+  # Also allow triggering manually to open a release request outside the
+  # normal cycle (e.g. a hotfix). Leaving preflight_only unchecked here
+  # never builds or publishes anything directly -- it only opens a PR for
+  # someone else to approve; see "Open release-approval request" below.
   workflow_dispatch:
     inputs:
       route:
-        description: "Which app to release"
+        description: "Which app the release request is for"
         required: true
         default: "staff"
         type: choice
@@ -42,12 +48,12 @@ on:
           - student
           - all
       play_store_track:
-        description: "Google Play track to publish to"
+        description: "Google Play track the eventual publish would use"
         required: false
         default: ""
         type: string
       preflight_only:
-        description: "Validate secrets and upload-key fingerprints without building or submitting"
+        description: "Validate only -- leave unchecked to open a release request for approval instead; this never publishes directly either way"
         required: true
         default: false
         type: boolean
@@ -58,27 +64,30 @@ concurrency:
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
-  # Job: preflight-check every dev/main PR; build + publish to Play only on
-  # an explicit workflow_dispatch with preflight_only left unchecked.
+  # Job: preflight-check every dev/main PR. On an explicit workflow_dispatch
+  # with preflight_only left unchecked, additionally opens a release-request
+  # PR for someone else to approve. Never builds or publishes anything
+  # itself -- that only happens in _publish-android.yml, and only after a
+  # second, different, named person approves via handle-release-approval.yml.
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
-    name: "Release Build — Android (${{ matrix.route }})"
+    name: "Request Android Release (${{ matrix.route }})"
     runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
     # Any qualifying PR (see the paths filter above) runs preflight only,
     # for either base branch, as long as it isn't the "closed" action.
-    # workflow_dispatch is the only path that can reach a real build/publish
-    # -- see the "skip on preflight" condition on the build/publish steps
-    # below, which is true only for workflow_dispatch with preflight_only
-    # not set to true.
+    # workflow_dispatch is the only path that can additionally open a
+    # release-request PR -- see the "Open release-approval request" step's
+    # own if condition below, true only for workflow_dispatch with
+    # preflight_only not set to true.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.action != 'closed')
-    # Grant write permission so the action can create a GitHub Release tag
-    # and open the release-approval request PR (see "Open release-approval
-    # request" below). This job never touches Play Store or signing secrets
-    # any more -- those moved to _publish-android.yml, reachable only via
-    # workflow_call from handle-release-approval.yml after a second, named,
-    # different person approves. See docs/dev.md for the full design.
+    # Grant write permission so the action can push a release-request
+    # branch and open the release-approval request PR (see "Open
+    # release-approval request" below). This job never touches Play Store
+    # or signing secrets any more -- those moved to _publish-android.yml,
+    # reachable only via workflow_call from handle-release-approval.yml
+    # after a second, named, different person approves.
     permissions:
       contents: write
       actions: write # needed to delete the AAB artifact once Play publish succeeds
