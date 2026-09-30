@@ -50,6 +50,15 @@ export const QUERY_KEYS = {
   parentDashboard: {
     root: ["parentDashboard"] as const,
   },
+  fees: {
+    currentBill: (admissionNumber?: string) =>
+      ["fees", "currentBill", admissionNumber ?? "self"] as const,
+    billHistory: (admissionNumber?: string) =>
+      ["fees", "billHistory", admissionNumber ?? "self"] as const,
+    bill: (billId: string) => ["fees", "bill", billId] as const,
+    payments: (admissionNumber?: string) =>
+      ["fees", "payments", admissionNumber ?? "self"] as const,
+  },
   editRequests: {
     byChild: (admissionNumber?: string) =>
       ["editRequests", admissionNumber ?? "self"] as const,

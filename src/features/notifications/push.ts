@@ -623,6 +623,18 @@ export function handleNotificationTap(
       break;
     }
 
+    case "fees":
+      // Backend sends `payment_id`/`status`, but a payment's own record
+      // is the source of truth for its status -- the fees screen refetches
+      // rather than trusting the push payload, same as attendance above
+      // trusts the deep link's params only to seed its initial filters.
+      router.push("/fees" as Parameters<typeof router.push>[0]);
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.fees.currentBill(),
+      });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.fees.payments() });
+      break;
+
     default:
       break;
   }
