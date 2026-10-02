@@ -211,7 +211,7 @@ jobs:
           echo "${{ inputs.route }} upload key fingerprint matches expected SHA1."
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Install Android SDK Platform 36 & Build Tools
         run: |
@@ -378,7 +378,7 @@ jobs:
       - name: Upload AAB artifact to GitHub
         id: upload_aab
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: "cyfamod-${{ inputs.route }}-release-aab-${{ github.sha }}"
           path: local-builds/android/**/*.aab
