@@ -101,7 +101,7 @@ jobs:
           ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
           ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
           ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
-          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
           APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
         run: |
           missing=0
@@ -139,7 +139,7 @@ jobs:
               ANDROID_UPLOAD_KEY_ALIAS_STUDENT
               ANDROID_UPLOAD_KEY_PASSWORD_STUDENT
               ANDROID_UPLOAD_SHA1_STUDENT
-              FIREBASE_GOOGLE_SERVICES_JSON
+              FIREBASE_GOOGLE_SERVICES_JSON_STUDENT
             )
           fi
 
@@ -180,11 +180,11 @@ jobs:
           echo "PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON has the shape of a Google service-account key."
 
           if [[ "${{ inputs.route }}" == "student" ]]; then
-            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" | jq -e 'type == "object"' >/dev/null 2>&1; then
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e 'type == "object"' >/dev/null 2>&1; then
               echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not valid JSON. Paste the file contents raw -- not quoted, escaped, or base64-encoded."
               exit 1
             fi
-            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" | jq -e '(.project_info.project_id | type == "string") and ((.client | length) > 0)' >/dev/null 2>&1; then
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e '(.project_info.project_id | type == "string") and ((.client | length) > 0)' >/dev/null 2>&1; then
               echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not a Firebase google-services.json (expected a project_info.project_id and a non-empty client array). Download it from Firebase Console -> Project settings -> Your apps -> the student Android app. A Play service-account key pasted here fails this check."
               exit 1
             fi
@@ -279,9 +279,9 @@ jobs:
 
       - name: Restore google-services.json
         if: inputs.route == 'student'
-        run: printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" > google-services.json
+        run: printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" > google-services.json
         env:
-          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
 
       - name: Resolve release track — ${{ inputs.route }}
         run: echo "TRACK=${{ inputs.track }}" >> "$GITHUB_ENV"

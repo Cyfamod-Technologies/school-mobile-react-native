@@ -86,7 +86,7 @@ jobs:
           AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
           AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
         run: |
           missing=0
           required_vars=(
@@ -108,7 +108,7 @@ jobs:
             AWS_S3_BUCKET
             AWS_S3_PUBLIC_BASE_URL
             DISCORD_BUILD_WEBHOOK_URL
-            FIREBASE_GOOGLE_SERVICES_JSON
+            FIREBASE_GOOGLE_SERVICES_JSON_STUDENT
           )
 
           for name in "${required_vars[@]}"; do
@@ -139,11 +139,11 @@ jobs:
           # Checking the shape here costs milliseconds. Only pass/fail is ever
           # printed; the value itself is never echoed.
           if [[ "${{ matrix.route }}" == "student" ]]; then
-            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" | jq -e 'type == "object"' >/dev/null 2>&1; then
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e 'type == "object"' >/dev/null 2>&1; then
               echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not valid JSON. Paste the file contents raw -- not quoted, escaped, or base64-encoded."
               exit 1
             fi
-            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" | jq -e '(.project_info.project_id | type == "string") and ((.client | length) > 0)' >/dev/null 2>&1; then
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e '(.project_info.project_id | type == "string") and ((.client | length) > 0)' >/dev/null 2>&1; then
               echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not a Firebase google-services.json (expected a project_info.project_id and a non-empty client array). Download it from Firebase Console -> Project settings -> Your apps -> the student Android app. A Play service-account key pasted here fails this check."
               exit 1
             fi
@@ -212,9 +212,9 @@ jobs:
 
       - name: Restore google-services.json
         if: matrix.route == 'student'
-        run: printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" > google-services.json
+        run: printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" > google-services.json
         env:
-          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
 
       - name: Print runner resources before build
         id: runner_resources
