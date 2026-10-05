@@ -28,7 +28,14 @@ on:
 jobs:
   cleanup:
     name: Prune stale Gradle/npm caches on the runner
-    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    # Hardcoded, deliberately NOT ${{ vars.RUNNER_OS || ... }} like every
+    # other workflow here. This job's entire purpose is to clean the disk of
+    # this one persistent machine, so it has to run ON that machine. While it
+    # honoured vars.RUNNER_OS it followed that variable to wherever everything
+    # else runs -- and with RUNNER_OS set to ubuntu-latest it was executing on
+    # a fresh throwaway VM, pruning caches that did not exist there, reporting
+    # success, and never touching the box it exists to maintain.
+    runs-on: cyfamod
 
     steps:
       - name: Disk usage before cleanup

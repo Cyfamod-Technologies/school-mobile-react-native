@@ -1,4 +1,4 @@
-name: (internal) Publish Android to Play Store
+name: Release — 3. Publish (internal, called by step 2)
 
 # This workflow has exactly one trigger: workflow_call. That is deliberate
 # and load-bearing, not a style choice -- it means this file can ONLY be
