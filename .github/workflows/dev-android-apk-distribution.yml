@@ -86,7 +86,7 @@ jobs:
           AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
           AWS_S3_PUBLIC_BASE_URL: ${{ secrets.AWS_S3_PUBLIC_BASE_URL }}
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
         run: |
           missing=0
           required_vars=(
@@ -108,7 +108,7 @@ jobs:
             AWS_S3_BUCKET
             AWS_S3_PUBLIC_BASE_URL
             DISCORD_BUILD_WEBHOOK_URL
-            GOOGLE_SERVICES_JSON
+            FIREBASE_GOOGLE_SERVICES_JSON_STUDENT
           )
 
           for name in "${required_vars[@]}"; do
@@ -129,6 +129,26 @@ jobs:
           case "$EXPO_PUBLIC_SENTRY_DSN_STUDENT" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STUDENT must start with https://"; exit 1 ;; esac
           case "$AWS_S3_PUBLIC_BASE_URL" in http://*|https://*) ;; *) echo "::error::AWS_S3_PUBLIC_BASE_URL must start with http:// or https://"; exit 1 ;; esac
           case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+          # A non-empty check cannot tell these JSON credentials apart. The
+          # Firebase google-services.json (app config, ships inside the APK)
+          # and the Play publisher service-account key (a CI-only API key) are
+          # both JSON blobs downloaded from a Google console, and pasting one
+          # into the other's slot survives every check above -- then fails
+          # ~20 minutes later inside Gradle with "Missing project_info object".
+          # Checking the shape here costs milliseconds. Only pass/fail is ever
+          # printed; the value itself is never echoed.
+          if [[ "${{ matrix.route }}" == "student" ]]; then
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e 'type == "object"' >/dev/null 2>&1; then
+              echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not valid JSON. Paste the file contents raw -- not quoted, escaped, or base64-encoded."
+              exit 1
+            fi
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e '(.project_info.project_id | type == "string") and ((.client | length) > 0)' >/dev/null 2>&1; then
+              echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not a Firebase google-services.json (expected a project_info.project_id and a non-empty client array). Download it from Firebase Console -> Project settings -> Your apps -> the student Android app. A Play service-account key pasted here fails this check."
+              exit 1
+            fi
+            echo "FIREBASE_GOOGLE_SERVICES_JSON_STUDENT has the shape of a Firebase google-services.json."
+          fi
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v5
@@ -192,9 +212,9 @@ jobs:
 
       - name: Restore google-services.json
         if: matrix.route == 'student'
-        run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+        run: printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" > google-services.json
         env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
 
       - name: Print runner resources before build
         id: runner_resources

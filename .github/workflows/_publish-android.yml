@@ -88,7 +88,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
           SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
-          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON }}
           DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
           PLAY_STORE_TRACK: ${{ inputs.track }}
           ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64_STAFF }}
@@ -101,7 +101,7 @@ jobs:
           ANDROID_UPLOAD_KEY_PASSWORD_STUDENT: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD_STUDENT }}
           ANDROID_UPLOAD_SHA1_STAFF: ${{ vars.ANDROID_UPLOAD_SHA1_STAFF }}
           ANDROID_UPLOAD_SHA1_STUDENT: ${{ vars.ANDROID_UPLOAD_SHA1_STUDENT }}
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
           APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
         run: |
           missing=0
@@ -118,7 +118,7 @@ jobs:
             SENTRY_AUTH_TOKEN
             SENTRY_PROJECT_STAFF
             SENTRY_PROJECT_STUDENT
-            PLAY_STORE_SERVICE_ACCOUNT_JSON
+            PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON
             DISCORD_BUILD_WEBHOOK_URL
             PLAY_STORE_TRACK
             APP_VERSION_PUBLISH_KEY
@@ -139,7 +139,7 @@ jobs:
               ANDROID_UPLOAD_KEY_ALIAS_STUDENT
               ANDROID_UPLOAD_KEY_PASSWORD_STUDENT
               ANDROID_UPLOAD_SHA1_STUDENT
-              GOOGLE_SERVICES_JSON
+              FIREBASE_GOOGLE_SERVICES_JSON_STUDENT
             )
           fi
 
@@ -160,6 +160,36 @@ jobs:
           case "$EXPO_PUBLIC_SENTRY_DSN_STAFF" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STAFF must start with https://"; exit 1 ;; esac
           case "$EXPO_PUBLIC_SENTRY_DSN_STUDENT" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_STUDENT must start with https://"; exit 1 ;; esac
           case "$DISCORD_BUILD_WEBHOOK_URL" in https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;; *) echo "::error::DISCORD_BUILD_WEBHOOK_URL must be a Discord webhook URL"; exit 1 ;; esac
+
+          # A non-empty check cannot tell these JSON credentials apart. The
+          # Firebase google-services.json (app config, ships inside the APK)
+          # and the Play publisher service-account key (a CI-only API key) are
+          # both JSON blobs downloaded from a Google console, and pasting one
+          # into the other's slot survives every check above. On this path
+          # that matters most: a swap discovered late means a failed real
+          # release after approval has already been granted. Only pass/fail
+          # is printed; the value is never echoed.
+          if ! printf '%s' "$PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON" | jq -e 'type == "object"' >/dev/null 2>&1; then
+            echo "::error::PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON is not valid JSON. Paste the file contents raw -- not quoted, escaped, or base64-encoded."
+            exit 1
+          fi
+          if ! printf '%s' "$PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON" | jq -e '.type == "service_account" and (.client_email | type == "string") and (.private_key | type == "string")' >/dev/null 2>&1; then
+            echo "::error::PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON is not a Google service-account key (expected type=service_account with client_email and private_key). A Firebase google-services.json pasted here fails this check."
+            exit 1
+          fi
+          echo "PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON has the shape of a Google service-account key."
+
+          if [[ "${{ inputs.route }}" == "student" ]]; then
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e 'type == "object"' >/dev/null 2>&1; then
+              echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not valid JSON. Paste the file contents raw -- not quoted, escaped, or base64-encoded."
+              exit 1
+            fi
+            if ! printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" | jq -e '(.project_info.project_id | type == "string") and ((.client | length) > 0)' >/dev/null 2>&1; then
+              echo "::error::FIREBASE_GOOGLE_SERVICES_JSON_STUDENT is not a Firebase google-services.json (expected a project_info.project_id and a non-empty client array). Download it from Firebase Console -> Project settings -> Your apps -> the student Android app. A Play service-account key pasted here fails this check."
+              exit 1
+            fi
+            echo "FIREBASE_GOOGLE_SERVICES_JSON_STUDENT has the shape of a Firebase google-services.json."
+          fi
 
       - name: Install Node dependencies
         run: npm ci
@@ -249,16 +279,16 @@ jobs:
 
       - name: Restore google-services.json
         if: inputs.route == 'student'
-        run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+        run: printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_STUDENT" > google-services.json
         env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_GOOGLE_SERVICES_JSON_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_STUDENT }}
 
       - name: Resolve release track — ${{ inputs.route }}
         run: echo "TRACK=${{ inputs.track }}" >> "$GITHUB_ENV"
 
       - name: Get current Play Store version code — ${{ inputs.route }}
         env:
-          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON }}
         run: |
           version_code="$(node scripts/get-play-version-code.mjs com.cyfamod.${{ inputs.route }} "$TRACK")"
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ inputs.route }}: $version_code"
@@ -387,7 +417,7 @@ jobs:
       - name: Publish to Google Play Console
         uses: r0adkll/upload-google-play@v1
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON }}
           packageName: com.cyfamod.${{ inputs.route }}
           releaseFiles: local-builds/android/**/*.aab
           tracks: ${{ env.TRACK }}
