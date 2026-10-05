@@ -1,4 +1,4 @@
-name: Handle release approval
+name: Release — 2. Approve & publish
 
 # This is the ONLY place in the repo allowed to trigger _publish-android.yml
 # (which has no trigger of its own -- see its header comment). Fires on
