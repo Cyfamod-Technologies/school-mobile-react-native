@@ -28,7 +28,7 @@ jobs:
       github.event.pull_request.base.ref == 'release-gate' &&
       github.event.review.state == 'approved' &&
       github.event.pull_request.user.login == 'github-actions[bot]'
-    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
     permissions:
       contents: read
       pull-requests: write
@@ -168,9 +168,13 @@ jobs:
     # failed (not skipped) -- an approved-but-broken release must not be
     # able to leave the gate PR silently open with no explanation.
     if: always() && needs.verify-approval.outputs.approved == 'true'
-    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
     permissions:
       pull-requests: write
+      # Needed by `gh pr close --delete-branch` on the success path. Without
+      # it the branch delete returns HTTP 403 "Resource not accessible by
+      # integration" and fails the job after the PR has already closed.
+      contents: write
     steps:
       - name: Comment and close
         env:
@@ -179,9 +183,35 @@ jobs:
           RESULT: ${{ needs.publish.result }}
           APPROVER: ${{ github.event.review.user.login }}
         run: |
+          # Only a successful publish retires the request. A failed one leaves
+          # the PR open and the branch intact on purpose: the approval itself
+          # was valid, and the failure is usually infrastructure (the first
+          # real release build died on runner disk space, not on anything
+          # about the request). Closing on failure burned a legitimate
+          # two-person approval and forced the whole request cycle again.
+          #
+          # Leaving it open keeps two safe retry routes, neither of which can
+          # publish anything that was not already approved:
+          #   - Re-run this failed run: it replays the same review event and
+          #     the same commit, so verify-approval re-checks the same
+          #     approver against the same requester. Requires the branch to
+          #     still exist, which is why it is not deleted here.
+          #   - Submit a fresh approval on the still-open PR, which fires a
+          #     new pull_request_review and runs the full gate again.
+          # Either way publish stays behind verify-approval, so this is not a
+          # way around the gate -- only a way to retry what passed it.
           if [[ "$RESULT" == "success" ]]; then
             gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "✅ Approved by @$APPROVER. Publish completed successfully."
+            gh pr close "$PR_NUMBER" --repo "${{ github.repository }}" --delete-branch
           else
-            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "⚠️ Approved by @$APPROVER, but the publish job did not succeed (result: $RESULT). Check the Actions run for details -- nothing further will happen automatically."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "⚠️ Approved by @$APPROVER, but the publish job did not succeed (result: \`$RESULT\`). Nothing was published.
+
+          **This PR is deliberately left open and the branch kept**, because the approval itself was valid — the failure is almost always infrastructure, not the request. You do not need to raise a new release request.
+
+          Two ways to retry, both of which re-run the full approval gate:
+          - **Re-run the failed run** ([Actions run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) → *Re-run failed jobs*) — replays this same approval and the same commit, so it can only publish exactly what was already approved.
+          - **Submit a fresh approval** on this PR, which starts the gate again from scratch.
+
+          Fix the underlying failure first — check the run log above."
+            echo "::notice::Publish failed ($RESULT). PR #$PR_NUMBER left open and branch retained so the existing approval can be retried."
           fi
-          gh pr close "$PR_NUMBER" --repo "${{ github.repository }}" --delete-branch
