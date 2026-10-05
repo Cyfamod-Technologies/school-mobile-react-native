@@ -172,6 +172,11 @@ export default function TabLayout() {
           resolves the student from the token. */}
         <Tabs.Screen name="attendance" options={{ href: null }} />
 
+        {/* Reached from the dashboard's quick actions, same reasoning as
+          attendance — resolved from the bearer token, nothing parent-specific
+          to switch between yet. */}
+        <Tabs.Screen name="fees" options={{ href: null }} />
+
         {/* Reached from the bell icon in the dashboard header. Same reasoning
           as attendance — student-only, resolved from the bearer token. */}
         <Tabs.Screen name="notifications" options={{ href: null }} />

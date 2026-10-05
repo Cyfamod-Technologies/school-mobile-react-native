@@ -8,7 +8,7 @@
 // look at Play's own truth instead of a local counter.
 //
 // Usage: node scripts/get-play-version-code.mjs <packageName> [track]
-// Requires PLAY_STORE_SERVICE_ACCOUNT_JSON (the same secret already used by
+// Requires PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON (the same secret already used by
 // the r0adkll/upload-google-play publish step) in the environment.
 // Prints a single integer to STDOUT ONLY: 0 if the app has no releases yet
 // on Play (e.g. a brand-new app), otherwise the highest versionCode found.
@@ -37,10 +37,10 @@ if (!packageName) {
   process.exit(1);
 }
 
-const serviceAccountJson = process.env.PLAY_STORE_SERVICE_ACCOUNT_JSON;
+const serviceAccountJson = process.env.PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON;
 
 if (!serviceAccountJson) {
-  console.error("PLAY_STORE_SERVICE_ACCOUNT_JSON is required.");
+  console.error("PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON is required.");
   process.exit(1);
 }
 
@@ -49,7 +49,7 @@ try {
   credentials = JSON.parse(serviceAccountJson);
 } catch (error) {
   console.error(
-    `PLAY_STORE_SERVICE_ACCOUNT_JSON is not valid JSON: ${error.message}`,
+    `PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON is not valid JSON: ${error.message}`,
   );
   process.exit(1);
 }

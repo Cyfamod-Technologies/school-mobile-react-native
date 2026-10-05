@@ -244,6 +244,11 @@ export default function DashboardScreen() {
       icon: "calendar-outline",
       onPress: () => router.push("./attendance" as Href),
     },
+    {
+      label: "Fees",
+      icon: "cash-outline",
+      onPress: () => router.push("./fees" as Href),
+    },
     // Hidden when the school doesn't require a result PIN — there's nothing
     // for the student to do on that screen in that case.
     ...(requirePin
