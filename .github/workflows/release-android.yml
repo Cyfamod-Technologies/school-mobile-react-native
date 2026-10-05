@@ -1,4 +1,4 @@
-name: Request Android Release
+name: Release — 1. Request
 
 on:
   # Every pull_request run -- against dev or main -- is preflight only:
@@ -72,7 +72,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
     name: "Request Android Release (${{ matrix.route }})"
-    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
     # Any qualifying PR (see the paths filter above) runs preflight only,
     # for either base branch, as long as it isn't the "closed" action.
     # workflow_dispatch is the only path that can additionally open a
@@ -372,7 +372,14 @@ jobs:
           - **Requested by:** @${REQUESTED_BY}
           - **Triggering run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-          **This PR does not get merged.** Approving it (from anyone in .github/CODEOWNERS other than @${REQUESTED_BY}) triggers the real build and Play Store publish via handle-release-approval.yml. Denying or ignoring it means nothing ships."
+          > [!IMPORTANT]
+          > **Do not merge this PR. Merging publishes nothing.**
+          >
+          > **Approving** it triggers the real build and Play Store publish via handle-release-approval.yml. Denying or ignoring it means nothing ships.
+          >
+          > The approval must come from someone in .github/CODEOWNERS **other than @${REQUESTED_BY}** — the requester's own approval is rejected.
+          >
+          > Merging only folds the request file into \`release-gate\` and ships nothing. The PR is closed automatically once a publish succeeds; if a publish fails it stays open so the same approval can be retried."
 
       # Each matrix leg now announces its own result directly -- same fix as
       # dev-android-apk-distribution.yml (PR #93), applied here after this

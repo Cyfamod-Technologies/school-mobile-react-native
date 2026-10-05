@@ -1,4 +1,4 @@
-name: (internal) Publish Android to Play Store
+name: Release — 3. Publish (internal, called by step 2)
 
 # This workflow has exactly one trigger: workflow_call. That is deliberate
 # and load-bearing, not a style choice -- it means this file can ONLY be
@@ -46,7 +46,7 @@ concurrency:
 jobs:
   publish:
     name: "Publish Android — ${{ inputs.route }}"
-    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
     permissions:
       contents: write
       actions: write # needed to delete the AAB artifact once Play publish succeeds
@@ -293,6 +293,61 @@ jobs:
           version_code="$(node scripts/get-play-version-code.mjs com.cyfamod.${{ inputs.route }} "$TRACK")"
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ inputs.route }}: $version_code"
           echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+
+      # A GitHub-hosted runner ships with ~65G of the 72G disk already used
+      # by preinstalled toolchains, leaving ~7G. A dev APK fits in that; this
+      # release path does not -- `expo prebuild --clean` regenerates android/,
+      # then Gradle builds an AAB with R8 minification and a JS bundle on top.
+      # The first release build to ever reach this step died here with "No
+      # space left on device" at 3.6G remaining.
+      #
+      # Everything removed below is preinstalled software this build never
+      # touches. Deliberately NOT removed: the Android SDK platforms and
+      # build-tools, cmake, and above all the NDK -- android/app/build.gradle
+      # sets ndkVersion and react-native-reanimated compiles C++ against it,
+      # so deleting the NDK breaks the build in a way that looks unrelated.
+      # Each removal is tolerant: a path missing from a future runner image
+      # must not fail the release.
+      # github-hosted only, and that guard is load-bearing: this deletes
+      # system directories, which is free on a VM that is destroyed at the
+      # end of the job but destructive on the persistent self-hosted box,
+      # where it would permanently remove tooling other repos may rely on.
+      # Same runner.environment guard the cache steps already use.
+      - name: Reclaim runner disk space
+        if: runner.environment == 'github-hosted'
+        run: |
+          echo "Disk before cleanup:"
+          df -h /
+
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
+          sudo rm -rf /usr/local/share/powershell || true
+          sudo rm -rf /usr/share/swift || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
+          sudo rm -rf /usr/local/share/chromium /opt/hostedtoolcache/chromium || true
+          # Emulator images are the single largest Android component and a
+          # build never boots a device.
+          sudo rm -rf /usr/local/lib/android/sdk/emulator || true
+          sudo rm -rf /usr/local/lib/android/sdk/system-images || true
+
+          echo "Disk after cleanup:"
+          df -h /
+
+      # Fail in seconds with a clear reason rather than ~20 minutes into
+      # Gradle with a confusing bundler error. The threshold is set from the
+      # observed failure: the build consumed everything it had starting from
+      # 6.7G, so it needs meaningfully more than that.
+      - name: Verify enough disk space for the release build
+        run: |
+          available_gb=$(( $(df --output=avail -k / | tail -1 | tr -d ' ') / 1024 / 1024 ))
+          echo "Available disk space: ${available_gb} GiB"
+
+          if (( available_gb < 12 )); then
+            echo "::error::Only ${available_gb} GiB free -- the ${{ inputs.route }} AAB release build needs at least 12 GiB. The disk-reclaim step above did not free enough, which usually means the runner image changed and some paths it removes no longer exist. Check that step's before/after output."
+            exit 1
+          fi
+
+          echo "Sufficient disk space for the ${{ inputs.route }} release build."
 
       - name: Print runner resources before build — ${{ inputs.route }}
         id: runner_resources
