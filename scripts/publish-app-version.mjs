@@ -266,10 +266,15 @@ if (failed.length > 0) {
   // build and the release itself is out. A green run with a stale version
   // endpoint is the precise failure this whole mechanism exists to prevent,
   // so it must not be possible to scroll past it.
+  // ::error:: rather than ::warning:: so it cannot be scrolled past, even
+  // though the calling step is continue-on-error and the release itself
+  // succeeded. The exit code is what the workflow chooses to tolerate; the
+  // annotation is what a human has to see.
   console.error(
     `\n::error::The release IS published to Play — only the version endpoint update failed ` +
-      `(${failed.length}/${results.length} deployment(s)). Re-run this step, or POST it by hand: ` +
-      `{"app":"${app}","platform":"${platform}","build":${build}}. Re-sending the same number is a safe no-op.`,
+      `(${failed.length}/${results.length} deployment(s)). POST it by hand: ` +
+      `{"app":"${app}","platform":"${platform}","build":${build}}. Re-sending the same number is a safe no-op. ` +
+      `Do NOT re-run the job to retry this — Actions only re-runs whole jobs, and that would re-upload a versionCode Play already has, which it rejects as a duplicate.`,
   );
   process.exit(1);
 }
