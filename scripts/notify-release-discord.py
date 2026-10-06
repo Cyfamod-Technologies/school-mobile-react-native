@@ -64,20 +64,25 @@ def mismatch_section(route):
     )
 
 
-def version_publish_section(route):
+def version_publish_info(route):
     # scripts/publish-app-version.mjs writes this file after Play accepts a
     # build, recording which backends took the new versionCode and which
     # didn't. Read directly here, same in-job hand-off as mismatch_section().
     #
-    # It matters most on the failure path: without it, a run where Play
-    # published fine and only this endpoint update failed would announce
-    # itself as "release failed", sending someone to re-run a release that
-    # already shipped.
+    # Its mere existence is the signal that matters most: the script only
+    # gets this far once Play has taken the AAB, so if this file is on disk
+    # the release shipped, whatever else went wrong afterwards.
     path = f"local-builds/android/version-publish-{route}.json"
     if not os.path.exists(path):
-        return ""
+        return None
     with open(path, encoding="utf-8") as f:
-        info = json.load(f)
+        return json.load(f)
+
+
+def version_publish_section(route):
+    info = version_publish_info(route)
+    if info is None:
+        return ""
 
     published = info.get("published", [])
     failed = info.get("failed", [])
@@ -93,8 +98,10 @@ def version_publish_section(route):
         "\n\n⚠️ **The release IS published to Play** -- only the version "
         f"endpoint update failed, on {hosts}. Until it is set to build "
         f"{info['build']}, the in-app update prompt stays silent for those "
-        "users. Re-run that step, or POST the number by hand -- re-sending "
-        "the same value is a safe no-op."
+        "users. POST the number by hand -- re-sending the same value is a "
+        "safe no-op. (Not by re-running the job: Actions can only re-run "
+        "whole jobs, and that would re-upload a versionCode Play already "
+        "has.)"
     )
 
 
@@ -111,6 +118,32 @@ def build_content(mode, is_preflight, route, tag):
         )
 
     if mode == "failure":
+        # A failure *after* Play accepted the build is not a failed release.
+        # publish-app-version.mjs only writes this file once Play has taken
+        # the AAB, so its presence proves the release shipped. Announcing
+        # "release failed" here sent people to retry a release that was
+        # already live -- and that retry cannot work, because Play rejects a
+        # duplicate versionCode. Say what actually happened instead.
+        shipped = version_publish_info(route)
+        if shipped and not is_preflight:
+            return (
+                f"{tag}\n"
+                "⚠️ **Play Store Android release PUBLISHED — backend not updated**\n"
+                # .get(), not [...]: this branch runs from the failure
+                # notifier, which does not set every var the success one does.
+                # A KeyError here would silence the message completely.
+                f"Track: `{os.environ.get('TRACK') or 'unknown'}`\n"
+                f"{branch_or_pr}"
+                f"Run logs: {run_url()}\n"
+                f"The release itself succeeded: build {shipped['build']} is live on "
+                "Play. Only the version-endpoint bookkeeping failed.\n"
+                "**Do not re-run this job** -- Play already has this versionCode "
+                "and rejects duplicates. Re-send the number by hand; see the run "
+                "summary for the exact call."
+                f"{version_publish_section(route)}"
+                f"{mismatch_section(route)}"
+            )
+
         title = "🚨 **Play Store Android release preflight failed**" if is_preflight else "🚨 **Play Store Android release failed**"
         return (
             f"{tag}\n"
@@ -152,7 +185,8 @@ def build_content(mode, is_preflight, route, tag):
         "🚀 **Play Store Android release submitted**\n"
         f"Track: `{os.environ['TRACK']}`\n"
         f"Build time: {elapsed} | Peak memory: {memory_part}\n"
-        f"Runner: `self-hosted` ({cpu_cores} CPU cores, {memory_total} RAM)\n"
+        f"Runner: `{os.environ.get('RUNNER_ENVIRONMENT') or 'unknown'}` "
+        f"({cpu_cores} CPU cores, {memory_total} RAM)\n"
         f"Disk available before build: {disk_available}\n"
         f"{branch_or_pr}"
         f"Run logs: {run_url()}"

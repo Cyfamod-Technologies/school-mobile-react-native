@@ -486,7 +486,28 @@ jobs:
         run: |
           gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.upload_aab.outputs.artifact-id }}" || true
 
+      # continue-on-error, deliberately. By the time this runs, Play has
+      # already accepted the build -- the release has shipped and cannot be
+      # unshipped. This step is bookkeeping: it tells the backends which
+      # versionCode is now live so the in-app update prompt knows what to
+      # compare against.
+      #
+      # Letting it fail the job made the job lie. On 2026-10-06 both routes
+      # published to Play (student build 21, staff build 27), this step got
+      # HTTP 401 from both backends, and Discord announced "Play Store
+      # Android release failed" for two releases that were live on Play.
+      # Worse, a red publish job now leaves the gate PR open inviting a
+      # re-run -- and re-running re-uploads the same versionCode, which Play
+      # rejects as a duplicate. So a bookkeeping failure was pointing people
+      # at an action that cannot work, for a release that already succeeded.
+      #
+      # The failure is still surfaced loudly: a warning annotation, a step
+      # summary with the exact manual call, and a ⚠️ section in the Discord
+      # message (scripts/notify-release-discord.py::version_publish_section).
+      # What it no longer does is mark a shipped release as failed.
       - name: Publish build number to backend — ${{ inputs.route }}
+        id: publish_version
+        continue-on-error: true
         env:
           APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
           EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
@@ -494,6 +515,33 @@ jobs:
           ROUTE: ${{ inputs.route }}
           VERSION_CODE: ${{ steps.build.outputs.version_code }}
         run: node scripts/publish-app-version.mjs "$ROUTE" android "$VERSION_CODE"
+
+      - name: Warn that the release shipped but the backend was not updated
+        if: steps.publish_version.outcome == 'failure'
+        env:
+          ROUTE: ${{ inputs.route }}
+          VERSION_CODE: ${{ steps.build.outputs.version_code }}
+        run: |
+          echo "::warning title=Release shipped, backend not updated::${ROUTE} build ${VERSION_CODE} IS live on Play, but the /app-version update failed. The in-app update prompt stays silent until it is set. Do NOT re-run this job -- Play rejects a duplicate versionCode. Re-send the number by hand instead."
+
+          {
+            echo "### ⚠️ ${ROUTE} build ${VERSION_CODE} shipped, backend not updated"
+            echo
+            echo "Play **accepted** this build. Only the \`/app-version\` bookkeeping call failed, so the in-app update prompt stays silent until it is set."
+            echo
+            echo "**Do not re-run this job** — Play has this versionCode already and rejects duplicates."
+            echo
+            echo "Re-send it by hand instead, once per backend base URL. Re-sending the same number is a safe no-op:"
+            echo
+            echo '```bash'
+            echo 'curl -X POST "$BASE_URL/app-version" \'
+            echo '  -H "Content-Type: application/json" \'
+            echo '  -H "X-App-Version-Key: $APP_VERSION_PUBLISH_KEY" \'
+            echo "  -d '{\"app\":\"${ROUTE}\",\"platform\":\"android\",\"build\":${VERSION_CODE}}'"
+            echo '```'
+            echo
+            echo "An HTTP 401 here means the backends rejected \`APP_VERSION_PUBLISH_KEY\`, not that anything is wrong with the build."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Notify Discord — published
         if: success()
@@ -512,6 +560,12 @@ jobs:
           CPU_CORES: ${{ steps.runner_resources.outputs.cpu_cores }}
           MEMORY_TOTAL: ${{ steps.runner_resources.outputs.memory_total }}
           DISK_AVAILABLE: ${{ steps.runner_resources.outputs.disk_available }}
+          # Was hardcoded to "self-hosted" in the message template, which was
+          # simply wrong once RUNNER_OS pointed at ubuntu-latest -- and it
+          # actively misled debugging of the 2026-10-05 disk failure, where
+          # the message blamed a self-hosted box for a GitHub-hosted runner's
+          # full disk. Report what actually ran it.
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: python3 scripts/notify-release-discord.py
 
       - name: Notify Discord — failure
@@ -522,6 +576,9 @@ jobs:
           NOTIFY_MODE: failure
           IS_PREFLIGHT: "false"
           ROUTE: ${{ inputs.route }}
+          # Needed by the "published but backend not updated" branch, which
+          # reports the track it shipped to. Harmless on other failures.
+          TRACK: ${{ env.TRACK }}
           BRANCH_NAME: dev
           PR_URL: ${{ inputs.gate_pr_url }}
           SHORT_SHA: ${{ github.sha }}
