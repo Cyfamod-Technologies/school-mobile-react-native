@@ -74,6 +74,75 @@ export function useCurrentAcademicPeriod() {
 }
 
 /**
+ * The signed-in teacher's assignments for the school's *current* session only.
+ *
+ * `/staff/dashboard` returns every assignment the teacher has ever held, across
+ * all sessions, so anything that's meant to describe "right now" (the home
+ * screen's classes/subjects) has to narrow it down. Assignments with no session
+ * on them are kept — the backend treats those as applying to every session.
+ * While the current session is unknown (not loaded, or the school hasn't set
+ * one) nothing is filtered, so the list never blanks out for want of a bound.
+ *
+ * Deliberately a view over the dashboard rather than a change to it: result
+ * entry, attendance and the student-access checks still read the unfiltered
+ * `dashboard.classes`.
+ */
+export function useCurrentSessionClasses() {
+  const { data: dashboard, isLoading: isLoadingDashboard } =
+    useGetStaffDashboard();
+  const { sessionId, isLoading: isLoadingPeriod } = useCurrentAcademicPeriod();
+
+  const classes = (dashboard?.classes ?? []).filter(
+    (staffClass) =>
+      !sessionId || !staffClass.sessionId || staffClass.sessionId === sessionId,
+  );
+  // Same meaning as the backend's `stats.subjects`: subjects this teacher
+  // actually teaches, not the ones folded in for a class teacher.
+  const subjectsCount = new Set(
+    classes.flatMap((staffClass) => staffClass.taughtSubjectIds),
+  ).size;
+
+  return {
+    classes,
+    subjectsCount,
+    isLoading: isLoadingDashboard || isLoadingPeriod,
+  };
+}
+
+/**
+ * Ids of the subjects the signed-in teacher teaches in the school's current
+ * session, narrowed to the selected class (and arm, when one is picked) — what
+ * a subject picker should offer so a teacher is never shown a subject they
+ * can't enter results for.
+ *
+ * `null` means "don't restrict": admins, demo mode, and a dashboard that isn't
+ * available (the backend's own subject list is already teacher-scoped, so
+ * falling back to it never widens access). An empty set is a real answer — the
+ * teacher teaches nothing there — and with no class chosen yet there is nothing
+ * to offer. With no arm chosen, an assignment to any arm of the class counts.
+ */
+export function useTeachableSubjectIds(classId: string, classArmId: string) {
+  const isAdmin = useIsAdmin();
+  const { data: dashboard } = useGetStaffDashboard();
+  const { classes } = useCurrentSessionClasses();
+
+  if (isAdmin || isDemoModeEnabled || !dashboard) return null;
+  if (!classId) return new Set<string>();
+
+  return new Set(
+    classes
+      .filter(
+        (staffClass) =>
+          staffClass.classId === classId &&
+          (!classArmId ||
+            !staffClass.classArmId ||
+            staffClass.classArmId === classArmId),
+      )
+      .flatMap((staffClass) => staffClass.taughtSubjectIds),
+  );
+}
+
+/**
  * `/staff/dashboard`'s `classes`/assignments are cached under a single
  * unscoped query key with no invalidation trigger of their own, so a school
  * switching its current session server-side wouldn't otherwise show up
@@ -199,16 +268,20 @@ export function useCanEditResults(
 ) {
   const isAdmin = useIsAdmin();
   const { data: dashboard, isLoading } = useGetStaffDashboard();
+  // Only this session's assignments count — an old session's assignment must
+  // not keep granting edit access.
+  const { classes: currentClasses } = useCurrentSessionClasses();
 
   if (isAdmin || isDemoModeEnabled) {
     return { canEdit: true, isCheckReady: true };
   }
-  // No assignments yet, or no class/arm/subject selected — nothing to judge.
-  if (!dashboard || !classId || !classArmId || !subjectId) {
+  // No assignments yet, or no class/subject selected — nothing to judge. The
+  // arm is optional (many classes have none), so it isn't part of this gate.
+  if (!dashboard || !classId || !subjectId) {
     return { canEdit: true, isCheckReady: !isLoading };
   }
 
-  const canEdit = dashboard.classes.some(
+  const canEdit = currentClasses.some(
     (staffClass) =>
       staffClass.classId === classId &&
       (!staffClass.classArmId || staffClass.classArmId === classArmId) &&

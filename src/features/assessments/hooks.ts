@@ -32,7 +32,10 @@ export function useGetAssessmentComponents(subjectId?: string) {
     queryKey: QUERY_KEYS.resultEntry.components(subjectId),
     queryFn: () => AssessmentService.getComponents(subjectId),
     enabled: !!subjectId,
-    staleTime: Infinity,
+    // Not `Infinity`: an empty or since-edited list would otherwise stick for
+    // the whole app session, leaving cards with no score boxes until restart.
+    staleTime: 1000 * 60,
+    refetchOnMount: "always",
   });
 }
 

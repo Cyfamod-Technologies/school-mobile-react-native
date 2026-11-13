@@ -17,6 +17,7 @@ import {
   useIsAdmin,
   useGetStaffDashboard,
   useCurrentAcademicPeriod,
+  useCurrentSessionClasses,
 } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
@@ -54,6 +55,10 @@ export default function DashboardScreen() {
   const isLoadingSummary =
     isLoading || period.isLoading || (!isAdmin && isLoadingAssignments);
   const { canTakeAttendance } = useClassTeacherAssignments();
+  // Only this session's assignments — the dashboard payload carries every
+  // session the teacher has ever been assigned in.
+  const { classes: currentClasses, subjectsCount: currentSubjectsCount } =
+    useCurrentSessionClasses();
   const adminTotalStudents = dashboard.adminStats?.totalStudents;
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
   const adminTotalParents = dashboard.adminStats?.totalParents;
@@ -163,14 +168,14 @@ export default function DashboardScreen() {
               <>
                 <HeroStat
                   label="Classes"
-                  value={String(dashboard.assignedClassesCount)}
+                  value={String(currentClasses.length)}
                 />
                 {/* Hidden rather than shown as "0" — a teacher with no
                     subject assigned has nothing to read off this tile. */}
-                {dashboard.subjectsCount > 0 && (
+                {currentSubjectsCount > 0 && (
                   <HeroStat
                     label="Subjects"
-                    value={String(dashboard.subjectsCount)}
+                    value={String(currentSubjectsCount)}
                   />
                 )}
                 {/* Active-assignment count isn't wanted on the overview card.
@@ -210,7 +215,7 @@ export default function DashboardScreen() {
               Assigned classes
             </Text>
             <Text className="text-sm text-muted-foreground">
-              Classes and subjects currently assigned to you.
+              Classes and subjects assigned to you this session.
             </Text>
           </View>
 
@@ -219,7 +224,7 @@ export default function DashboardScreen() {
               <Skeleton className="h-20 rounded-[24px]" />
               <Skeleton className="h-20 rounded-[24px]" />
             </View>
-          ) : dashboard.classes.length === 0 ? (
+          ) : currentClasses.length === 0 ? (
             <View className="items-center gap-2 py-6">
               <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <Ionicons
@@ -234,14 +239,14 @@ export default function DashboardScreen() {
             </View>
           ) : (
             <View className="gap-3">
-              {dashboard.classes.map((c) => (
+              {currentClasses.map((c) => (
                 <View
-                  key={`${c.className}-${c.arm}`}
+                  key={c.contextKey}
                   className="gap-2 rounded-[24px] bg-muted p-4"
                 >
                   <View className="flex-row items-center justify-between">
                     <Text className="text-base font-bold text-foreground">
-                      {c.className} {c.arm}
+                      {[c.className, c.arm].filter(Boolean).join(" ")}
                     </Text>
                     <Text
                       className="text-xs text-muted-foreground"
