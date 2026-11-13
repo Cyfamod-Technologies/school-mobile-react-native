@@ -1,18 +1,7 @@
-name: Release — 1. Request
+name: Release — 1. Publish to Play Store
 
 on:
-  # Every pull_request run -- against dev or main -- is preflight only:
-  # secrets/signing/Play-track checks, no AAB build, no Play publish.
-  # "Code is merged to main" and "this app gets released to Play" are
-  # deliberately different events. workflow_dispatch below, with
-  # preflight_only left unchecked, doesn't build or publish anything
-  # either -- it only opens a release-request PR for a contributor with write access to
-  # approve (see "Open release-approval request" below; the real
-  # build+publish lives entirely in _publish-android.yml, reachable only
-  # after that approval). That's what a merge to main used to do
-  # automatically for both apps at once -- which is exactly what broke
-  # here: an unrelated fix for one app forced a rebuild and Play
-  # resubmission of the other, mid-review, for nothing.
+  # PRs validate only. Manual runs validate, then publish automatically.
   pull_request:
     branches:
       - dev
@@ -32,14 +21,10 @@ on:
       - "package.json"
       - "scripts/**"
       - "src/**"
-  # Also allow triggering manually to open a release request outside the
-  # normal cycle (e.g. a hotfix). Leaving preflight_only unchecked here
-  # never builds or publishes anything directly -- it only opens a PR for
-  # a contributor with write access to approve; see "Open release-approval request" below.
   workflow_dispatch:
     inputs:
       route:
-        description: "Which app the release request is for"
+        description: "Which app to publish"
         required: true
         default: "staff"
         type: choice
@@ -48,12 +33,12 @@ on:
           - student
           - all
       play_store_track:
-        description: "Google Play track the eventual publish would use"
+        description: "Google Play track (leave blank to use the app default)"
         required: false
         default: ""
         type: string
       preflight_only:
-        description: "Validate only -- leave unchecked to open a release request for approval instead; this never publishes directly either way"
+        description: "Validate only (leave unchecked to build and publish automatically)"
         required: true
         default: false
         type: boolean
@@ -63,39 +48,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
 
 jobs:
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Job: preflight-check every dev/main PR. On an explicit workflow_dispatch
-  # with preflight_only left unchecked, additionally opens a release-request
-  # PR for a contributor with write access to approve. Never builds or publishes anything
-  # itself -- publishing requires a write-capable contributor to approve
-  # via handle-release-approval.yml.
-  # ─────────────────────────────────────────────────────────────────────────────
   release-android:
-    name: "Request Android Release (${{ matrix.route }})"
+    name: "Preflight (${{ matrix.route }})"
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
-    # Any qualifying PR (see the paths filter above) runs preflight only,
-    # for either base branch, as long as it isn't the "closed" action.
-    # workflow_dispatch is the only path that can additionally open a
-    # release-request PR -- see the "Open release-approval request" step's
-    # own if condition below, true only for workflow_dispatch with
-    # preflight_only not set to true.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.action != 'closed')
-    # Grant write permission so the action can push a release-request
-    # branch and open the release-approval request PR (see "Open
-    # release-approval request" below). This job never touches Play Store
-    # or signing secrets any more -- those moved to _publish-android.yml,
-    # reachable only via workflow_call from handle-release-approval.yml
-    # after a contributor with repository write access approves.
     permissions:
-      contents: write
-      actions: write # needed to delete the AAB artifact once Play publish succeeds
-      pull-requests: write # needed to open the release-approval request PR
+      contents: read
 
     strategy:
       fail-fast: false
-      # Build both routes in parallel when triggered from a merged PR
+      # Validate the selected app, or both apps for PRs and the all option
       matrix:
         route: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.route != 'all' && fromJSON(format('["{0}"]', github.event.inputs.route)) || fromJSON('["staff", "student"]') }}
 
@@ -322,87 +286,7 @@ jobs:
           echo "Highest existing Play Console versionCode for com.cyfamod.${{ matrix.route }}: $version_code"
           echo "PLAY_MAX_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
 
-      # Real publish steps (Android SDK, build, sign, upload to Play) no
-      # longer live in this job at all -- see _publish-android.yml, which
-      # has no trigger of its own and can only be reached via workflow_call
-      # from handle-release-approval.yml. This step is the only thing the
-      # real-dispatch path does beyond preflight: it opens a small PR
-      # recording who's asking for what, and stops. Nothing below this
-      # point touches Play Store or signing secrets. The actual publish
-      # only happens if a contributor with repository write access approves that PR.
-      - name: Open release-approval request
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ROUTE: ${{ matrix.route }}
-          TRACK: ${{ env.TRACK }}
-          REQUESTED_BY: ${{ github.actor }}
-        run: |
-          request_id="${{ github.run_id }}-${{ matrix.route }}"
-          branch="release-request/$request_id"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$branch"
-
-          mkdir -p release-requests
-          cat > "release-requests/$request_id.json" <<JSON
-          {
-            "route": "$ROUTE",
-            "track": "$TRACK",
-            "requested_by": "$REQUESTED_BY",
-            "run_id": "${{ github.run_id }}",
-            "requested_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          }
-          JSON
-
-          git add "release-requests/$request_id.json"
-          git commit -m "release request: ${ROUTE} (${TRACK}) requested by @${REQUESTED_BY}"
-          git push origin "$branch"
-
-          gh pr create \
-            --base release-gate \
-            --head "$branch" \
-            --title "Release request: ${ROUTE} — requested by @${REQUESTED_BY}" \
-            --body "## Release request
-
-          - **App:** ${ROUTE}
-          - **Play Store track:** ${TRACK}
-          - **Requested by:** @${REQUESTED_BY}
-          - **Triggering run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-          > [!IMPORTANT]
-          > **Do not merge this PR. Merging publishes nothing.**
-          >
-          > **Approving** it triggers the real build and Play Store publish via handle-release-approval.yml. Denying or ignoring it means nothing ships.
-          >
-          > Any contributor with repository write access can approve, including @${REQUESTED_BY}, who requested this release.
-          >
-          > Merging only folds the request file into \`release-gate\` and ships nothing. The PR is closed automatically once a publish succeeds; if a publish fails it stays open so the same approval can be retried."
-
-      # Each matrix leg now announces its own result directly -- same fix as
-      # dev-android-apk-distribution.yml (PR #93), applied here after this
-      # workflow hit the exact same failure mode live: on 2026-08-23, every
-      # backup upload above (AAB, and this job's own release-result file)
-      # failed together on a storage-quota hiccup, leaving the old separate
-      # "notify-release" job with zero data and nothing to post but the
-      # permanently-vague "Apps: Staff and/or Student" fallback -- even
-      # though the release had already genuinely published. Posting from
-      # here means there's nothing left to relay, so that can't happen
-      # again.
-      #
-      # continue-on-error on all three: a Discord webhook hiccup must never
-      # be able to fail this job.
-      #
-      # IS_PREFLIGHT is hardcoded true here, unconditionally -- this job
-      # never builds or publishes anything any more, on any trigger,
-      # including a real-dispatch run. "Success" here always means
-      # "preflight passed" (and, on the real-dispatch path, that a release
-      # request was opened -- see the dedicated "release requested" notify
-      # step below, which carries that news instead of this one). Saying
-      # anything else here would risk this message reading as "the app
-      # shipped" when it hasn't -- see _publish-android.yml's own Discord
-      # steps for the actual publish outcome.
+      # Preflight reports validation only; the publish job reports shipping.
       - name: Notify Discord — success
         if: success()
         continue-on-error: true
@@ -416,21 +300,6 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           SHORT_SHA: ${{ github.sha }}
         run: python3 scripts/notify-release-discord.py
-
-      # Only fires on the real-dispatch path (see the "Open release-approval
-      # request" step's own if condition -- if that step didn't run, its
-      # outcome is neither success nor failure). Separate from the notify
-      # step above so a real request never gets buried under a generic
-      # "preflight passed" message.
-      - name: Notify Discord — release requested
-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
-        continue-on-error: true
-        env:
-          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
-        run: |
-          curl -sf -X POST "$DISCORD_BUILD_WEBHOOK_URL" \
-            -H "Content-Type: application/json" \
-            -d "{\"content\": \"🔐 **Release requested**: ${{ matrix.route }} (${{ env.TRACK }}) by @${{ github.actor }} — needs approval from any contributor with repository write access (including the requester) before it ships. Nothing has been built or published yet.\"}"
 
       - name: Notify Discord — failure
         if: failure()
@@ -459,3 +328,22 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           SHORT_SHA: ${{ github.sha }}
         run: python3 scripts/notify-release-discord.py
+
+  publish:
+    name: "Build and publish (${{ matrix.route }})"
+    needs: release-android
+    if: github.event_name == 'workflow_dispatch' && inputs.preflight_only != true
+    strategy:
+      fail-fast: false
+      matrix:
+        route: ${{ inputs.route != 'all' && fromJSON(format('["{0}"]', inputs.route)) || fromJSON('["staff", "student"]') }}
+    uses: ./.github/workflows/_publish-android.yml
+    permissions:
+      contents: write
+      actions: write
+    with:
+      route: ${{ matrix.route }}
+      track: ${{ inputs.play_store_track || (matrix.route == 'staff' && vars.PLAY_STORE_TRACK_STAFF || vars.PLAY_STORE_TRACK_STUDENT) }}
+      requested_by: ${{ github.actor }}
+      release_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    secrets: inherit
