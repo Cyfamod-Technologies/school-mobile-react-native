@@ -1,20 +1,7 @@
-name: Release — 3. Publish (internal, called by step 2)
+name: Release — 2. Build and publish (automatic)
 
-# This workflow has exactly one trigger: workflow_call. That is deliberate
-# and load-bearing, not a style choice -- it means this file can ONLY be
-# started by another workflow explicitly `uses:`-ing it (currently only
-# handle-release-approval.yml, after it has verified a contributor with repository write
-# access approved the request). There is no workflow_dispatch,
-# no pull_request, no push trigger here. No token, no API call, no human
-# clicking "Run workflow" can reach this file directly -- the GitHub API
-# has no endpoint that starts a workflow_call-only workflow from outside
-# another workflow. If a trigger other than workflow_call is ever added
-# here, the entire release approval gate in release-android.yml and
-# handle-release-approval.yml becomes a no-op: there would be a second,
-# direct door straight to these secrets that skips approval entirely,
-# and nothing about that would look broken from the outside. The
-# "workflow trigger guard" step in ci.yml exists specifically to catch
-# that before it merges.
+# Called automatically by Release 1 after successful preflight.
+# Keep workflow_call as the only trigger so publishing always follows preflight.
 on:
   workflow_call:
     inputs:
@@ -30,12 +17,8 @@ on:
         description: "GitHub login who requested this release (for Discord notification only)"
         required: true
         type: string
-      approved_by:
-        description: "GitHub login who approved this release (for Discord notification only)"
-        required: true
-        type: string
-      gate_pr_url:
-        description: "URL of the release-gate PR this publish was approved from"
+      release_url:
+        description: "URL of the release Actions run"
         required: true
         type: string
 
@@ -167,7 +150,7 @@ jobs:
           # both JSON blobs downloaded from a Google console, and pasting one
           # into the other's slot survives every check above. On this path
           # that matters most: a swap discovered late means a failed real
-          # release after approval has already been granted. Only pass/fail
+          # release after the build has already started. Only pass/fail
           # is printed; the value is never echoed.
           if ! printf '%s' "$PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON" | jq -e 'type == "object"' >/dev/null 2>&1; then
             echo "::error::PLAY_PUBLISHER_SERVICE_ACCOUNT_JSON is not valid JSON. Paste the file contents raw -- not quoted, escaped, or base64-encoded."
@@ -505,7 +488,7 @@ jobs:
           ROUTE: ${{ inputs.route }}
           TRACK: ${{ env.TRACK }}
           BRANCH_NAME: dev
-          PR_URL: ${{ inputs.gate_pr_url }}
+          PR_URL: ${{ inputs.release_url }}
           SHORT_SHA: ${{ github.sha }}
           ELAPSED: ${{ steps.build.outputs.elapsed }}
           MAX_RSS: ${{ steps.build.outputs.max_rss }}
@@ -523,7 +506,7 @@ jobs:
           IS_PREFLIGHT: "false"
           ROUTE: ${{ inputs.route }}
           BRANCH_NAME: dev
-          PR_URL: ${{ inputs.gate_pr_url }}
+          PR_URL: ${{ inputs.release_url }}
           SHORT_SHA: ${{ github.sha }}
         run: python3 scripts/notify-release-discord.py
 
@@ -535,6 +518,6 @@ jobs:
           NOTIFY_MODE: cancelled
           ROUTE: ${{ inputs.route }}
           BRANCH_NAME: dev
-          PR_URL: ${{ inputs.gate_pr_url }}
+          PR_URL: ${{ inputs.release_url }}
           SHORT_SHA: ${{ github.sha }}
         run: python3 scripts/notify-release-discord.py

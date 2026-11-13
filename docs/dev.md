@@ -208,14 +208,20 @@ and [Development builds](https://docs.expo.dev/develop/development-builds/introd
 
 ## Manual Android publishing
 
-Any contributor with repository **write access** (including maintainers and
-admins) can publish either app. Run **Release — 1. Request** in GitHub Actions,
-select the app and track, and leave `preflight_only` unchecked. After preflight
-passes, approve the bot-created release-request PR targeting `release-gate`.
-You may approve your own release request: the bot owns the PR. Approval starts
-**Release — 2. Approve & publish**, which checks your current repository write
-permission before invoking the internal publish workflow. Read-only contributors
-cannot publish. The previous three-person allowlist no longer applies.
+1. Open **Actions → Release — 1. Publish to Play Store → Run workflow**.
+2. Select the branch and app (`staff`, `student`, or `all`). Leave the track
+   blank to use each app's configured default, or enter a track override.
+3. Leave `preflight_only` unchecked and click **Run workflow**.
 
-Do not merge the request PR; it closes automatically after publishing succeeds.
-If publishing fails, fix the failure and re-run the failed run or approve again.
+The run validates the release, then automatically builds, signs, and uploads
+it to the selected Play Store track. **Release — 2. Build and publish** runs
+inside that same Actions run. No release-request PR or approval is needed.
+Contributors need repository write access to start a manual run.
+
+Check `preflight_only` to validate without publishing. PR events also validate
+only. If preflight fails, publishing does not start. If a job fails, inspect
+its log, fix the cause, and re-run the failed jobs. Play review and rollout
+availability still depend on the selected track and Play Console settings.
+
+Old release-request PRs are obsolete; close them without merging. They no
+longer trigger publishing after this workflow change is merged.
