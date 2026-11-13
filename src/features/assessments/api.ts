@@ -4,6 +4,7 @@ import { DEMO_STAFF_STUDENTS } from "~/features/staff-students/demo-data";
 import { DEMO_ASSESSMENT_COMPONENTS } from "./demo-data";
 import type {
   AssessmentComponent,
+  AssessmentComponentFilters,
   ResultEntryFilters,
   ResultEntryStudent,
   SubmitResultsPayload,
@@ -34,7 +35,9 @@ const CONTEXT_ARM_NAMES: Record<string, string> = {
 };
 
 const AssessmentService = {
-  getComponents: async (subjectId?: string): Promise<AssessmentComponent[]> => {
+  getComponents: async (
+    filters: AssessmentComponentFilters,
+  ): Promise<AssessmentComponent[]> => {
     if (isDemoModeEnabled) {
       await demoDelay(200);
       return DEMO_ASSESSMENT_COMPONENTS;
@@ -48,7 +51,12 @@ const AssessmentService = {
         weight: number | string;
       }[];
     }>("/settings/assessment-components", {
-      params: { subject_id: subjectId || undefined, per_page: 100 },
+      params: {
+        subject_id: filters.subjectId,
+        session_id: filters.sessionId,
+        term_id: filters.termId,
+        per_page: 100,
+      },
     });
     return data.data.map((component) => ({
       id: component.id,
@@ -74,6 +82,9 @@ const AssessmentService = {
         fullName: student.fullName,
         class: student.class,
         classArm: student.classArm,
+        classArmId: Object.entries(CONTEXT_ARM_NAMES).find(
+          ([, name]) => name === student.classArm,
+        )?.[0],
         status: student.status,
         scores:
           demoScores.get(rosterKey(filters, student.admissionNumber)) ?? {},
@@ -94,7 +105,7 @@ const AssessmentService = {
           current_session_id: filters.sessionId,
           current_term_id: filters.termId,
           school_class_id: filters.classId,
-          class_arm_id: filters.classArmId,
+          class_arm_id: filters.classArmId || undefined,
           per_page: 100,
         },
       }),
@@ -111,7 +122,7 @@ const AssessmentService = {
           session_id: filters.sessionId,
           term_id: filters.termId,
           school_class_id: filters.classId,
-          class_arm_id: filters.classArmId,
+          class_arm_id: filters.classArmId || undefined,
           subject_id: filters.subjectId,
           per_page: 500,
         },
@@ -132,7 +143,7 @@ const AssessmentService = {
       const middleName = String(raw.middle_name ?? "");
       const lastName = String(raw.last_name ?? "");
       const schoolClass = raw.school_class as { name?: string } | null;
-      const classArm = raw.class_arm as { name?: string } | null;
+      const classArm = raw.class_arm as { id?: string; name?: string } | null;
       const id = String(raw.id);
       return {
         id,
@@ -140,6 +151,7 @@ const AssessmentService = {
         fullName: [firstName, middleName, lastName].filter(Boolean).join(" "),
         class: schoolClass?.name ?? "—",
         classArm: classArm?.name ?? "—",
+        classArmId: String(raw.class_arm_id ?? classArm?.id ?? ""),
         status:
           String(raw.status).toLowerCase() === "inactive"
             ? "Inactive"
