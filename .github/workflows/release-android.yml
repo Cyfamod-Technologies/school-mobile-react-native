@@ -6,7 +6,7 @@ on:
   # "Code is merged to main" and "this app gets released to Play" are
   # deliberately different events. workflow_dispatch below, with
   # preflight_only left unchecked, doesn't build or publish anything
-  # either -- it only opens a release-request PR for someone else to
+  # either -- it only opens a release-request PR for a contributor with write access to
   # approve (see "Open release-approval request" below; the real
   # build+publish lives entirely in _publish-android.yml, reachable only
   # after that approval). That's what a merge to main used to do
@@ -35,7 +35,7 @@ on:
   # Also allow triggering manually to open a release request outside the
   # normal cycle (e.g. a hotfix). Leaving preflight_only unchecked here
   # never builds or publishes anything directly -- it only opens a PR for
-  # someone else to approve; see "Open release-approval request" below.
+  # a contributor with write access to approve; see "Open release-approval request" below.
   workflow_dispatch:
     inputs:
       route:
@@ -66,9 +66,9 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   # Job: preflight-check every dev/main PR. On an explicit workflow_dispatch
   # with preflight_only left unchecked, additionally opens a release-request
-  # PR for someone else to approve. Never builds or publishes anything
-  # itself -- that only happens in _publish-android.yml, and only after a
-  # second, different, named person approves via handle-release-approval.yml.
+  # PR for a contributor with write access to approve. Never builds or publishes anything
+  # itself -- publishing requires a write-capable contributor to approve
+  # via handle-release-approval.yml.
   # ─────────────────────────────────────────────────────────────────────────────
   release-android:
     name: "Request Android Release (${{ matrix.route }})"
@@ -87,7 +87,7 @@ jobs:
     # release-approval request" below). This job never touches Play Store
     # or signing secrets any more -- those moved to _publish-android.yml,
     # reachable only via workflow_call from handle-release-approval.yml
-    # after a second, named, different person approves.
+    # after a contributor with repository write access approves.
     permissions:
       contents: write
       actions: write # needed to delete the AAB artifact once Play publish succeeds
@@ -329,8 +329,7 @@ jobs:
       # real-dispatch path does beyond preflight: it opens a small PR
       # recording who's asking for what, and stops. Nothing below this
       # point touches Play Store or signing secrets. The actual publish
-      # only happens if a second, different, named person from
-      # .github/CODEOWNERS approves that PR.
+      # only happens if a contributor with repository write access approves that PR.
       - name: Open release-approval request
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.preflight_only != true }}
         env:
@@ -377,7 +376,7 @@ jobs:
           >
           > **Approving** it triggers the real build and Play Store publish via handle-release-approval.yml. Denying or ignoring it means nothing ships.
           >
-          > The approval must come from someone in .github/CODEOWNERS **other than @${REQUESTED_BY}** — the requester's own approval is rejected.
+          > Any contributor with repository write access can approve, including @${REQUESTED_BY}, who requested this release.
           >
           > Merging only folds the request file into \`release-gate\` and ships nothing. The PR is closed automatically once a publish succeeds; if a publish fails it stays open so the same approval can be retried."
 
@@ -431,7 +430,7 @@ jobs:
         run: |
           curl -sf -X POST "$DISCORD_BUILD_WEBHOOK_URL" \
             -H "Content-Type: application/json" \
-            -d "{\"content\": \"🔐 **Release requested**: ${{ matrix.route }} (${{ env.TRACK }}) by @${{ github.actor }} — needs approval from someone else in .github/CODEOWNERS before it ships. Nothing has been built or published yet.\"}"
+            -d "{\"content\": \"🔐 **Release requested**: ${{ matrix.route }} (${{ env.TRACK }}) by @${{ github.actor }} — needs approval from any contributor with repository write access (including the requester) before it ships. Nothing has been built or published yet.\"}"
 
       - name: Notify Discord — failure
         if: failure()

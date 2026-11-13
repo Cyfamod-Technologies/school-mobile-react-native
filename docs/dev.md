@@ -205,3 +205,17 @@ secrets** (referenced as `${{ env.SECRET_NAME }}` in workflows), GitHub
 
 For Expo's docs, see [EAS Workflows](https://docs.expo.dev/eas/workflows/get-started/)
 and [Development builds](https://docs.expo.dev/develop/development-builds/introduction/).
+
+## Manual Android publishing
+
+Any contributor with repository **write access** (including maintainers and
+admins) can publish either app. Run **Release — 1. Request** in GitHub Actions,
+select the app and track, and leave `preflight_only` unchecked. After preflight
+passes, approve the bot-created release-request PR targeting `release-gate`.
+You may approve your own release request: the bot owns the PR. Approval starts
+**Release — 2. Approve & publish**, which checks your current repository write
+permission before invoking the internal publish workflow. Read-only contributors
+cannot publish. The previous three-person allowlist no longer applies.
+
+Do not merge the request PR; it closes automatically after publishing succeeds.
+If publishing fails, fix the failure and re-run the failed run or approve again.

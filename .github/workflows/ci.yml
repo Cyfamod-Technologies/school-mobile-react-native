@@ -80,7 +80,7 @@ jobs:
       # handle-release-approval.yml -- see that file's header comment. If
       # anyone ever adds a workflow_dispatch, push, or pull_request trigger
       # back onto it (even for something that looks harmless, like "a quick
-      # manual test trigger"), the entire two-person release-approval gate
+      # manual test trigger"), the entire release permission gate
       # becomes a no-op: there's a second, direct door to those secrets
       # that skips approval, and nothing else here would turn red to say
       # so. This is that alarm. It must stay a hard failure, never
@@ -96,7 +96,7 @@ jobs:
 
           if [[ "$triggers" != "workflow_call" ]]; then
             echo "::error::$file must have ONLY 'workflow_call' as a trigger. Found: $(echo "$triggers" | tr '\n' ' ')"
-            echo "::error::This file gates real Play Store publish access. Any other trigger (workflow_dispatch, push, pull_request) creates a direct path to release secrets that skips the required two-person approval in handle-release-approval.yml."
+            echo "::error::This file gates real Play Store publish access. Any other trigger (workflow_dispatch, push, pull_request) creates a direct path to release secrets that skips the required write-access approval in handle-release-approval.yml."
             exit 1
           fi
 

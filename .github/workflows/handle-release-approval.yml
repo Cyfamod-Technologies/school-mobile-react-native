@@ -3,8 +3,7 @@ name: Release — 2. Approve & publish
 # This is the ONLY place in the repo allowed to trigger _publish-android.yml
 # (which has no trigger of its own -- see its header comment). Fires on
 # every PR review submitted anywhere in the repo; everything below exists
-# to narrow that down to exactly one thing: a named, authorized, different
-# person clicking "Approve" on a genuine release-request PR.
+# to narrow that down to exactly one thing: a contributor with repository write access clicking "Approve" on a genuine release-request PR.
 on:
   pull_request_review:
     types: [submitted]
@@ -12,18 +11,7 @@ on:
 jobs:
   verify-approval:
     name: Verify release approval
-    # Three conditions, all required, checked here at the job level so an
-    # unrelated PR review anywhere else in the repo never even starts this:
-    #   1. The PR being reviewed targets release-gate (nothing else does).
-    #   2. The review is an actual approval, not a comment or change request.
-    #   3. The PR was opened by our own automation (github-actions[bot]),
-    #      not by a human directly. This is the fix for the gap caught
-    #      while designing this: without it, anyone with write access could
-    #      open their own PR into release-gate with a fabricated metadata
-    #      file claiming any "requested_by" name they like, then approve
-    #      it themselves -- the self-approval check below only means
-    #      anything if the file it's reading was honestly written by our
-    #      own script, which only ever happens on a bot-authored PR.
+    # Only approvals on automation-created release requests can publish.
     if: >-
       github.event.pull_request.base.ref == 'release-gate' &&
       github.event.review.state == 'approved' &&
@@ -38,11 +26,11 @@ jobs:
       track: ${{ steps.check.outputs.track }}
       requested_by: ${{ steps.check.outputs.requested_by }}
     steps:
-      # Reviewer identity check, self-approval check, and reading the
+      # Repository permission check and reading the
       # request's actual route/track -- all in one step so a single
       # ordered narrative is easy to audit later, rather than splitting
       # trust decisions across several steps' outputs.
-      - name: Check reviewer identity and self-approval
+      - name: Check reviewer repository permissions
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -50,26 +38,13 @@ jobs:
           APPROVER: ${{ github.event.review.user.login }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Kept as a hardcoded list here, deliberately not read live from
-          # .github/CODEOWNERS at runtime: a CODEOWNERS edit must never be
-          # able to silently change who can approve a real Play Store
-          # release without a human also deciding that, on purpose, in
-          # this workflow file -- which itself requires the same approval
-          # this file exists to enforce (or, right now with no branch
-          # protection, at minimum leaves a visible diff for someone to
-          # notice on review).
-          allowed_approvers=("CynthiaWahome" "Incrisz" "henzyd")
-
-          is_allowed=false
-          for name in "${allowed_approvers[@]}"; do
-            if [[ "$APPROVER" == "$name" ]]; then
-              is_allowed=true
-            fi
-          done
-
-          if [[ "$is_allowed" != "true" ]]; then
-            echo "::error::@$APPROVER is not an authorized release approver."
-            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "@$APPROVER's approval was recorded but ignored — not one of the authorized release approvers in .github/CODEOWNERS. This request is still waiting on an authorized approval."
+          # Use live repository permissions so all write-capable contributors
+          # can publish, including the person who requested this release.
+          # An API failure fails this step before any publish is authorized.
+          can_publish="$(gh api "repos/${{ github.repository }}/collaborators/$APPROVER/permission" --jq '.user.permissions.push == true')"
+          if [[ "$can_publish" != "true" ]]; then
+            echo "::error::@$APPROVER needs repository write access to publish."
+            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "@$APPROVER's approval was recorded but ignored — repository write access is required to publish."
             echo "approved=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -102,13 +77,6 @@ jobs:
           if [[ -z "$route" || -z "$track" || -z "$requested_by" || "$route" == "null" || "$track" == "null" || "$requested_by" == "null" ]]; then
             echo "::error::Release-request metadata file is missing required fields."
             gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "⚠️ The release-request metadata file is malformed (missing route/track/requested_by) — not proceeding. Fail closed, not open."
-            echo "approved=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [[ "$APPROVER" == "$requested_by" ]]; then
-            echo "::error::@$APPROVER cannot approve their own release request."
-            gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "@$APPROVER — you requested this release, so your own approval doesn't count. A *different* authorized approver needs to approve this."
             echo "approved=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -188,7 +156,7 @@ jobs:
           # was valid, and the failure is usually infrastructure (the first
           # real release build died on runner disk space, not on anything
           # about the request). Closing on failure burned a legitimate
-          # two-person approval and forced the whole request cycle again.
+          # valid approval and forced the whole request cycle again.
           #
           # Leaving it open keeps two safe retry routes, neither of which can
           # publish anything that was not already approved:
