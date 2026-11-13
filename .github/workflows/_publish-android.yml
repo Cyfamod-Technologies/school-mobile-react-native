@@ -3,13 +3,13 @@ name: Release — 3. Publish (internal, called by step 2)
 # This workflow has exactly one trigger: workflow_call. That is deliberate
 # and load-bearing, not a style choice -- it means this file can ONLY be
 # started by another workflow explicitly `uses:`-ing it (currently only
-# handle-release-approval.yml, after it has verified a second, named,
-# different person approved the request). There is no workflow_dispatch,
+# handle-release-approval.yml, after it has verified a contributor with repository write
+# access approved the request). There is no workflow_dispatch,
 # no pull_request, no push trigger here. No token, no API call, no human
 # clicking "Run workflow" can reach this file directly -- the GitHub API
 # has no endpoint that starts a workflow_call-only workflow from outside
 # another workflow. If a trigger other than workflow_call is ever added
-# here, the entire two-person approval gate in release-android.yml and
+# here, the entire release approval gate in release-android.yml and
 # handle-release-approval.yml becomes a no-op: there would be a second,
 # direct door straight to these secrets that skips approval entirely,
 # and nothing about that would look broken from the outside. The
