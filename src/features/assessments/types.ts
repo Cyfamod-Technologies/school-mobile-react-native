@@ -1,3 +1,9 @@
+export interface AssessmentComponentFilters {
+  subjectId: string;
+  sessionId: string;
+  termId: string;
+}
+
 export interface AssessmentComponent {
   id: string;
   label: string;
@@ -18,6 +24,7 @@ export interface ResultEntryStudent {
   fullName: string;
   class: string;
   classArm: string;
+  classArmId?: string;
   status: "Active" | "Inactive";
   /** componentId -> entered score, undefined if not yet scored */
   scores: Record<string, number | undefined>;
