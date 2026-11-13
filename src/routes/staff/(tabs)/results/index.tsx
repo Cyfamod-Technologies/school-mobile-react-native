@@ -18,22 +18,18 @@ import {
   useAutosaveResults,
   useGetAssessmentComponents,
   useGetResultEntryRoster,
+  useResultEntrySubjects,
 } from "~/features/assessments/hooks";
 import type {
   AssessmentComponent,
   ResultEntryFilters,
   ResultEntryStudent,
 } from "~/features/assessments/types";
-import {
-  useClassArms,
-  useClasses,
-  useSubjects,
-} from "~/features/reference-data/hooks";
+import { useClassArms, useClasses } from "~/features/reference-data/hooks";
 import type { ReferenceOption } from "~/features/reference-data/types";
 import {
   useCanEditResults,
   useCurrentAcademicPeriod,
-  useTeachableSubjectIds,
 } from "~/features/staff/hooks";
 import { useDebouncedValue } from "~/hooks/use-debounced-value";
 import { useThemeColors } from "~/lib/colors";
@@ -111,13 +107,17 @@ export default function ResultEntryScreen() {
     isLoading: isLoadingArms,
     isError: isArmsError,
   } = useClassArms(classId);
-  const { data: subjects } = useSubjects();
+  const {
+    data: subjects,
+    isLoading: isLoadingSubjects,
+    isError: isSubjectsError,
+  } = useResultEntrySubjects(classId, classArmId);
   const {
     data: components,
-    isLoading: isLoadingComponents,
+    isFetching: isFetchingComponents,
     isError: isComponentsError,
     refetch: refetchComponents,
-  } = useGetAssessmentComponents(subjectId);
+  } = useGetAssessmentComponents({ subjectId, sessionId, termId });
   const { data: roster, isLoading } = useGetResultEntryRoster(
     activeFilters ?? {
       sessionId: "",
@@ -128,31 +128,16 @@ export default function ResultEntryScreen() {
     },
     !!activeFilters,
   );
-  const { mutate: autosaveResults } = useAutosaveResults();
+  const { mutateAsync: autosaveResults } = useAutosaveResults();
   const colors = useThemeColors();
-
-  // Only the subjects this teacher teaches in the current session for the
-  // chosen class/arm — `null` (admin) leaves the list alone.
-  const teachableSubjectIds = useTeachableSubjectIds(classId, classArmId);
-  const availableSubjects = teachableSubjectIds
-    ? (subjects ?? []).filter((subject) => teachableSubjectIds.has(subject.id))
-    : subjects;
-
-  // The list depends on the class and arm, so a subject picked under one
-  // selection mustn't linger after the teacher switches to another.
-  useEffect(() => {
-    if (
-      subjectId &&
-      teachableSubjectIds &&
-      !teachableSubjectIds.has(subjectId)
-    ) {
-      setSubjectId("");
-    }
-  }, [subjectId, teachableSubjectIds]);
 
   const subjectName =
     subjects?.find((subject) => subject.id === subjectId)?.name ?? "";
-  const { canEdit } = useCanEditResults(classId, classArmId, subjectId);
+  const { canEdit, canEditArm } = useCanEditResults(
+    classId,
+    classArmId,
+    subjectId,
+  );
   const className = classes?.find((item) => item.id === classId)?.name ?? "";
   const classArmName =
     classArms?.find((item) => item.id === classArmId)?.name ?? "";
@@ -168,10 +153,16 @@ export default function ResultEntryScreen() {
       : isArmsError
         ? "Couldn't load arms"
         : hasArms
-          ? "All arms"
+          ? "All arms / No arm"
           : "No arms for this class";
 
-  const canLoad = !!sessionId && !!termId && !!classId && !!subjectId;
+  const canLoad =
+    !!sessionId &&
+    !!termId &&
+    !!classId &&
+    !isLoadingSubjects &&
+    !isSubjectsError &&
+    subjects.some((subject) => subject.id === subjectId);
 
   const filteredRoster = useMemo(() => {
     const query = debouncedRosterSearch.trim().toLowerCase();
@@ -193,10 +184,10 @@ export default function ResultEntryScreen() {
 
     const next: ScoreEntries = {};
     for (const student of roster) {
-      next[student.admissionNumber] = {};
+      next[student.id] = {};
       for (const [componentId, value] of Object.entries(student.scores)) {
         if (value !== undefined) {
-          next[student.admissionNumber][componentId] = String(value);
+          next[student.id][componentId] = String(value);
         }
       }
     }
@@ -222,6 +213,7 @@ export default function ResultEntryScreen() {
   }, []);
 
   const handleLoadStudents = () => {
+    void refetchComponents();
     setActiveFilters({
       sessionId,
       termId,
@@ -232,6 +224,15 @@ export default function ResultEntryScreen() {
   };
 
   const handleChangeContext = () => {
+    // Flush before another roster can replace scoresRef with its own scores.
+    for (const [key, timer] of Object.entries(timersRef.current)) {
+      clearTimeout(timer);
+      const save = pendingSavesRef.current[key];
+      if (save) saveStudent(save.student, save.filters, save.entryComponents);
+      delete timersRef.current[key];
+      delete pendingSavesRef.current[key];
+    }
+    seededContextRef.current = null;
     setActiveFilters(null);
     setRosterSearch("");
   };
@@ -241,7 +242,7 @@ export default function ResultEntryScreen() {
     filters: ResultEntryFilters,
     entryComponents: AssessmentComponent[],
   ) => {
-    const key = student.admissionNumber;
+    const key = student.id;
     const entered = scoresRef.current[key] ?? {};
     const parsed: Record<string, number> = {};
 
@@ -265,12 +266,14 @@ export default function ResultEntryScreen() {
       return;
     }
 
-    autosaveResults(
-      { ...filters, results: [{ studentId: student.id, scores: parsed }] },
-      {
-        onSuccess: () => setSaveStatus((prev) => ({ ...prev, [key]: "saved" })),
-        onError: () => setSaveStatus((prev) => ({ ...prev, [key]: "error" })),
-      },
+    // Each request needs its own completion handler: mutate's per-call
+    // callbacks only run for the latest call when several rows save together.
+    void autosaveResults({
+      ...filters,
+      results: [{ studentId: student.id, scores: parsed }],
+    }).then(
+      () => setSaveStatus((prev) => ({ ...prev, [key]: "saved" })),
+      () => setSaveStatus((prev) => ({ ...prev, [key]: "error" })),
     );
   };
 
@@ -279,8 +282,8 @@ export default function ResultEntryScreen() {
     componentId: string,
     value: string,
   ) => {
-    if (!canEdit) return;
-    const key = student.admissionNumber;
+    if (!canEditArm(student.classArmId ?? classArmId)) return;
+    const key = student.id;
     const next: ScoreEntries = {
       ...scoresRef.current,
       [key]: { ...scoresRef.current[key], [componentId]: value },
@@ -306,8 +309,8 @@ export default function ResultEntryScreen() {
   };
 
   const totalForStudent = useMemo(
-    () => (admissionNumber: string) => {
-      const studentScores = scores[admissionNumber] ?? {};
+    () => (studentId: string) => {
+      const studentScores = scores[studentId] ?? {};
       return Object.values(studentScores).reduce((sum, value) => {
         const num = Number(value);
         return sum + (Number.isNaN(num) ? 0 : num);
@@ -368,6 +371,7 @@ export default function ResultEntryScreen() {
               onValueChange={(value) => {
                 setClassId(value);
                 setClassArmId("");
+                setSubjectId("");
               }}
               options={toOptions(classes)}
               placeholder="Select class"
@@ -376,8 +380,14 @@ export default function ResultEntryScreen() {
               className="flex-1"
               label="Class Arm (optional)"
               value={classArmId}
-              onValueChange={setClassArmId}
-              options={toOptions(classArms)}
+              onValueChange={(value) => {
+                setClassArmId(value);
+                setSubjectId("");
+              }}
+              options={[
+                { label: "All arms / No arm", value: "" },
+                ...toOptions(classArms),
+              ]}
               placeholder={armPlaceholder}
               disabled={!hasArms}
             />
@@ -386,18 +396,19 @@ export default function ResultEntryScreen() {
             label="Subject"
             value={subjectId}
             onValueChange={setSubjectId}
-            options={toOptions(availableSubjects)}
+            options={toOptions(subjects)}
             placeholder={
-              teachableSubjectIds && !classId
-                ? "Select a class first"
-                : "Select subject"
+              isLoadingSubjects ? "Loading subjects..." : "Select subject"
             }
-            disabled={!!teachableSubjectIds && !classId}
+            disabled={!classId || isLoadingSubjects || isSubjectsError}
           />
-          {teachableSubjectIds && classId && availableSubjects?.length === 0 ? (
-            <Text className="text-xs text-muted-foreground">
-              You&apos;re not assigned to teach any subject in this class this
-              session.
+          {classId &&
+          !isLoadingSubjects &&
+          (isSubjectsError || !subjects.length) ? (
+            <Text className="text-sm text-destructive">
+              {isSubjectsError
+                ? "Unable to load your assigned subjects. Please reopen Result Entry to try again."
+                : "No subjects are assigned to you for this class and arm. Contact an administrator to check your assignments."}
             </Text>
           ) : null}
 
@@ -465,37 +476,34 @@ export default function ResultEntryScreen() {
               </View>
             </View>
           )}
-          {isLoading || isLoadingComponents ? (
-            // Both requests must land before any card renders — a card shown
-            // while the components are still loading has no score boxes.
+          {isLoading || (isFetchingComponents && !components?.length) ? (
             <>
               <Skeleton className="h-20 rounded-2xl" />
               <Skeleton className="h-20 rounded-2xl" />
             </>
-          ) : isComponentsError ? (
-            <Card className="items-center gap-3">
-              <Text className="text-center text-sm text-muted-foreground">
-                Couldn&apos;t load the score fields for this subject.
-              </Text>
-              <Button
-                variant="outline"
-                size="sm"
-                onPress={() => refetchComponents()}
+          ) : isComponentsError || !components?.length ? (
+            <Card className="gap-3 border border-destructive">
+              <Text
+                accessibilityRole="alert"
+                className="text-base font-semibold text-destructive"
               >
-                Try again
-              </Button>
-            </Card>
-          ) : (components ?? []).length === 0 ? (
-            <Card>
-              <Text className="text-center text-sm text-muted-foreground">
-                No score fields (assessment components) are set up for this
-                subject yet. Ask an administrator to add them.
+                {isComponentsError
+                  ? "Unable to load score fields"
+                  : "Subject not assigned to an assessment component"}
               </Text>
+              <Text className="text-sm text-muted-foreground">
+                {isComponentsError
+                  ? "The assessment request failed. Check your connection and try again."
+                  : `${subjectName || "This subject"} is not linked to any assessment component. Scores cannot be entered until an administrator assigns this subject under Assessment Components (for example, CA or Exam). Once updated, tap Retry loading score fields.`}
+              </Text>
+              <Button onPress={() => void refetchComponents()}>
+                Retry loading score fields
+              </Button>
             </Card>
           ) : !roster || roster.length === 0 ? (
             <Card>
               <Text className="text-center text-sm text-muted-foreground">
-                No students found for this class{classArmId ? " and arm" : ""}.
+                No students found for this class and arm.
               </Text>
             </Card>
           ) : !filteredRoster || filteredRoster.length === 0 ? (
@@ -507,10 +515,10 @@ export default function ResultEntryScreen() {
           ) : (
             <>
               {filteredRoster.map((student) => {
-                const status = saveStatus[student.admissionNumber];
+                const status = saveStatus[student.id];
                 return (
                   <View
-                    key={student.admissionNumber}
+                    key={student.id}
                     className="gap-3 rounded-2xl bg-card p-4"
                     style={cardShadow}
                   >
@@ -534,8 +542,7 @@ export default function ResultEntryScreen() {
 
                     <View className="flex-col gap-3">
                       {(components ?? []).map((component) => {
-                        const value =
-                          scores[student.admissionNumber]?.[component.id] ?? "";
+                        const value = scores[student.id]?.[component.id] ?? "";
                         return (
                           <View key={component.id} className="flex-1 gap-1">
                             <Text className="text-xs text-muted-foreground">
@@ -545,7 +552,9 @@ export default function ResultEntryScreen() {
                               keyboardType="numeric"
                               placeholder="0"
                               value={value}
-                              editable={canEdit}
+                              editable={canEditArm(
+                                student.classArmId ?? classArmId,
+                              )}
                               error={
                                 isValidScore(value, component.maxScore)
                                   ? undefined
@@ -561,7 +570,7 @@ export default function ResultEntryScreen() {
                     </View>
 
                     <Text className="text-xs font-semibold text-foreground">
-                      Total: {totalForStudent(student.admissionNumber)}
+                      Total: {totalForStudent(student.id)}
                     </Text>
                   </View>
                 );

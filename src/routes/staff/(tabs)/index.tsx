@@ -17,7 +17,6 @@ import {
   useIsAdmin,
   useGetStaffDashboard,
   useCurrentAcademicPeriod,
-  useCurrentSessionClasses,
 } from "~/features/staff/hooks";
 import { DEMO_STAFF_DASHBOARD } from "~/features/staff/demo-data";
 import { useTeacherAssignments } from "~/features/assignments/hooks";
@@ -55,10 +54,6 @@ export default function DashboardScreen() {
   const isLoadingSummary =
     isLoading || period.isLoading || (!isAdmin && isLoadingAssignments);
   const { canTakeAttendance } = useClassTeacherAssignments();
-  // Only this session's assignments — the dashboard payload carries every
-  // session the teacher has ever been assigned in.
-  const { classes: currentClasses, subjectsCount: currentSubjectsCount } =
-    useCurrentSessionClasses();
   const adminTotalStudents = dashboard.adminStats?.totalStudents;
   const adminTotalStaff = dashboard.adminStats?.totalStaff;
   const adminTotalParents = dashboard.adminStats?.totalParents;
@@ -168,14 +163,14 @@ export default function DashboardScreen() {
               <>
                 <HeroStat
                   label="Classes"
-                  value={String(currentClasses.length)}
+                  value={String(dashboard.assignedClassesCount)}
                 />
                 {/* Hidden rather than shown as "0" — a teacher with no
                     subject assigned has nothing to read off this tile. */}
-                {currentSubjectsCount > 0 && (
+                {dashboard.subjectsCount > 0 && (
                   <HeroStat
                     label="Subjects"
-                    value={String(currentSubjectsCount)}
+                    value={String(dashboard.subjectsCount)}
                   />
                 )}
                 {/* Active-assignment count isn't wanted on the overview card.
@@ -224,7 +219,7 @@ export default function DashboardScreen() {
               <Skeleton className="h-20 rounded-[24px]" />
               <Skeleton className="h-20 rounded-[24px]" />
             </View>
-          ) : currentClasses.length === 0 ? (
+          ) : dashboard.classes.length === 0 ? (
             <View className="items-center gap-2 py-6">
               <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <Ionicons
@@ -239,7 +234,7 @@ export default function DashboardScreen() {
             </View>
           ) : (
             <View className="gap-3">
-              {currentClasses.map((c) => (
+              {dashboard.classes.map((c) => (
                 <View
                   key={c.contextKey}
                   className="gap-2 rounded-[24px] bg-muted p-4"

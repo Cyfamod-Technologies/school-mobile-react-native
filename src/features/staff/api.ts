@@ -167,14 +167,11 @@ const buildAdminDashboard = (admin: AdminUserResponse): StaffDashboard => ({
 });
 
 const buildTeacherDashboard = (data: DashboardResponse): StaffDashboard => {
-  const firstAssignment = data.assignments[0];
   return {
-    currentSessionId:
-      data.current_session?.id ?? firstAssignment?.session?.id ?? "",
-    currentSession:
-      data.current_session?.name ?? firstAssignment?.session?.name ?? "",
-    currentTermId: data.current_term?.id ?? firstAssignment?.term?.id ?? "",
-    currentTerm: data.current_term?.name ?? firstAssignment?.term?.name ?? "",
+    currentSessionId: data.current_session?.id ?? "",
+    currentSession: data.current_session?.name ?? "",
+    currentTermId: data.current_term?.id ?? "",
+    currentTerm: data.current_term?.name ?? "",
     assignedClassesCount: data.stats.classes ?? data.assignments.length,
     subjectsCount:
       data.stats.subjects ??

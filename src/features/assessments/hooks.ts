@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
+import { useSubjects } from "~/features/reference-data/hooks";
+import { useGetStaffDashboard, useIsAdmin } from "~/features/staff/hooks";
+import { resultEntrySubjects } from "./subject-options";
 import AssessmentService from "./api";
 import type {
   AssessmentComponent,
+  AssessmentComponentFilters,
   ResultEntryFilters,
   ResultEntryStudent,
   SubmitResultsPayload,
@@ -27,15 +31,37 @@ const rosterFiltersOf = ({
   subjectId,
 });
 
-export function useGetAssessmentComponents(subjectId?: string) {
+export function useResultEntrySubjects(classId: string, classArmId: string) {
+  const isAdmin = useIsAdmin();
+  const subjects = useSubjects();
+  const dashboard = useGetStaffDashboard();
+
+  return {
+    data: resultEntrySubjects(
+      subjects.data ?? [],
+      dashboard.data?.classes ?? [],
+      classId,
+      classArmId,
+      isAdmin,
+    ),
+    isLoading: subjects.isLoading || (!isAdmin && dashboard.isLoading),
+    isError: subjects.isError || (!isAdmin && dashboard.isError),
+  };
+}
+
+export function useGetAssessmentComponents(
+  filters: AssessmentComponentFilters,
+) {
   return useQuery<AssessmentComponent[], Error>({
-    queryKey: QUERY_KEYS.resultEntry.components(subjectId),
-    queryFn: () => AssessmentService.getComponents(subjectId),
-    enabled: !!subjectId,
-    // Not `Infinity`: an empty or since-edited list would otherwise stick for
-    // the whole app session, leaving cards with no score boxes until restart.
-    staleTime: 1000 * 60,
+    queryKey: QUERY_KEYS.resultEntry.components(filters),
+    queryFn: () => AssessmentService.getComponents(filters),
+    enabled: !!filters.subjectId && !!filters.sessionId && !!filters.termId,
+    // An empty response must not hide score inputs for the rest of the login
+    // after an administrator configures this subject's assessments.
+    staleTime: 0,
     refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    meta: { suppressGlobalError: true },
   });
 }
 
