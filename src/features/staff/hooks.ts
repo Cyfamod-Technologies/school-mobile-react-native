@@ -20,11 +20,29 @@ export function useIsAdmin() {
 }
 
 export function useGetStaffDashboard() {
-  // const isAdmin = useIsAdmin();
+  const { data: school } = useGetSchoolBranding();
+  const sessionId = school?.currentSession?.id;
   return useQuery<StaffDashboard, Error>({
     queryKey: QUERY_KEYS.staffDashboard.root,
     queryFn: StaffService.getDashboard,
-    // enabled: !isAdmin,
+    select: (dashboard) => {
+      const currentSessionId = sessionId || dashboard.currentSessionId;
+      // Never infer the current session from the first historical allocation.
+      const classes = currentSessionId
+        ? dashboard.classes.filter(
+            (assignment) =>
+              !assignment.sessionId ||
+              assignment.sessionId === currentSessionId,
+          )
+        : [];
+      return {
+        ...dashboard,
+        classes,
+        assignedClassesCount: classes.length,
+        subjectsCount: new Set(classes.flatMap((item) => item.taughtSubjectIds))
+          .size,
+      };
+    },
   });
 }
 
@@ -200,22 +218,28 @@ export function useCanEditResults(
   const isAdmin = useIsAdmin();
   const { data: dashboard, isLoading } = useGetStaffDashboard();
 
-  if (isAdmin || isDemoModeEnabled) {
-    return { canEdit: true, isCheckReady: true };
-  }
-  // No assignments yet, or no class/arm/subject selected — nothing to judge.
-  if (!dashboard || !classId || !classArmId || !subjectId) {
-    return { canEdit: true, isCheckReady: !isLoading };
-  }
+  const canEditArm = (armId: string) => {
+    if (isAdmin || isDemoModeEnabled) return true;
+    if (!dashboard || !classId || !subjectId) return true;
+    return dashboard.classes.some(
+      (staffClass) =>
+        staffClass.classId === classId &&
+        (!staffClass.classArmId || staffClass.classArmId === armId) &&
+        staffClass.taughtSubjectIds.includes(subjectId),
+    );
+  };
+  const canEdit = classArmId
+    ? canEditArm(classArmId)
+    : isAdmin ||
+      isDemoModeEnabled ||
+      !dashboard ||
+      dashboard.classes.some(
+        (staffClass) =>
+          staffClass.classId === classId &&
+          staffClass.taughtSubjectIds.includes(subjectId),
+      );
 
-  const canEdit = dashboard.classes.some(
-    (staffClass) =>
-      staffClass.classId === classId &&
-      (!staffClass.classArmId || staffClass.classArmId === classArmId) &&
-      staffClass.taughtSubjectIds.includes(subjectId),
-  );
-
-  return { canEdit, isCheckReady: true };
+  return { canEdit, canEditArm, isCheckReady: !isLoading };
 }
 
 export function useUpdateStaffProfile() {
