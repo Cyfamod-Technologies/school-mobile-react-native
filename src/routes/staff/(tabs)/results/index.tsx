@@ -33,6 +33,7 @@ import type { ReferenceOption } from "~/features/reference-data/types";
 import {
   useCanEditResults,
   useCurrentAcademicPeriod,
+  useTeachableSubjectIds,
 } from "~/features/staff/hooks";
 import { useDebouncedValue } from "~/hooks/use-debounced-value";
 import { useThemeColors } from "~/lib/colors";
@@ -105,9 +106,18 @@ export default function ResultEntryScreen() {
     isLoading: isLoadingDashboard,
   } = useCurrentAcademicPeriod();
   const { data: classes } = useClasses();
-  const { data: classArms } = useClassArms(classId);
+  const {
+    data: classArms,
+    isLoading: isLoadingArms,
+    isError: isArmsError,
+  } = useClassArms(classId);
   const { data: subjects } = useSubjects();
-  const { data: components } = useGetAssessmentComponents(subjectId);
+  const {
+    data: components,
+    isLoading: isLoadingComponents,
+    isError: isComponentsError,
+    refetch: refetchComponents,
+  } = useGetAssessmentComponents(subjectId);
   const { data: roster, isLoading } = useGetResultEntryRoster(
     activeFilters ?? {
       sessionId: "",
@@ -121,6 +131,25 @@ export default function ResultEntryScreen() {
   const { mutate: autosaveResults } = useAutosaveResults();
   const colors = useThemeColors();
 
+  // Only the subjects this teacher teaches in the current session for the
+  // chosen class/arm — `null` (admin) leaves the list alone.
+  const teachableSubjectIds = useTeachableSubjectIds(classId, classArmId);
+  const availableSubjects = teachableSubjectIds
+    ? (subjects ?? []).filter((subject) => teachableSubjectIds.has(subject.id))
+    : subjects;
+
+  // The list depends on the class and arm, so a subject picked under one
+  // selection mustn't linger after the teacher switches to another.
+  useEffect(() => {
+    if (
+      subjectId &&
+      teachableSubjectIds &&
+      !teachableSubjectIds.has(subjectId)
+    ) {
+      setSubjectId("");
+    }
+  }, [subjectId, teachableSubjectIds]);
+
   const subjectName =
     subjects?.find((subject) => subject.id === subjectId)?.name ?? "";
   const { canEdit } = useCanEditResults(classId, classArmId, subjectId);
@@ -128,8 +157,21 @@ export default function ResultEntryScreen() {
   const classArmName =
     classArms?.find((item) => item.id === classArmId)?.name ?? "";
 
-  const canLoad =
-    !!sessionId && !!termId && !!classId && !!classArmId && !!subjectId;
+  // Arms are optional: plenty of classes have none. The picker stays on screen
+  // either way, and says so when there's nothing to choose, rather than
+  // vanishing or opening onto an empty list.
+  const hasArms = (classArms?.length ?? 0) > 0;
+  const armPlaceholder = !classId
+    ? "Select class first"
+    : isLoadingArms
+      ? "Loading arms…"
+      : isArmsError
+        ? "Couldn't load arms"
+        : hasArms
+          ? "All arms"
+          : "No arms for this class";
+
+  const canLoad = !!sessionId && !!termId && !!classId && !!subjectId;
 
   const filteredRoster = useMemo(() => {
     const query = debouncedRosterSearch.trim().toLowerCase();
@@ -332,21 +374,32 @@ export default function ResultEntryScreen() {
             />
             <Select
               className="flex-1"
-              label="Class Arm"
+              label="Class Arm (optional)"
               value={classArmId}
               onValueChange={setClassArmId}
               options={toOptions(classArms)}
-              placeholder="Select arm"
-              disabled={!classId}
+              placeholder={armPlaceholder}
+              disabled={!hasArms}
             />
           </View>
           <Select
             label="Subject"
             value={subjectId}
             onValueChange={setSubjectId}
-            options={toOptions(subjects)}
-            placeholder="Select subject"
+            options={toOptions(availableSubjects)}
+            placeholder={
+              teachableSubjectIds && !classId
+                ? "Select a class first"
+                : "Select subject"
+            }
+            disabled={!!teachableSubjectIds && !classId}
           />
+          {teachableSubjectIds && classId && availableSubjects?.length === 0 ? (
+            <Text className="text-xs text-muted-foreground">
+              You&apos;re not assigned to teach any subject in this class this
+              session.
+            </Text>
+          ) : null}
 
           <Button
             disabled={!canLoad}
@@ -412,15 +465,37 @@ export default function ResultEntryScreen() {
               </View>
             </View>
           )}
-          {isLoading ? (
+          {isLoading || isLoadingComponents ? (
+            // Both requests must land before any card renders — a card shown
+            // while the components are still loading has no score boxes.
             <>
               <Skeleton className="h-20 rounded-2xl" />
               <Skeleton className="h-20 rounded-2xl" />
             </>
+          ) : isComponentsError ? (
+            <Card className="items-center gap-3">
+              <Text className="text-center text-sm text-muted-foreground">
+                Couldn&apos;t load the score fields for this subject.
+              </Text>
+              <Button
+                variant="outline"
+                size="sm"
+                onPress={() => refetchComponents()}
+              >
+                Try again
+              </Button>
+            </Card>
+          ) : (components ?? []).length === 0 ? (
+            <Card>
+              <Text className="text-center text-sm text-muted-foreground">
+                No score fields (assessment components) are set up for this
+                subject yet. Ask an administrator to add them.
+              </Text>
+            </Card>
           ) : !roster || roster.length === 0 ? (
             <Card>
               <Text className="text-center text-sm text-muted-foreground">
-                No students found for this class and arm.
+                No students found for this class{classArmId ? " and arm" : ""}.
               </Text>
             </Card>
           ) : !filteredRoster || filteredRoster.length === 0 ? (

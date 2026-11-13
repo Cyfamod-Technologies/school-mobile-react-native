@@ -279,7 +279,9 @@ export default function DashboardScreen() {
               </Text>
               <View className="flex-row">
                 <Badge
-                  label={`${dashboard.profile.class} ${dashboard.profile.classArm}`}
+                  label={[dashboard.profile.class, dashboard.profile.classArm]
+                    .filter(Boolean)
+                    .join(" ")}
                   variant="outline"
                 />
               </View>
@@ -360,7 +362,10 @@ export default function DashboardScreen() {
 
         <View className="flex-row gap-4">
           <HeroStat label="Class" value={dashboard.profile.class} />
-          <HeroStat label="Arm" value={dashboard.profile.classArm} />
+          {/* Not every class has arms — skip the tile rather than show it blank. */}
+          {dashboard.profile.classArm ? (
+            <HeroStat label="Arm" value={dashboard.profile.classArm} />
+          ) : null}
           <HeroStat label="Subjects" value={String(subjects.length)} />
         </View>
       </View>
