@@ -109,8 +109,11 @@ export const QUERY_KEYS = {
       ["attendance", "mode", context] as const,
   },
   resultEntry: {
-    components: (subjectId?: string) =>
-      ["resultEntry", "components", subjectId ?? "all"] as const,
+    components: (filters: {
+      subjectId: string;
+      sessionId: string;
+      termId: string;
+    }) => ["resultEntry", "components", filters] as const,
     roster: (searchParams?: SearchParams) =>
       ["resultEntry", "roster", searchParams] as const,
   },

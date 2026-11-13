@@ -210,7 +210,7 @@ export default function DashboardScreen() {
               Assigned classes
             </Text>
             <Text className="text-sm text-muted-foreground">
-              Classes and subjects currently assigned to you.
+              Classes and subjects assigned to you this session.
             </Text>
           </View>
 
@@ -236,12 +236,12 @@ export default function DashboardScreen() {
             <View className="gap-3">
               {dashboard.classes.map((c) => (
                 <View
-                  key={`${c.className}-${c.arm}`}
+                  key={c.contextKey}
                   className="gap-2 rounded-[24px] bg-muted p-4"
                 >
                   <View className="flex-row items-center justify-between">
                     <Text className="text-base font-bold text-foreground">
-                      {c.className} {c.arm}
+                      {[c.className, c.arm].filter(Boolean).join(" ")}
                     </Text>
                     <Text
                       className="text-xs text-muted-foreground"

@@ -1,4 +1,4 @@
-name: Security
+name: Security — Secret scan
 
 # Scans every push/PR to dev and main for accidentally committed secrets
 # (API keys, tokens, credentials) using Gitleaks, plus a weekly scheduled
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   gitleaks:
     name: Gitleaks
-    runs-on: ${{ vars.RUNNER_OS || 'cyfamod' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
     # Self-hosted: if the runner is offline/busy this job just sits "Queued"
     # on the PR with no automatic failure and no notification. This bounds
     # that wait so a dead runner surfaces as a fast, visible red X instead.
