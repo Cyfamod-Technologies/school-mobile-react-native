@@ -110,6 +110,15 @@ and follow it; the rules that matter most:
 - Merging into **`prod`** runs the **production** EAS Workflow (store submits).
 - Both branches are protected; land changes via PR. See
   [docs/dev.md](docs/dev.md).
+- iOS store builds are a separate, manual path: dispatching
+  `release-ios-macos.yml` (route `staff`, `student` or `both`; a real build only
+  from `prod`) builds on a GitHub macOS runner without EAS and, with
+  `submit_to_testflight`, uploads to TestFlight. It is the only iOS GitHub
+  Actions pipeline, is standalone (no release-request approval, unlike Android),
+  and costs 10x minutes on private repos, so dispatch it with `preflight_only`
+  first. It needs per-app `_STAFF`/`_STUDENT` secrets and variables and, for
+  student, a Firebase plist secret and a Push-enabled profile; see
+  [docs/setup.md](docs/setup.md#ios-release-on-github-macos-runners--one-time-setup).
 
 ## More detail
 
