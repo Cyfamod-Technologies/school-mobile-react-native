@@ -113,8 +113,8 @@ its own profile, App Store Connect app and build number. One-time setup
    Push Notifications, so a student build cannot silently ship without push. It
    prints the build number a real run would use. Fix anything it reports before
    going on.
-4. Dispatch again with the branch set to **`prod`** and `preflight_only`
-   unchecked. Leave `submit_to_testflight` unchecked to get the signed IPA as a
+4. Dispatch again with the branch set to **`prod`** (or **`dev`**, to try a
+   build before promoting) and `preflight_only` unchecked. Leave `submit_to_testflight` unchecked to get the signed IPA as a
    workflow artifact only (`cyfamod-<route>-ios-<sha>`, kept 14 days), or check
    it to upload the build to App Store Connect as well. The workflow runs the
    preflight again, builds on `macos-26` with the latest stable Xcode, verifies

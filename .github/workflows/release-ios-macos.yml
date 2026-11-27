@@ -7,10 +7,11 @@ name: iOS Release (macOS runner, TestFlight)
 # (com.cyfamod.student). Pick one or `both`; each app is its own matrix leg
 # with its own provisioning profile, App Store Connect app and build number.
 #
-# This is deliberately standalone and prod-only. It is NOT part of the Android
+# This is deliberately standalone. It is NOT part of the Android
 # release-request / approval system (release-android.yml,
 # handle-release-approval.yml, _publish-android.yml): it has no approval gate
-# of its own beyond being dispatchable from the prod branch only.
+# of its own beyond a real release being dispatchable only from the prod or dev
+# branch.
 #
 # Setup (certificate, profiles, API key, secrets) is in docs/setup.md under
 # "iOS release on GitHub macOS runners". macOS minutes bill at 10x on private
@@ -75,18 +76,18 @@ jobs:
       APP_KEY: ${{ matrix.app.key }}
 
     steps:
-      # A real release (preflight_only unchecked) is restricted to prod. A
-      # preflight_only dispatch may run from any branch since it builds and
+      # A real release (preflight_only unchecked) is restricted to prod or dev.
+      # A preflight_only dispatch may run from any branch since it builds and
       # uploads nothing. `release` needs this job, so failing here is a loud
       # stop rather than a silent skip.
-      - name: Restrict real releases to the prod branch
+      - name: Restrict real releases to the prod or dev branch
         if: ${{ inputs.preflight_only != true }}
         env:
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          if [[ "$REF" != "refs/heads/prod" ]]; then
-            echo "::error::A real release (preflight_only unchecked) can only be dispatched from the prod branch. This run was dispatched from '${REF_NAME}'. Re-run with prod selected, or check preflight_only to just validate secrets/signing from here."
+          if [[ "$REF" != "refs/heads/prod" && "$REF" != "refs/heads/dev" ]]; then
+            echo "::error::A real release (preflight_only unchecked) can only be dispatched from the prod or dev branch. This run was dispatched from '${REF_NAME}'. Re-run with prod or dev selected, or check preflight_only to just validate secrets/signing from here."
             exit 1
           fi
 
@@ -333,7 +334,7 @@ jobs:
     needs: [preflight]
     # `needs: [preflight]` already enforces the branch (that job fails loudly
     # and stops this one); the ref check here is defence in depth.
-    if: ${{ inputs.preflight_only != true && github.ref == 'refs/heads/prod' }}
+    if: ${{ inputs.preflight_only != true && (github.ref == 'refs/heads/prod' || github.ref == 'refs/heads/dev') }}
     runs-on: macos-26
     timeout-minutes: 90
 
@@ -386,10 +387,18 @@ jobs:
           node-version: 24
           cache: npm
 
-      # Same branch guard the production scripts use, so the policy has one
-      # implementation.
-      - name: Refuse to build from anywhere but prod
-        run: node scripts/require-production-branch.mjs
+      # Checked again here, in the job that does the building, as defence in
+      # depth. This is not scripts/require-production-branch.mjs because that
+      # script is prod-only and also guards the Android builds, which must stay
+      # that way; iOS builds from dev are allowed as well.
+      - name: Refuse to build from anywhere but prod or dev
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [[ "$REF" != "refs/heads/prod" && "$REF" != "refs/heads/dev" ]]; then
+            echo "::error::A real iOS release can only be built from the prod or dev branch (this run is on '${REF}')."
+            exit 1
+          fi
 
       # Build numbers are per App Store Connect app, so each matrix leg works
       # out its own here instead of receiving one from preflight (a matrix job

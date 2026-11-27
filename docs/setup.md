@@ -321,7 +321,7 @@ retired EAS Workflows in `.eas/workflows/` stay retired). It builds the `staff`
 app (`com.cyfamod.staff`), the `student` app (`com.cyfamod.student`), or `both`,
 one matrix leg per app. It is standalone: it does **not** use the Android
 release-request / approval flow, and it can only do a real build from the
-`prod` branch.
+`prod` or `dev` branch. A preflight-only run works from any branch.
 
 You need an Apple Developer Program membership, a Mac with Keychain Access, and
 the right to create certificates and API keys (Account Holder or Admin). Both
