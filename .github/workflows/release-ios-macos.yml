@@ -1,0 +1,957 @@
+name: iOS Release (macOS runner, TestFlight)
+
+# Builds a signed production IPA with Xcode on a GitHub-hosted macOS runner
+# (no EAS Build or Submit) and, optionally, uploads it to App Store Connect so
+# it appears in TestFlight. This repo ships two apps from one codebase, chosen
+# by EXPO_PUBLIC_ROUTE: `staff` (com.cyfamod.staff) and `student`
+# (com.cyfamod.student). Pick one or `both`; each app is its own matrix leg
+# with its own provisioning profile, App Store Connect app and build number.
+#
+# This is deliberately standalone and prod-only. It is NOT part of the Android
+# release-request / approval system (release-android.yml,
+# handle-release-approval.yml, _publish-android.yml): it has no approval gate
+# of its own beyond being dispatchable from the prod branch only.
+#
+# Setup (certificate, profiles, API key, secrets) is in docs/setup.md under
+# "iOS release on GitHub macOS runners". macOS minutes bill at 10x on private
+# repositories, which is why the preflight job runs on ubuntu and a real build
+# only starts once it has passed.
+on:
+  workflow_dispatch:
+    inputs:
+      route:
+        description: "Which app to build"
+        required: true
+        default: "staff"
+        type: choice
+        options:
+          - staff
+          - student
+          - both
+      preflight_only:
+        description: "Validate secrets, signing material and App Store Connect access without building or uploading"
+        required: true
+        default: true
+        type: boolean
+      submit_to_testflight:
+        description: "Upload the built IPA to App Store Connect/TestFlight (otherwise it is only kept as a workflow artifact)"
+        required: true
+        default: false
+        type: boolean
+
+concurrency:
+  # Both jobs read App Store Connect's highest build number and the release
+  # job uploads against it, so two runs must never overlap.
+  group: ios-release
+  # Never cancel after a run may have uploaded to App Store Connect.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs on every dispatch and always precedes the real build. Deliberately
+  # cheap and on ubuntu (no macOS minutes, no Xcode, no npm install), so a
+  # credential problem surfaces in about a minute instead of partway into a
+  # 40-minute macOS build. One leg per app.
+  #
+  # `release` needs every leg of this job, so with `both` a failing preflight
+  # for one app stops the other app's build as well. That is intended: fix the
+  # named secret, then re-dispatch.
+  preflight:
+    name: "Preflight (${{ matrix.app.route }}) — secrets, signing, App Store Connect"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.route == 'both' && '[{"route":"staff","key":"STAFF","bundle_id":"com.cyfamod.staff"},{"route":"student","key":"STUDENT","bundle_id":"com.cyfamod.student"}]' || inputs.route == 'student' && '[{"route":"student","key":"STUDENT","bundle_id":"com.cyfamod.student"}]' || '[{"route":"staff","key":"STAFF","bundle_id":"com.cyfamod.staff"}]') }}
+
+    env:
+      # Read by scripts/ios-asc.mjs and scripts/ios-verify-signing.sh.
+      IOS_BUNDLE_ID: ${{ matrix.app.bundle_id }}
+      APP_ROUTE: ${{ matrix.app.route }}
+      APP_KEY: ${{ matrix.app.key }}
+
+    steps:
+      # A real release (preflight_only unchecked) is restricted to prod. A
+      # preflight_only dispatch may run from any branch since it builds and
+      # uploads nothing. `release` needs this job, so failing here is a loud
+      # stop rather than a silent skip.
+      - name: Restrict real releases to the prod branch
+        if: ${{ inputs.preflight_only != true }}
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF" != "refs/heads/prod" ]]; then
+            echo "::error::A real release (preflight_only unchecked) can only be dispatched from the prod branch. This run was dispatched from '${REF_NAME}'. Re-run with prod selected, or check preflight_only to just validate secrets/signing from here."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+
+      - name: Validate required release secrets and variables — ${{ matrix.app.route }}
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY: ${{ secrets.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY }}
+          EXPO_PUBLIC_DEMO_MODE: ${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
+          EXPO_PUBLIC_ENABLE_THEME_SWITCH: ${{ secrets.EXPO_PUBLIC_ENABLE_THEME_SWITCH }}
+          EXPO_PUBLIC_ENABLE_ASSIGNMENTS: ${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          # Per app: the DSN and Sentry project of the leg being validated.
+          SENTRY_DSN: ${{ secrets[format('EXPO_PUBLIC_SENTRY_DSN_{0}', matrix.app.key)] }}
+          SENTRY_PROJECT: ${{ secrets[format('SENTRY_PROJECT_{0}', matrix.app.key)] }}
+          # Shared by every app (one Apple team).
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DISTRIBUTION_CERT_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_BASE64 }}
+          IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          # Per app.
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets[format('IOS_PROVISIONING_PROFILE_BASE64_{0}', matrix.app.key)] }}
+          ASC_APP_ID: ${{ vars[format('ASC_APP_ID_{0}', matrix.app.key)] }}
+        run: |
+          missing=0
+
+          # require <name to print> <value>. The printed name is the exact
+          # GitHub secret/variable to create, which for the per-app ones is
+          # not the name of the environment variable holding the value here.
+          require() {
+            if [[ -z "$2" ]]; then
+              echo "::error::Missing GitHub Actions secret or variable: $1"
+              missing=1
+            fi
+          }
+
+          require EXPO_PUBLIC_API_BASE_URL "$EXPO_PUBLIC_API_BASE_URL"
+          require EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL "$EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL"
+          require EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL "$EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL"
+          require EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY "$EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY"
+          require ASC_KEY_ID "$ASC_KEY_ID"
+          require ASC_ISSUER_ID "$ASC_ISSUER_ID"
+          require ASC_KEY_P8 "$ASC_KEY_P8"
+          require IOS_DISTRIBUTION_CERT_BASE64 "$IOS_DISTRIBUTION_CERT_BASE64"
+          require IOS_DISTRIBUTION_CERT_PASSWORD "$IOS_DISTRIBUTION_CERT_PASSWORD"
+          require APPLE_TEAM_ID "$APPLE_TEAM_ID"
+          require "IOS_PROVISIONING_PROFILE_BASE64_${APP_KEY}" "$IOS_PROVISIONING_PROFILE_BASE64"
+          require "ASC_APP_ID_${APP_KEY}" "$ASC_APP_ID"
+
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+          case "$EXPO_PUBLIC_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL must start with https://"; exit 1 ;; esac
+          case "$EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL" in https://*) ;; *) echo "::error::EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL must start with https://"; exit 1 ;; esac
+
+          if [[ ! "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::APPLE_TEAM_ID must be the 10-character Team ID from developer.apple.com > Membership details."
+            exit 1
+          fi
+
+          if [[ ! "$ASC_APP_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::ASC_APP_ID_${APP_KEY} must be the app's numeric Apple ID (App Store Connect > App > App Information), not its bundle id."
+            exit 1
+          fi
+
+          # Optional, never fatal for the build. Sentry only matters for crash
+          # reports and readable stack traces.
+          if [[ -z "$SENTRY_DSN" ]]; then
+            echo "::warning::EXPO_PUBLIC_SENTRY_DSN_${APP_KEY} is not set: this ${APP_ROUTE} build will not report crashes."
+          else
+            case "$SENTRY_DSN" in https://*) ;; *) echo "::error::EXPO_PUBLIC_SENTRY_DSN_${APP_KEY} must start with https://"; exit 1 ;; esac
+          fi
+
+          # A project without a token is the one Sentry combination that is
+          # not harmless: app.config.ts then adds the Sentry plugin and
+          # Xcode's source-map upload build phase has no credentials, which
+          # would surface 20 minutes into the macOS build.
+          if [[ -n "$SENTRY_PROJECT" && -z "$SENTRY_AUTH_TOKEN" ]]; then
+            echo "::error::SENTRY_PROJECT_${APP_KEY} is set but SENTRY_AUTH_TOKEN is not, so Xcode's source-map upload would fail partway through the build. Set SENTRY_AUTH_TOKEN, or remove SENTRY_PROJECT_${APP_KEY} to build without source-map upload."
+            exit 1
+          fi
+          if [[ -z "$SENTRY_PROJECT" ]]; then
+            echo "::warning::SENTRY_PROJECT_${APP_KEY} is not set: this ${APP_ROUTE} build will not upload source maps, so stack traces stay minified."
+          fi
+
+          if [[ "$EXPO_PUBLIC_DEMO_MODE" == "true" ]]; then
+            echo "::warning::EXPO_PUBLIC_DEMO_MODE is \"true\": this production build would fake every backend response."
+          fi
+          for optional in EXPO_PUBLIC_ENABLE_THEME_SWITCH EXPO_PUBLIC_ENABLE_ASSIGNMENTS EXPO_PUBLIC_DEMO_MODE; do
+            if [[ -z "${!optional}" ]]; then
+              echo "::notice::${optional} is not set; the app's built-in default (off) applies."
+            fi
+          done
+
+      # Student only. app.config.ts silently builds WITHOUT iOS push when this
+      # file is absent (it only warns), and nobody would notice until
+      # notifications never arrive. So the secret must exist and must really
+      # be the student app's Firebase iOS config.
+      - name: Validate Firebase iOS config (student)
+        if: ${{ matrix.app.route == 'student' }}
+        env:
+          FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT" ]]; then
+            echo "::error::Missing GitHub Actions secret: FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT. Without it the student app would build WITHOUT push notifications. Paste the student iOS app's GoogleService-Info.plist from Firebase console > Project settings > Your apps (raw XML, or base64 of the file)."
+            exit 1
+          fi
+
+          plist_path="$RUNNER_TEMP/GoogleService-Info.plist"
+          trap 'rm -f "$plist_path"' EXIT
+
+          # Raw plist text, or base64 of the file (what fits cleanly in a
+          # single-line secret).
+          if grep -Eq '<(\?xml|plist)' <<< "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT"; then
+            printf '%s' "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT" > "$plist_path"
+          else
+            printf '%s' "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT" | tr -d '[:space:]' | base64 --decode > "$plist_path" 2> /dev/null \
+              || { echo "::error::FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT is neither plist text nor valid base64. Paste the file contents raw, or use: base64 -i GoogleService-Info.plist | pbcopy"; exit 1; }
+          fi
+
+          PLIST_PATH="$plist_path" python3 - << 'PY'
+          import os
+          import plistlib
+          import sys
+
+          name = "FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT"
+          bundle_id = os.environ["IOS_BUNDLE_ID"]
+
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+
+          try:
+              with open(os.environ["PLIST_PATH"], "rb") as handle:
+                  data = plistlib.load(handle)
+          except Exception:  # plistlib raises several unrelated types
+              fail(
+                  f"{name} does not parse as a property list. Paste the contents of "
+                  "GoogleService-Info.plist (raw XML), or base64 of the file. A "
+                  "google-services.json (Android) or a service-account key pasted here fails this check."
+              )
+
+          if not isinstance(data, dict):
+              fail(f"{name} is a property list but not a dictionary, so it is not a Firebase GoogleService-Info.plist.")
+
+          required = ["GOOGLE_APP_ID", "GCM_SENDER_ID", "PROJECT_ID", "BUNDLE_ID", "API_KEY"]
+          absent = [key for key in required if not isinstance(data.get(key), str) or not data[key]]
+          if absent:
+              fail(
+                  f"{name} is a plist but not a Firebase GoogleService-Info.plist (missing {', '.join(absent)}). "
+                  "Download it from Firebase console > Project settings > Your apps > the student iOS app."
+              )
+
+          if data["BUNDLE_ID"] != bundle_id:
+              fail(
+                  f"{name} is for bundle id '{data['BUNDLE_ID']}', expected '{bundle_id}'. "
+                  f"Register {bundle_id} as an iOS app in the Firebase project and download that app's plist."
+              )
+
+          print(f"{name} has the shape of a Firebase GoogleService-Info.plist for {bundle_id}.")
+          PY
+
+      # Certificate and provisioning profile are checked here, on Linux, with
+      # openssl and python3, so an expired or mismatched pair fails before any
+      # macOS minutes are spent. See the script for exactly what is checked.
+      # The student app carries the aps-environment push entitlement, so its
+      # profile must include Push Notifications (--require-push).
+      - name: Verify distribution certificate and provisioning profile — ${{ matrix.app.route }}
+        env:
+          IOS_DISTRIBUTION_CERT_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_BASE64 }}
+          IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets[format('IOS_PROVISIONING_PROFILE_BASE64_{0}', matrix.app.key)] }}
+          IOS_PROFILE_SECRET_NAME: IOS_PROVISIONING_PROFILE_BASE64_${{ matrix.app.key }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          args=()
+          if [[ "$APP_ROUTE" == "student" ]]; then
+            args+=(--require-push)
+          fi
+          bash scripts/ios-verify-signing.sh ${args[@]+"${args[@]}"}
+
+      # scripts/ios-asc.mjs uses only Node built-ins, so there is no npm ci
+      # here and therefore nothing worth caching.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # Read-only App Store Connect calls, so an auth/permission break (or a
+      # wrong ASC_APP_ID_<KEY>) surfaces before the real build.
+      - name: Check App Store Connect access and app — ${{ matrix.app.route }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_APP_ID: ${{ vars[format('ASC_APP_ID_{0}', matrix.app.key)] }}
+          ASC_APP_ID_LABEL: ASC_APP_ID_${{ matrix.app.key }}
+        run: node scripts/ios-asc.mjs check-app
+
+      # App Store Connect is the only durable record of uploaded build numbers
+      # (as Google Play is for Android's versionCode), and the numbering is per
+      # app. This only proves the lookup works and shows the number a real run
+      # would take; the release job computes its own, since a matrix job output
+      # cannot carry one value per leg.
+      - name: Check next iOS build number — ${{ matrix.app.route }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_APP_ID: ${{ vars[format('ASC_APP_ID_{0}', matrix.app.key)] }}
+          ASC_APP_ID_LABEL: ASC_APP_ID_${{ matrix.app.key }}
+        run: |
+          highest="$(node scripts/ios-asc.mjs highest-build-number)"
+
+          if [[ ! "$highest" =~ ^[0-9]+$ ]]; then
+            echo "::error::Expected an integer build number from App Store Connect, got '${highest}'."
+            exit 1
+          fi
+
+          next=$((highest + 1))
+          echo "Highest existing App Store Connect build number for ${IOS_BUNDLE_ID}: ${highest}"
+          echo "A release now would be build ${next}."
+
+          {
+            echo "### iOS preflight — ${APP_ROUTE}"
+            echo
+            echo "- Bundle id: \`${IOS_BUNDLE_ID}\`"
+            echo "- Highest App Store Connect build number: \`${highest}\`"
+            echo "- Next build number: \`${next}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: "Release build (${{ matrix.app.route }}) — iOS (macOS)"
+    needs: [preflight]
+    # `needs: [preflight]` already enforces the branch (that job fails loudly
+    # and stops this one); the ref check here is defence in depth.
+    if: ${{ inputs.preflight_only != true && github.ref == 'refs/heads/prod' }}
+    runs-on: macos-26
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.route == 'both' && '[{"route":"staff","key":"STAFF","bundle_id":"com.cyfamod.staff"},{"route":"student","key":"STUDENT","bundle_id":"com.cyfamod.student"}]' || inputs.route == 'student' && '[{"route":"student","key":"STUDENT","bundle_id":"com.cyfamod.student"}]' || '[{"route":"staff","key":"STAFF","bundle_id":"com.cyfamod.staff"}]') }}
+
+    env:
+      # Read by app.config.ts. APP_BUILD_NUMBER (App Store Connect highest + 1
+      # for this app) and APP_VERSION (from docs/releases) are exported by the
+      # steps below; both end up in the Info.plist.
+      APP_VARIANT: production
+      # Which app this is: app.config.ts derives the bundle id, name, icon,
+      # router root and Sentry/Firebase wiring from it. Needed for every step,
+      # not just prebuild, because Xcode's bundle phase runs Metro again.
+      EXPO_PUBLIC_ROUTE: ${{ matrix.app.route }}
+      IOS_BUNDLE_ID: ${{ matrix.app.bundle_id }}
+      APP_ROUTE: ${{ matrix.app.route }}
+      APP_KEY: ${{ matrix.app.key }}
+      # The same production values the Android build gets (see
+      # _publish-android.yml's .env.prod). EXPO_PUBLIC_* are inlined into the
+      # JS bundle by Metro. Metro runs twice: during `expo prebuild` and again
+      # from Xcode's "Bundle React Native code and images" build phase, which
+      # inherits this environment, so they have to be set for every step rather
+      # than for one. Android writes them to .env.prod and
+      # scripts/build-android.mjs loads that file into the build's environment;
+      # here they are simply the environment, which comes to the same thing.
+      EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+      EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+      EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+      EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY: ${{ secrets.EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY }}
+      EXPO_PUBLIC_SENTRY_DSN_STAFF: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STAFF }}
+      EXPO_PUBLIC_SENTRY_DSN_STUDENT: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN_STUDENT }}
+      SENTRY_PROJECT_STAFF: ${{ secrets.SENTRY_PROJECT_STAFF }}
+      SENTRY_PROJECT_STUDENT: ${{ secrets.SENTRY_PROJECT_STUDENT }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      EXPO_PUBLIC_ENABLE_THEME_SWITCH: ${{ secrets.EXPO_PUBLIC_ENABLE_THEME_SWITCH }}
+      EXPO_PUBLIC_ENABLE_ASSIGNMENTS: ${{ secrets.EXPO_PUBLIC_ENABLE_ASSIGNMENTS }}
+      EXPO_PUBLIC_DEMO_MODE: ${{ secrets.EXPO_PUBLIC_DEMO_MODE }}
+      # Keep stray .env files out of the production build (same as Android).
+      EXPO_NO_DOTENV: "1"
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # Same branch guard the production scripts use, so the policy has one
+      # implementation.
+      - name: Refuse to build from anywhere but prod
+        run: node scripts/require-production-branch.mjs
+
+      # Build numbers are per App Store Connect app, so each matrix leg works
+      # out its own here instead of receiving one from preflight (a matrix job
+      # output cannot carry a value per leg). It runs first so a broken App
+      # Store Connect setup fails before npm ci and Xcode.
+      - name: Get next iOS build number — ${{ matrix.app.route }}
+        id: asc_build
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_APP_ID: ${{ vars[format('ASC_APP_ID_{0}', matrix.app.key)] }}
+          ASC_APP_ID_LABEL: ASC_APP_ID_${{ matrix.app.key }}
+        run: |
+          set -euo pipefail
+
+          highest="$(node scripts/ios-asc.mjs highest-build-number)"
+
+          if [[ ! "$highest" =~ ^[0-9]+$ ]]; then
+            echo "::error::Expected an integer build number from App Store Connect, got '${highest}'."
+            exit 1
+          fi
+
+          next=$((highest + 1))
+          echo "Highest existing App Store Connect build number for ${IOS_BUNDLE_ID}: ${highest}"
+          echo "This release will be build ${next}."
+          echo "next_build_number=${next}" >> "$GITHUB_OUTPUT"
+          echo "APP_BUILD_NUMBER=${next}" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      # Apple requires uploads to be built with the iOS 26 SDK or newer, which
+      # means a current Xcode, so follow the latest stable one the runner has.
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show toolchain versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          node --version
+          pod --version || true
+
+      # The version name comes from the newest release record for this app
+      # under docs/releases/<route>/ (vX.Y.Z-bN-YYYYMMDD.md), the same source
+      # of truth scripts/build-android.mjs uses for Android's versionName. It
+      # ends up in CFBundleShortVersionString. Only the version is taken from
+      # the record: the build number comes from App Store Connect.
+      - name: Resolve release version
+        id: version
+        run: |
+          set -euo pipefail
+
+          version_name="$(node --input-type=module << 'JS'
+          import { readdirSync } from "node:fs";
+
+          const route = process.env.APP_ROUTE;
+          const pattern = /^v(\d+\.\d+\.\d+)-b(\d+)-\d{8}\.md$/;
+          let latest;
+          for (const name of readdirSync(`docs/releases/${route}`)) {
+            const match = pattern.exec(name);
+            if (!match) continue;
+            const candidate = { version: match[1], build: Number(match[2]) };
+            if (!latest || candidate.build > latest.build) latest = candidate;
+          }
+          if (!latest) {
+            console.error(`No release record matching vX.Y.Z-bN-YYYYMMDD.md in docs/releases/${route}/.`);
+            process.exit(1);
+          }
+          console.log(latest.version);
+          JS
+          )"
+
+          build_number="$APP_BUILD_NUMBER"
+
+          if [[ ! "$build_number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::No valid build number was computed from App Store Connect (got '${build_number}')."
+            exit 1
+          fi
+          if [[ ! "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not resolve a version name from docs/releases/${APP_ROUTE}/ (got '${version_name}')."
+            exit 1
+          fi
+
+          echo "Building ${APP_ROUTE} v${version_name} (build ${build_number})"
+          echo "version_name=${version_name}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
+          echo "APP_VERSION=${version_name}" >> "$GITHUB_ENV"
+          echo "APP_BUILD_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+
+      # Student only. app.config.ts reads GOOGLE_SERVICE_INFO_PLIST (a file
+      # path) and, if that file is missing, silently builds without iOS push.
+      # The file lives in $RUNNER_TEMP, not the workspace, and is deleted in
+      # the cleanup step. Accepts raw plist text or base64 of the file.
+      - name: Restore GoogleService-Info.plist (student)
+        if: ${{ matrix.app.route == 'student' }}
+        env:
+          FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT: ${{ secrets.FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT" ]]; then
+            echo "::error::Missing GitHub Actions secret: FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT. Without it the student app would build WITHOUT push notifications."
+            exit 1
+          fi
+
+          plist_path="$RUNNER_TEMP/GoogleService-Info.plist"
+          if grep -Eq '<(\?xml|plist)' <<< "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT"; then
+            printf '%s' "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT" > "$plist_path"
+          else
+            printf '%s' "$FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT" | tr -d '[:space:]' | base64 --decode > "$plist_path"
+          fi
+
+          plutil -lint "$plist_path"
+          echo "GOOGLE_SERVICE_INFO_PLIST=$plist_path" >> "$GITHUB_ENV"
+          echo "Wrote the Firebase iOS config to $plist_path"
+
+      # A throwaway keychain keeps the signing key off the runner's login
+      # keychain and lets the cleanup step remove everything in one command.
+      - name: Install certificate and provisioning profile — ${{ matrix.app.route }}
+        id: signing
+        env:
+          IOS_DISTRIBUTION_CERT_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_BASE64 }}
+          IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets[format('IOS_PROVISIONING_PROFILE_BASE64_{0}', matrix.app.key)] }}
+          PROFILE_SECRET_NAME: IOS_PROVISIONING_PROFILE_BASE64_${{ matrix.app.key }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$IOS_PROVISIONING_PROFILE_BASE64" ]]; then
+            echo "::error::Missing GitHub Actions secret: ${PROFILE_SECRET_NAME}"
+            exit 1
+          fi
+
+          keychain_path="$RUNNER_TEMP/cyfamod-signing.keychain-db"
+          keychain_password="$(openssl rand -base64 32)"
+          echo "::add-mask::$keychain_password"
+          # Recorded first so the cleanup step can find it even if a later
+          # command in this step fails.
+          echo "CYFAMOD_KEYCHAIN_PATH=$keychain_path" >> "$GITHUB_ENV"
+
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          # Never auto-lock mid-build: 21600 s = 6 hours, longer than the job.
+          security set-keychain-settings -lut 21600 "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+
+          # Put the new keychain first in the user search list, keeping the
+          # existing ones, so codesign finds the identity.
+          existing_keychains="$(security list-keychains -d user | tr -d '"' | xargs)"
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$keychain_path" $existing_keychains
+
+          p12_path="$RUNNER_TEMP/cyfamod-distribution.p12"
+          printf '%s' "$IOS_DISTRIBUTION_CERT_BASE64" | tr -d '[:space:]' | base64 --decode > "$p12_path"
+          security import "$p12_path" -k "$keychain_path" \
+            -P "$IOS_DISTRIBUTION_CERT_PASSWORD" \
+            -t cert -f pkcs12 -T /usr/bin/codesign
+          rm -f "$p12_path"
+
+          # Without this, codesign blocks on a GUI "allow access" prompt that
+          # no one can answer on a runner.
+          security set-key-partition-list -S apple-tool:,apple: -s \
+            -k "$keychain_password" "$keychain_path" > /dev/null
+
+          # Captured first: grep -q exiting early would SIGPIPE a direct pipe
+          # and trip pipefail.
+          identities="$(security find-identity -v -p codesigning "$keychain_path")"
+          echo "Code signing identities in the temporary keychain:"
+          echo "$identities"
+          if ! grep -Eq "Apple Distribution|iPhone Distribution" <<< "$identities"; then
+            echo "::error::No valid distribution signing identity was imported from IOS_DISTRIBUTION_CERT_BASE64."
+            exit 1
+          fi
+
+          # Provisioning profiles are looked up by UUID in this directory.
+          profile_tmp="$RUNNER_TEMP/cyfamod-profile.mobileprovision"
+          profile_plist="$RUNNER_TEMP/cyfamod-profile.plist"
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$profile_tmp"
+          security cms -D -i "$profile_tmp" > "$profile_plist"
+          profile_uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$profile_plist")"
+          profile_name="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$profile_plist")"
+
+          profiles_dir="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$profiles_dir"
+          cp "$profile_tmp" "$profiles_dir/$profile_uuid.mobileprovision"
+          rm -f "$profile_tmp" "$profile_plist"
+          echo "CYFAMOD_PROFILE_PATH=$profiles_dir/$profile_uuid.mobileprovision" >> "$GITHUB_ENV"
+
+          echo "Installed provisioning profile '$profile_name' ($profile_uuid)"
+          echo "profile_name=$profile_name" >> "$GITHUB_OUTPUT"
+          echo "profile_uuid=$profile_uuid" >> "$GITHUB_OUTPUT"
+
+      # The native project is generated, not committed (ios/ is gitignored),
+      # so every build starts from `expo prebuild`. This also runs `pod install`.
+      - name: Generate native iOS project (expo prebuild) — ${{ matrix.app.route }}
+        env:
+          NODE_ENV: production
+        run: npx expo prebuild --platform ios --clean
+
+      # Student only. Prebuild only wires push in when the Firebase plist was
+      # found, and otherwise just prints a warning; so confirm, before the long
+      # Xcode build, that the plist was copied into the native project and that
+      # the aps-environment entitlement was written.
+      - name: Verify push configuration reached the native project (student)
+        if: ${{ matrix.app.route == 'student' }}
+        run: |
+          set -euo pipefail
+
+          plist="$(find ios -name GoogleService-Info.plist ! -path 'ios/Pods/*' | head -n 1)"
+          if [[ -z "$plist" ]]; then
+            echo "::error::expo prebuild did not copy GoogleService-Info.plist into ios/, so this student build would ship WITHOUT push notifications. Check FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT and the [fcm] warning in the prebuild log."
+            exit 1
+          fi
+
+          if ! grep -rqs "aps-environment" --include='*.entitlements' ios; then
+            echo "::error::The generated iOS project has no aps-environment entitlement, so this student build would ship WITHOUT push notifications."
+            exit 1
+          fi
+
+          echo "Found $plist and the aps-environment entitlement."
+
+      - name: Locate Xcode project, workspace and scheme
+        id: xcode
+        run: |
+          set -euo pipefail
+
+          # Not hardcoded: the project is named after the app (it differs
+          # between staff and student). Pods.xcodeproj is CocoaPods' own
+          # project, not the app.
+          project="$(find ios -maxdepth 1 -name '*.xcodeproj' ! -name 'Pods.xcodeproj' | head -n 1)"
+          if [[ -z "$project" ]]; then
+            echo "::error::expo prebuild did not generate an Xcode project under ios/."
+            ls -la ios || true
+            exit 1
+          fi
+
+          scheme="$(basename "$project" .xcodeproj)"
+          workspace="${project%.xcodeproj}.xcworkspace"
+          if [[ ! -d "$workspace" ]]; then
+            echo "::error::Expected workspace ${workspace} (created by pod install) was not found."
+            exit 1
+          fi
+
+          if ! xcodebuild -list -json -project "$project" \
+            | SCHEME="$scheme" node -e "const {project: p} = JSON.parse(require('fs').readFileSync(0, 'utf8')); process.exit((p.schemes || []).includes(process.env.SCHEME) ? 0 : 1)"; then
+            echo "::error::Scheme '${scheme}' was not found in ${project}."
+            xcodebuild -list -project "$project"
+            exit 1
+          fi
+
+          echo "Project: $project"
+          echo "Workspace: $workspace"
+          echo "Scheme: $scheme"
+          echo "project=$project" >> "$GITHUB_OUTPUT"
+          echo "workspace=$workspace" >> "$GITHUB_OUTPUT"
+          echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
+
+      # Manual signing is written into the app target only. Passing
+      # CODE_SIGN_IDENTITY/PROVISIONING_PROFILE_SPECIFIER to xcodebuild on the
+      # command line would apply to every target, including the CocoaPods
+      # resource-bundle targets, which cannot take a provisioning profile and
+      # then fail to build. Entitlements (the student app's aps-environment)
+      # are left as the project generated them; the profile has to grant them.
+      - name: Configure manual code signing for the app target
+        env:
+          XCODE_PROJECT: ${{ steps.xcode.outputs.project }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
+        run: |
+          set -euo pipefail
+
+          # The xcodeproj gem ships with CocoaPods. If the default Ruby cannot
+          # see it, look in the Homebrew CocoaPods install before giving up.
+          if ! ruby -rxcodeproj -e '' 2> /dev/null; then
+            cocoapods_libexec="$(brew --prefix cocoapods 2> /dev/null)/libexec"
+            if [[ -d "$cocoapods_libexec" ]]; then
+              export GEM_PATH="$cocoapods_libexec:$(gem env gempath)"
+            fi
+          fi
+          ruby -rxcodeproj -e '' \
+            || { echo "::error::The xcodeproj Ruby gem is not available on this runner."; exit 1; }
+
+          ruby <<'RUBY'
+          require "xcodeproj"
+
+          project = Xcodeproj::Project.open(ENV.fetch("XCODE_PROJECT"))
+
+          apps = project.native_targets.select do |target|
+            target.product_type == "com.apple.product-type.application"
+          end
+          abort "Expected exactly one app target, found: #{apps.map(&:name).inspect}" unless apps.size == 1
+
+          target = apps.first
+          release = target.build_configurations.find { |config| config.name == "Release" }
+          abort "App target #{target.name} has no Release configuration" unless release
+
+          settings = release.build_settings
+          bundle_id = settings["PRODUCT_BUNDLE_IDENTIFIER"]
+          expected_bundle_id = ENV.fetch("IOS_BUNDLE_ID")
+          if bundle_id && bundle_id != expected_bundle_id
+            abort "App target bundle id is #{bundle_id}, expected #{expected_bundle_id}. Was prebuild run with APP_VARIANT=production and the right EXPO_PUBLIC_ROUTE?"
+          end
+
+          settings["CODE_SIGN_STYLE"] = "Manual"
+          settings["DEVELOPMENT_TEAM"] = ENV.fetch("APPLE_TEAM_ID")
+          settings["PROVISIONING_PROFILE_SPECIFIER"] = ENV.fetch("PROFILE_NAME")
+          settings["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+          # The Expo template pins "iPhone Developer" for device SDKs through a
+          # more specific `[sdk=iphoneos*]` key, on the project-level Release
+          # configuration. Set the same key on the target so it cannot be
+          # shadowed, and overwrite the project-level one if it exists.
+          settings["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+          project.build_configurations.each do |config|
+            next unless config.name == "Release"
+            if config.build_settings.key?("CODE_SIGN_IDENTITY[sdk=iphoneos*]")
+              config.build_settings["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+            end
+          end
+
+          project.save
+          puts "Configured manual signing on target #{target.name} (Release): " \
+               "#{settings["PROVISIONING_PROFILE_SPECIFIER"]}, team #{settings["DEVELOPMENT_TEAM"]}"
+          RUBY
+
+      # Plain xcodebuild output is used unless xcbeautify is already on the
+      # runner. pipefail so a failed build is not hidden by the pipe.
+      - name: Archive — ${{ matrix.app.route }}
+        env:
+          NODE_ENV: production
+          WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          SCHEME: ${{ steps.xcode.outputs.scheme }}
+        run: |
+          set -o pipefail
+
+          if command -v xcbeautify > /dev/null 2>&1; then
+            formatter=(xcbeautify)
+          else
+            formatter=(cat)
+          fi
+
+          xcodebuild archive \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            | "${formatter[@]}"
+
+      - name: Export IPA — ${{ matrix.app.route }}
+        id: export
+        env:
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
+        run: |
+          set -euo pipefail
+
+          # Written with PlistBuddy so the profile name is escaped correctly.
+          # manageAppVersionAndBuildNumber is false so Xcode does not rewrite
+          # the build number we derived from App Store Connect.
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          rm -f "$options"
+          pb() { /usr/libexec/PlistBuddy -c "$1" "$options"; }
+          pb "Add :method string app-store-connect"
+          pb "Add :destination string export"
+          pb "Add :teamID string ${APPLE_TEAM_ID}"
+          pb "Add :signingStyle string manual"
+          pb "Add :signingCertificate string Apple Distribution"
+          pb "Add :provisioningProfiles dict"
+          pb "Add :provisioningProfiles:${IOS_BUNDLE_ID} string ${PROFILE_NAME}"
+          pb "Add :uploadSymbols bool true"
+          pb "Add :manageAppVersionAndBuildNumber bool false"
+          plutil -lint "$options"
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$options"
+
+          ipa_path="$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa' | head -n 1)"
+          if [[ -z "$ipa_path" ]]; then
+            echo "::error::Export finished but no .ipa was produced."
+            ls -la "$RUNNER_TEMP/export" || true
+            exit 1
+          fi
+
+          echo "ipa_path=$ipa_path" >> "$GITHUB_OUTPUT"
+          echo "Exported $ipa_path"
+
+      # Proves the binary carries the identity and the build number this run
+      # computed, before anything is uploaded under them. For the student app
+      # it also proves the Firebase config really shipped inside the binary.
+      - name: Verify IPA bundle id and build number — ${{ matrix.app.route }}
+        env:
+          IPA_PATH: ${{ steps.export.outputs.ipa_path }}
+          EXPECTED_BUILD: ${{ steps.version.outputs.build_number }}
+          EXPECTED_VERSION: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+
+          entries="$(unzip -Z1 "$IPA_PATH")"
+          info_entry="$(grep -E '^Payload/[^/]+\.app/Info\.plist$' <<< "$entries" | head -n 1 || true)"
+          if [[ -z "$info_entry" ]]; then
+            echo "::error::Could not find the app's Info.plist inside the IPA."
+            exit 1
+          fi
+
+          info_plist="$RUNNER_TEMP/ipa-Info.plist"
+          unzip -p "$IPA_PATH" "$info_entry" > "$info_plist"
+          read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$info_plist"; }
+
+          bundle_id="$(read_key CFBundleIdentifier)"
+          build="$(read_key CFBundleVersion)"
+          version="$(read_key CFBundleShortVersionString)"
+          echo "IPA: ${bundle_id} v${version} (build ${build})"
+
+          failed=0
+          if [[ "$bundle_id" != "$IOS_BUNDLE_ID" ]]; then
+            echo "::error::IPA bundle id is '${bundle_id}', expected '${IOS_BUNDLE_ID}'."
+            failed=1
+          fi
+          if [[ "$build" != "$EXPECTED_BUILD" ]]; then
+            echo "::error::IPA CFBundleVersion is '${build}', expected '${EXPECTED_BUILD}' (from App Store Connect)."
+            failed=1
+          fi
+          if [[ "$version" != "$EXPECTED_VERSION" ]]; then
+            echo "::error::IPA CFBundleShortVersionString is '${version}', expected '${EXPECTED_VERSION}' (docs/releases/${APP_ROUTE})."
+            failed=1
+          fi
+          if [[ "$APP_ROUTE" == "student" ]] \
+            && ! grep -Eq '^Payload/[^/]+\.app/GoogleService-Info\.plist$' <<< "$entries"; then
+            echo "::error::The student IPA does not contain GoogleService-Info.plist, so it would ship WITHOUT push notifications."
+            failed=1
+          fi
+          exit "$failed"
+
+      # Kept in case the upload step fails partway, so the exact IPA can be
+      # sent again without a rebuild. When not uploading to TestFlight this is
+      # the deliverable.
+      - name: Upload IPA artifact to GitHub — ${{ matrix.app.route }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: cyfamod-${{ matrix.app.route }}-ios-${{ github.sha }}
+          path: ${{ steps.export.outputs.ipa_path }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload to App Store Connect (TestFlight) — ${{ matrix.app.route }}
+        if: ${{ inputs.submit_to_testflight }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IPA_PATH: ${{ steps.export.outputs.ipa_path }}
+        run: |
+          set -euo pipefail
+
+          # altool finds the key by name in this directory. decodeKey accepts
+          # the secret as raw PEM or base64, same as the preflight script.
+          key_dir="$HOME/.appstoreconnect/private_keys"
+          key_file="$key_dir/AuthKey_${ASC_KEY_ID}.p8"
+          mkdir -p "$key_dir"
+          (umask 077 && node --input-type=module \
+            -e "import { decodeKey } from './scripts/ios-asc.mjs'; process.stdout.write(decodeKey(process.env.ASC_KEY_P8))" \
+            > "$key_file")
+          chmod 600 "$key_file"
+
+          # altool can exit 0 while printing an upload error, so the exit
+          # status alone is not trusted. The log is checked as well.
+          log="$RUNNER_TEMP/altool.log"
+          status=0
+          xcrun altool --upload-app --type ios \
+            --file "$IPA_PATH" \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$log" || status=$?
+
+          if [[ "$status" -ne 0 ]] || grep -Eq 'UPLOAD FAILED|^[[:space:]]*(\*\*\* )?(Error|ERROR):' "$log"; then
+            echo "::error::altool reported an error uploading to App Store Connect (exit status ${status}). See the log above."
+            exit 1
+          fi
+
+          echo "Upload to App Store Connect finished."
+
+      - name: Write release summary — ${{ matrix.app.route }}
+        if: ${{ success() }}
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          UPLOADED: ${{ inputs.submit_to_testflight && 'yes' || 'no (kept as a workflow artifact only)' }}
+        run: |
+          {
+            echo "### iOS release build — ${APP_ROUTE}"
+            echo
+            echo "- App: \`${APP_ROUTE}\`"
+            echo "- Version: \`${VERSION_NAME}\`"
+            echo "- Build number: \`${BUILD_NUMBER}\` (App Store Connect highest + 1)"
+            echo "- Uploaded to App Store Connect: ${UPLOADED}"
+            echo "- Bundle id: \`${IOS_BUNDLE_ID}\`"
+            echo
+            echo "TestFlight processing takes a while after the upload: the build shows up in App Store Connect as Processing first, and testers only see it once Apple has finished."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Always runs, success or not: nothing from the signing material should
+      # outlive the job. Hosted runners are discarded anyway, so this is for
+      # self-hosted runners and defence in depth. Every command is best-effort.
+      - name: Remove signing material
+        if: ${{ always() }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          if [[ -n "${CYFAMOD_KEYCHAIN_PATH:-}" ]]; then
+            security delete-keychain "$CYFAMOD_KEYCHAIN_PATH" || true
+          fi
+          if [[ -n "${CYFAMOD_PROFILE_PATH:-}" ]]; then
+            rm -f "$CYFAMOD_PROFILE_PATH"
+          fi
+          if [[ -n "$ASC_KEY_ID" ]]; then
+            rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          fi
+          rm -f "$RUNNER_TEMP/cyfamod-distribution.p12" \
+            "$RUNNER_TEMP/cyfamod-profile.mobileprovision" \
+            "$RUNNER_TEMP/cyfamod-profile.plist" \
+            "$RUNNER_TEMP/GoogleService-Info.plist"
+          echo "Signing material removed."
+
+      # xpro's plain curl notification, with the route in the text. The Android
+      # release path posts through scripts/notify-release-discord.py, but that
+      # script's messages are about Play tracks and release-request approvals,
+      # so they do not fit an iOS build.
+      - name: Notify Discord — ${{ matrix.app.route }}
+        if: ${{ always() && (success() || failure()) }}
+        continue-on-error: true
+        env:
+          DISCORD_BUILD_WEBHOOK_URL: ${{ secrets.DISCORD_BUILD_WEBHOOK_URL }}
+          STATUS: ${{ job.status }}
+          SUBMITTED: ${{ inputs.submit_to_testflight }}
+          RELEASE_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          RELEASE_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          SHORT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ -z "$DISCORD_BUILD_WEBHOOK_URL" ]]; then
+            echo "DISCORD_BUILD_WEBHOOK_URL not set — skipping notification."
+            exit 0
+          fi
+
+          # $'\n' is a real newline — a plain "\n" in a double-quoted bash
+          # string is just backslash-n, which Discord renders literally.
+          if [[ "$STATUS" == "success" ]]; then
+            if [[ "$SUBMITTED" == "true" ]]; then
+              headline="🍎 **Cyfamod ${APP_ROUTE} iOS build uploaded to App Store Connect**"
+              tail_note=$'\n'"TestFlight still has to finish Apple's processing before testers see it."
+            else
+              headline="📦 **Cyfamod ${APP_ROUTE} iOS IPA built (not uploaded to App Store Connect)**"
+              tail_note=""
+            fi
+            message="${headline}"$'\n'"Version: v${RELEASE_VERSION_NAME} (build ${RELEASE_BUILD_NUMBER})${tail_note}"
+          else
+            message="⚠️ **Cyfamod ${APP_ROUTE} iOS release failed**"
+          fi
+
+          message="${message}"$'\n'"Commit: \`${SHORT_SHA:0:7}\`"$'\n'"Run: ${RUN_URL}"
+          curl --fail --silent --show-error \
+            -H "Content-Type: application/json" \
+            -d "$(node -e "console.log(JSON.stringify({content: process.argv[1]}))" "$message")" \
+            "$DISCORD_BUILD_WEBHOOK_URL"

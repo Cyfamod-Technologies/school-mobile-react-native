@@ -77,6 +77,72 @@ So the operational rule is: **merging into `main` runs preview; merging into
   `submit.production` in `eas.json`); otherwise an OTA update ships on the
   `production` channel.
 
+## Shipping an iOS release (macOS runner)
+
+`release-ios-macos.yml` builds the app with Xcode on a GitHub-hosted macOS
+runner, signs it with your own distribution certificate and App Store
+provisioning profile, and optionally uploads it to App Store Connect/TestFlight.
+EAS is not involved. It is the only iOS release pipeline in GitHub Actions in
+this repo; the Android workflows are Android-only, and the EAS Workflows in
+`.eas/workflows/` stay retired. It is standalone: it does not go through the
+Android release-request / approval flow (`release-android.yml`,
+`handle-release-approval.yml`, `_publish-android.yml`).
+
+One workflow, two apps. The `route` input is `staff` (`com.cyfamod.staff`),
+`student` (`com.cyfamod.student`) or `both`; each app is its own matrix leg with
+its own profile, App Store Connect app and build number. One-time setup
+(certificate, profiles, API key, Firebase plist, secrets and variables) is in
+[setup.md](./setup.md#ios-release-on-github-macos-runners--one-time-setup).
+
+1. Promote: PR `main` → `prod`, review, merge. This ships nothing.
+2. Make sure the release record for each app you are shipping exists under
+   `docs/releases/<route>/`. The newest record's version becomes
+   `CFBundleShortVersionString`. The build number (`CFBundleVersion`) is that
+   app's App Store Connect highest existing build + 1, passed to `app.config.ts`
+   as `APP_BUILD_NUMBER`.
+3. **Run the preflight first.** Dispatch `release-ios-macos.yml` with the `route`
+   you want and `preflight_only` checked (the default), from any branch. It runs
+   on Ubuntu, uses no macOS minutes, and checks that every secret and variable
+   is set (it names the exact per-app one, such as
+   `IOS_PROVISIONING_PROFILE_BASE64_STUDENT`, when one is missing), that the
+   distribution certificate and provisioning profile are valid, unexpired, an
+   App Store profile for the team and that app's bundle id, and made with that
+   certificate, and that the App Store Connect API key can see the app. For the
+   student app it also requires the Firebase iOS plist
+   (`FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT`) and a profile that includes
+   Push Notifications, so a student build cannot silently ship without push. It
+   prints the build number a real run would use. Fix anything it reports before
+   going on.
+4. Dispatch again with the branch set to **`prod`** and `preflight_only`
+   unchecked. Leave `submit_to_testflight` unchecked to get the signed IPA as a
+   workflow artifact only (`cyfamod-<route>-ios-<sha>`, kept 14 days), or check
+   it to upload the build to App Store Connect as well. The workflow runs the
+   preflight again, builds on `macos-26` with the latest stable Xcode, verifies
+   each IPA's bundle id, version and build number, uploads the artifact, then
+   uploads to App Store Connect. A Discord message per app goes out when
+   `DISCORD_BUILD_WEBHOOK_URL` is configured.
+5. Hand-off to TestFlight and the App Store: after the upload, the build shows
+   as **Processing** in App Store Connect under TestFlight, which can take a
+   while. When processing finishes, add it to an internal testing group. To
+   release to the store, create (or open) the app version in App Store Connect,
+   select this build, complete the listing and submit for review there. The
+   workflow never submits for review or releases anything to users.
+6. Post the build number for the force-update check, by hand (see
+   [iOS is not automated](#ios-is-not-automated--publish-it-by-hand) below).
+   This workflow does not do it.
+
+Run the preflight periodically, not just before a release: the certificate and
+profiles expire after 12 months, and the preflight fails early when either has
+expired. macOS runner minutes bill at 10x on private repositories, and `both`
+runs two macOS builds, so a real run is worth a clean preflight first. With
+`both`, one app's failing preflight also stops the other app's build.
+
+EAS keeps its own remote build counter (`appVersionSource: "remote"`) that does
+not know about builds uploaded from the macOS runner. This workflow reads App
+Store Connect instead, so it is safe after an EAS iOS build, but an EAS
+production build made after a macOS-runner upload can collide on a build number.
+Pick one path per release line.
+
 ## Publishing the build number for force-update
 
 The in-app force-update check compares the installed build number against the
@@ -152,10 +218,11 @@ each release, substituting `android` and the versionCode the run reported.
 
 ### iOS is not automated — publish it by hand
 
-There is no iOS release workflow (all three Android workflows are
-Android-only, and there is no `ios/` prebuild), so nothing derives, posts, or
-checks an iOS build number. Until an iOS pipeline exists, **every App Store
-release needs this done manually, and nothing will tell you if you forget** —
+`release-ios-macos.yml` builds and uploads iOS, but it does **not** post the
+build number to the backend (only `release-android.yml`'s publish step does
+that, and only for Android), so nothing posts or checks an iOS build number.
+**Every App Store release needs this done manually, and nothing will tell you if
+you forget** —
 the symptom is the update prompt silently never appearing for iOS users, which
 is indistinguishable from everything working.
 
@@ -193,11 +260,28 @@ Do not commit API keys, keystores, or provider tokens. Use EAS **environment
 secrets** (referenced as `${{ env.SECRET_NAME }}` in workflows), GitHub
 **Actions secrets**, and local env files that stay out of git.
 
+The iOS macOS-runner workflow needs, as repository secrets/variables (no GitHub
+Environment): shared `IOS_DISTRIBUTION_CERT_BASE64`,
+`IOS_DISTRIBUTION_CERT_PASSWORD`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`
+(secrets) and `APPLE_TEAM_ID` (variable); per app
+`IOS_PROVISIONING_PROFILE_BASE64_STAFF` / `_STUDENT` (secrets) and
+`ASC_APP_ID_STAFF` / `_STUDENT` (variables); for the student app
+`FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT` (secret); plus the production build
+secrets the Android release already uses. `DISCORD_BUILD_WEBHOOK_URL` is
+optional there. See [setup.md](./setup.md#ios-release-on-github-macos-runners--one-time-setup).
+
 ## Where to look in the repo
 
 - `.eas/workflows/publish-preview-update.yml` — preview pipeline (push to `main`).
 - `.eas/workflows/deploy-to-production.yml` — production pipeline (push to `prod`).
 - `.github/workflows/ci.yml` — PR checks (format, lint, typecheck, build).
+- `.github/workflows/release-ios-macos.yml` — iOS release on a macOS runner
+  (manual, `prod` only for a real build).
+- `scripts/ios-asc.mjs` — App Store Connect API: app check and next build
+  number (`scripts/ios-asc.test.mjs` tests it: `node --test scripts/ios-asc.test.mjs`).
+- `scripts/ios-verify-signing.sh` — certificate and provisioning profile checks.
+- `scripts/require-production-branch.mjs` — prod-branch guard used by the iOS
+  workflow.
 - `.github/workflows/release-android.yml` — Play Store build and publish, plus
   the app-version publish step described above.
 - `eas.json` — build/submit profile names and channels referenced by the

@@ -172,10 +172,14 @@ eas env:set --name GOOGLE_SERVICE_INFO_PLIST --type file \
 > under one environment does not work in the other, so a device switched
 > between build variants must re-register (it does, on next launch).
 
-There is currently **no iOS build pipeline** — the GitHub Actions workflows
-are Android-only and there is no `ios/` prebuild. Producing an iOS binary
-needs EAS Build (`npm run build:ios:student`) or a local macOS build; see
-[docs/dev.md](dev.md).
+For a store build, `release-ios-macos.yml` reads the plist from the
+`FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT` GitHub secret instead of a file
+at the repo root, and refuses to build the student app without it; see
+[iOS release on GitHub macOS runners](#ios-release-on-github-macos-runners--one-time-setup).
+Its signing profile must also include **Push Notifications**, or the build
+cannot be signed with the `aps-environment` entitlement. Other iOS builds
+(development client, preview, simulator) still go through EAS Build
+(`npm run build:ios:student`) or a local macOS build; see [docs/dev.md](dev.md).
 
 ## Demo mode
 
@@ -308,6 +312,181 @@ eas build --profile development-staff --platform android
 eas build --profile ios-simulator --platform ios
 ```
 
+## iOS release on GitHub macOS runners — one-time setup
+
+`release-ios-macos.yml` builds, signs and uploads an iOS app on a GitHub-hosted
+macOS runner, with Xcode and without EAS. It is the **only iOS pipeline in
+GitHub Actions** in this repo (the Android workflows are Android-only, and the
+retired EAS Workflows in `.eas/workflows/` stay retired). It builds the `staff`
+app (`com.cyfamod.staff`), the `student` app (`com.cyfamod.student`), or `both`,
+one matrix leg per app. It is standalone: it does **not** use the Android
+release-request / approval flow, and it can only do a real build from the
+`prod` branch.
+
+You need an Apple Developer Program membership, a Mac with Keychain Access, and
+the right to create certificates and API keys (Account Holder or Admin). Both
+apps' App Store Connect records must already exist.
+
+Everything is shared by the two apps (one Apple team) **except** the
+provisioning profile, the App Store Connect app ID and, for the student app, the
+Firebase config. Those are per app, named with a `_STAFF` / `_STUDENT` suffix.
+
+### 1. Apple Distribution certificate (shared)
+
+1. On a Mac, open Keychain Access → Certificate Assistant → **Request a
+   Certificate From a Certificate Authority**. Enter your email and a common
+   name, choose **Saved to disk**, and continue. This creates a
+   `.certSigningRequest` file and a private key in your keychain. Keep that Mac:
+   the private key never leaves it except in the `.p12` below.
+2. At developer.apple.com → Certificates, IDs & Profiles → Certificates → **+**,
+   choose **Apple Distribution**, upload the CSR, and download the `.cer`. One
+   certificate signs both apps.
+3. Double-click the `.cer` to install it. In Keychain Access, open **My
+   Certificates**, find **Apple Distribution: …** (with the private key under
+   it), right-click → **Export**, save as `.p12`, and set an export password.
+4. Encode it and put it on the clipboard:
+
+   ```bash
+   base64 -i cert.p12 | pbcopy
+   ```
+
+   That is `IOS_DISTRIBUTION_CERT_BASE64`; the export password is
+   `IOS_DISTRIBUTION_CERT_PASSWORD`.
+
+### 2. Bundle IDs and App Store provisioning profiles (one per app)
+
+Repeat for each app you will ship.
+
+1. At developer.apple.com → Identifiers → **+** → App IDs → App, register an
+   explicit bundle ID: `com.cyfamod.staff` and/or `com.cyfamod.student`. (If it
+   already exists, for example from EAS, reuse it.)
+   - **Student: tick Push Notifications** on the App ID. The student app
+     carries the `aps-environment` entitlement (see
+     [Push notifications](#push-notifications-student-app-only)), and Xcode can
+     only sign it with a profile that grants it. A profile generated before the
+     capability was enabled does not pick it up later: enable it first, then
+     create (or edit and regenerate) the profile.
+   - **Staff:** no capabilities are needed.
+2. Profiles → **+** → Distribution → **App Store Connect** (App Store). Select
+   the App ID, then the Apple Distribution certificate from step 1, name the
+   profile (for example "Cyfamod Staff App Store"), and download the
+   `.mobileprovision`.
+3. Encode it:
+
+   ```bash
+   base64 -i Cyfamod_Staff_App_Store.mobileprovision | pbcopy
+   ```
+
+   That is `IOS_PROVISIONING_PROFILE_BASE64_STAFF` (or
+   `IOS_PROVISIONING_PROFILE_BASE64_STUDENT` for the student app). The profile's
+   name is read from the file at run time, so renaming it needs no workflow
+   change.
+
+### 3. App Store Connect API key (shared)
+
+1. App Store Connect → Users and Access → Integrations → **App Store Connect
+   API** → Team Keys → **+**. Name it, set access to **App Manager**, and
+   generate it. A team key sees every app on the team, so one key covers both.
+2. Note the **Key ID** (`ASC_KEY_ID`) and the **Issuer ID** shown at the top of
+   the page (`ASC_ISSUER_ID`).
+3. Download the `.p8` **once**: Apple will not offer it again. Either paste the
+   file's full contents into the secret, or (a single line, easier to paste)
+   use `base64 -i AuthKey_XXXXXXXXXX.p8 | pbcopy`. Both are accepted for
+   `ASC_KEY_P8`.
+
+### 4. App IDs and Team ID
+
+- `ASC_APP_ID_STAFF` / `ASC_APP_ID_STUDENT`: each app's numeric **Apple ID**,
+  under App Store Connect → My Apps → the app → App Information → General
+  Information. It is not the bundle ID.
+- `APPLE_TEAM_ID`: the 10-character **Team ID**, under developer.apple.com →
+  Account → Membership details. Shared.
+
+### 5. Firebase iOS config (student only)
+
+Download the student iOS app's `GoogleService-Info.plist` from Firebase console
+→ Project settings → Your apps (the app registered for `com.cyfamod.student`;
+see [iOS](#ios) under Push notifications). Put its contents in the
+`FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT` secret, either as the raw XML or as
+`base64 -i GoogleService-Info.plist | pbcopy`. The workflow writes it to the
+runner's temp directory, points `GOOGLE_SERVICE_INFO_PLIST` at it for the build,
+and deletes it afterwards.
+
+This is **required** for the student app, on purpose. `app.config.ts` only
+warns when the plist is missing and then builds an app with no push
+notifications, which nobody would notice until a notification never arrived.
+The preflight fails if the secret is missing, does not parse as a plist, lacks
+Firebase's keys, or is for a different bundle id; the build checks again that the
+plist and the `aps-environment` entitlement reached the native project and the
+IPA. The staff app does not use Firebase and needs none of this.
+
+### 6. Add them to GitHub
+
+In GitHub → Settings → Secrets and variables → Actions, add the following. This
+workflow does not use a GitHub Environment (neither do the Android release
+workflows), so these are repository-level secrets and variables.
+
+| Name                                         | Kind     | Applies to | Value                                                                           |
+| -------------------------------------------- | -------- | ---------- | ------------------------------------------------------------------------------- |
+| `IOS_DISTRIBUTION_CERT_BASE64`               | Secret   | Shared     | Base64 of the `.p12` (step 1)                                                   |
+| `IOS_DISTRIBUTION_CERT_PASSWORD`             | Secret   | Shared     | The `.p12` export password (step 1)                                             |
+| `ASC_KEY_ID`                                 | Secret   | Shared     | API key's Key ID (step 3)                                                       |
+| `ASC_ISSUER_ID`                              | Secret   | Shared     | API key's Issuer ID (step 3)                                                    |
+| `ASC_KEY_P8`                                 | Secret   | Shared     | Contents of the `.p8`, raw or base64 (step 3)                                   |
+| `APPLE_TEAM_ID`                              | Variable | Shared     | 10-character Team ID (step 4)                                                   |
+| `IOS_PROVISIONING_PROFILE_BASE64_STAFF`      | Secret   | Staff      | Base64 of the staff `.mobileprovision` (step 2)                                 |
+| `IOS_PROVISIONING_PROFILE_BASE64_STUDENT`    | Secret   | Student    | Base64 of the student `.mobileprovision`, made with Push Notifications (step 2) |
+| `ASC_APP_ID_STAFF`                           | Variable | Staff      | Numeric Apple ID of the staff app (step 4)                                      |
+| `ASC_APP_ID_STUDENT`                         | Variable | Student    | Numeric Apple ID of the student app (step 4)                                    |
+| `FIREBASE_GOOGLE_SERVICE_INFO_PLIST_STUDENT` | Secret   | Student    | `GoogleService-Info.plist`, raw or base64 (step 5)                              |
+| `DISCORD_BUILD_WEBHOOK_URL`                  | Secret   | Shared     | Optional. Posts each app's build result to Discord (already set for Android)    |
+
+Only the secrets for the app(s) you dispatch are needed: a `staff` run does not
+read any `_STUDENT` name, and the reverse.
+
+The build also gets the same production configuration the Android release build
+does, from the secrets that workflow already uses. Required, and checked in the
+preflight: `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL`,
+`EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL` and `EXPO_PUBLIC_ACCOUNT_LOOKUP_KEY`
+(all `https://` URLs where applicable). Optional, and the build still succeeds
+without them (the preflight warns): `EXPO_PUBLIC_SENTRY_DSN_STAFF` /
+`_STUDENT`, `SENTRY_PROJECT_STAFF` / `_STUDENT`, `SENTRY_AUTH_TOKEN` (a Sentry
+project without the token fails the preflight, because Xcode's source-map
+upload would otherwise fail mid-build), `EXPO_PUBLIC_ENABLE_THEME_SWITCH`,
+`EXPO_PUBLIC_ENABLE_ASSIGNMENTS` and `EXPO_PUBLIC_DEMO_MODE`.
+
+Then dispatch `release-ios-macos.yml` with `preflight_only` checked. It tells you,
+by name, anything that is missing or wrong, per app.
+
+### Things to know
+
+- **Versions and build numbers.** The version name (`CFBundleShortVersionString`)
+  is the newest release record under `docs/releases/<route>/`
+  (`vX.Y.Z-bN-YYYYMMDD.md`), the same source `build-android.mjs` uses. The build
+  number (`CFBundleVersion`) is the highest build App Store Connect already has
+  for that app, plus one. Build numbers are per app, so each matrix leg works out
+  its own when it starts; the preflight shows the number a release would use.
+  Builds uploaded by hand or by EAS are accounted for automatically. To see it
+  without dispatching a workflow, run `node scripts/ios-asc.mjs
+highest-build-number` with `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`,
+  `ASC_APP_ID` and `IOS_BUNDLE_ID` in the environment.
+- The certificate and the provisioning profiles each expire after 12 months.
+  The preflight checks both and fails early when one has expired (and warns in
+  the last 30 days for a profile), so run it from time to time. To renew, repeat
+  step 1 and/or 2 and replace the matching secrets. A new certificate means new
+  profiles for both apps, since a profile is tied to the certificate it was made
+  with.
+- **macOS runner minutes bill at 10x on private repositories.** The preflight
+  runs on Ubuntu for that reason; only a real release uses a macOS runner, and
+  `both` uses two. The `release` job needs every preflight leg, so with `both` a
+  failing preflight for one app stops the other app's build too.
+- The `ios-release` concurrency group means two dispatches never overlap, and a
+  queued run is never cancelled once another has started.
+- Adding another capability later: tick it on the App ID, edit and regenerate
+  the App Store profile so it picks the capability up, download it, and update
+  that app's `IOS_PROVISIONING_PROFILE_BASE64_*`. The app config also has to
+  request the matching entitlement.
+
 ## EAS build profiles (`eas.json`)
 
 | Profile                        | Highlights                                                                                                    |
@@ -332,3 +511,8 @@ eas build --profile ios-simulator --platform ios
 Branching, preview vs production distribution, and EAS Workflows are documented
 in [dev.md](./dev.md). In short: merging into `main` runs the preview pipeline;
 promoting to `prod` runs the production pipeline.
+
+iOS store releases are a separate, manual path: dispatch `release-ios-macos.yml`
+(`staff`, `student` or `both`) from `prod`. It needs the secrets and variables in
+[iOS release on GitHub macOS runners](#ios-release-on-github-macos-runners--one-time-setup)
+and ships nothing without a person dispatching it.
