@@ -593,12 +593,40 @@ jobs:
           echo "profile_name=$profile_name" >> "$GITHUB_OUTPUT"
           echo "profile_uuid=$profile_uuid" >> "$GITHUB_OUTPUT"
 
+      # Staff only. Firebase push is a Student feature: only the student route
+      # has the plist, the Firebase plugins and `useFrameworks: "static"` (see
+      # app.config.ts). But `@react-native-firebase/*` is a dependency of the
+      # shared codebase, so autolinking would still add its pods to the Staff
+      # iOS project, and `pod install` then fails: Firebase's Swift pods cannot
+      # be integrated without the static frameworks setting. The Staff JS never
+      # reaches Firebase on iOS (push.ts imports it lazily, only on the Student
+      # branch), so leave the native modules out. This edits package.json on
+      # the runner only; nothing is committed.
+      - name: Leave Firebase out of the iOS project (staff)
+        if: ${{ matrix.app.route != 'student' }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const auto = (pkg.expo = pkg.expo || {}).autolinking = pkg.expo.autolinking || {};
+            auto.exclude = [...new Set([...(auto.exclude || []), "@react-native-firebase/app", "@react-native-firebase/messaging"])];
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+            console.log("expo.autolinking.exclude =", auto.exclude.join(", "));
+          '
+
       # The native project is generated, not committed (ios/ is gitignored),
       # so every build starts from `expo prebuild`. This also runs `pod install`.
+      # Prebuild exits 0 even when `pod install` fails, so check the workspace
+      # it should have produced here, where the cause is still in the log above.
       - name: Generate native iOS project (expo prebuild) — ${{ matrix.app.route }}
         env:
           NODE_ENV: production
-        run: npx expo prebuild --platform ios --clean
+        run: |
+          npx expo prebuild --platform ios --clean
+          if ! ls -d ios/*.xcworkspace > /dev/null 2>&1; then
+            echo "::error::expo prebuild finished but ios/ has no .xcworkspace, so \`pod install\` failed. The pod error is in the log above."
+            exit 1
+          fi
 
       # Student only. Prebuild only wires push in when the Firebase plist was
       # found, and otherwise just prints a warning; so confirm, before the long
