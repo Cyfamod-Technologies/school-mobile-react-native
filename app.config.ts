@@ -1,6 +1,9 @@
 import { existsSync } from "node:fs";
 import { ConfigContext, ExpoConfig } from "expo/config";
-import { withGradleProperties } from "expo/config-plugins";
+import {
+  withEntitlementsPlist,
+  withGradleProperties,
+} from "expo/config-plugins";
 
 const APP_VARIANT = process.env.APP_VARIANT ?? "production";
 const IS_DEV = APP_VARIANT === "development";
@@ -237,6 +240,22 @@ const firebasePlugin: NonNullable<ExpoConfig["plugins"]> = IOS_FCM_ENABLED
   ? ["@react-native-firebase/app"]
   : [];
 
+// `expo-notifications` is installed for the Student app, and `expo prebuild`
+// auto-applies its config plugin to every iOS project that has the package,
+// whether or not it is listed in `plugins`. With no options it writes
+// `aps-environment: development`, so a Staff build ends up requiring the Push
+// Notifications capability. Staff's provisioning profile has none (push is a
+// Student feature), and the archive fails with "Provisioning profile ...
+// doesn't include the Push Notifications capability". Any build that isn't
+// wiring up iOS push strips the entitlement again.
+const withoutUnusedPushEntitlement = (config: ExpoConfig): ExpoConfig =>
+  IOS_FCM_ENABLED
+    ? config
+    : withEntitlementsPlist(config, (cfg) => {
+        delete cfg.modResults["aps-environment"];
+        return cfg;
+      });
+
 const getUniqueIdentifier = () => {
   if (IS_DEV) return `${BUNDLE_ID}.dev`;
   if (IS_PREVIEW) return `${BUNDLE_ID}.preview`;
@@ -255,7 +274,7 @@ const getAppScheme = () => {
   return BASE_SCHEME;
 };
 
-export default ({ config }: ConfigContext): ExpoConfig =>
+const buildConfig = ({ config }: ConfigContext): ExpoConfig =>
   withPreviewSingleArch({
     ...config,
     name: getAppName(),
@@ -320,7 +339,18 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             // is actually present, so an Android-only build keeps the
             // stock CocoaPods setup rather than inheriting a constraint it
             // has no use for.
-            ...(IOS_FCM_ENABLED ? { useFrameworks: "static" as const } : {}),
+            ...(IOS_FCM_ENABLED
+              ? {
+                  useFrameworks: "static" as const,
+                  // Built as static *libraries* rather than framework
+                  // modules. As framework modules, Xcode 26 cannot import
+                  // React-Core's headers into them ("include of non-modular
+                  // header inside framework module 'RNFBApp...'"), which
+                  // fails the archive. This is the setting the React Native
+                  // Firebase Expo docs give for static frameworks.
+                  forceStaticLinking: ["RNFBApp", "RNFBMessaging"],
+                }
+              : {}),
           },
           android: {
             minSdkVersion: 24,
@@ -394,3 +424,6 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     },
     owner: EAS_OWNER,
   });
+
+export default (context: ConfigContext): ExpoConfig =>
+  withoutUnusedPushEntitlement(buildConfig(context));
