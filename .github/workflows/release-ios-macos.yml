@@ -106,6 +106,9 @@ jobs:
           # Per app: the DSN and Sentry project of the leg being validated.
           SENTRY_DSN: ${{ secrets[format('EXPO_PUBLIC_SENTRY_DSN_{0}', matrix.app.key)] }}
           SENTRY_PROJECT: ${{ secrets[format('SENTRY_PROJECT_{0}', matrix.app.key)] }}
+          # Same switch as the Archive step: where a failed Sentry upload is
+          # tolerated, the Sentry checks below warn instead of failing.
+          SENTRY_ALLOW_FAILURE: ${{ vars[format('SENTRY_ALLOW_FAILURE_{0}', matrix.app.key)] }}
           # Shared by every app (one Apple team).
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -178,6 +181,53 @@ jobs:
           fi
           if [[ -z "$SENTRY_PROJECT" ]]; then
             echo "::warning::SENTRY_PROJECT_${APP_KEY} is not set: this ${APP_ROUTE} build will not upload source maps, so stack traces stay minified."
+          fi
+
+          # Having a project and a token is not enough: Xcode's source-map
+          # upload fails the whole archive ("error: API request failed") when
+          # the slug is not a real project in the org or the token cannot
+          # reach it, and that only shows up ~20 minutes into the macOS build.
+          # Ask Sentry now instead. The request is the one sentry-cli needs
+          # (listing the project's releases). Only a definite answer from
+          # Sentry fails the run; a timeout or a 5xx is a warning, so a Sentry
+          # outage cannot block a release by itself.
+          if [[ -n "$SENTRY_PROJECT" && -n "$SENTRY_AUTH_TOKEN" ]]; then
+            # A definite Sentry problem fails the run, unless a failed upload
+            # is allowed for this app (SENTRY_ALLOW_FAILURE), then it warns.
+            sentry_problem() {
+              if [[ "$SENTRY_ALLOW_FAILURE" == "true" ]]; then
+                echo "::warning::$1 SENTRY_ALLOW_FAILURE is on for this app, so the build continues without source maps."
+              else
+                echo "::error::$1"
+                exit 1
+              fi
+            }
+            sentry_org="${SENTRY_ORG:-cyfamod-technologies}"
+            sentry_url="${SENTRY_URL:-https://sentry.io}"
+            if [[ ! "$SENTRY_PROJECT" =~ ^[A-Za-z0-9_-]+$ ]]; then
+              sentry_problem "SENTRY_PROJECT_${APP_KEY} must be just the Sentry project slug (letters, digits, - and _). It contains other characters, usually a trailing space or newline from pasting the secret. Re-save it."
+            else
+              sentry_status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 \
+                -H "Authorization: Bearer ${SENTRY_AUTH_TOKEN}" \
+                "${sentry_url%/}/api/0/projects/${sentry_org}/${SENTRY_PROJECT}/releases/?per_page=1" || true)"
+              case "$sentry_status" in
+                200)
+                  echo "Sentry project ${sentry_org}/${SENTRY_PROJECT} is reachable with SENTRY_AUTH_TOKEN."
+                  ;;
+                401)
+                  sentry_problem "Sentry rejected SENTRY_AUTH_TOKEN (HTTP 401): it is invalid, revoked or expired. Create a new org auth token (Sentry > Settings > Auth Tokens) and update the secret."
+                  ;;
+                403)
+                  sentry_problem "SENTRY_AUTH_TOKEN cannot access project '${SENTRY_PROJECT}' in '${sentry_org}' (HTTP 403). Use an org auth token, or a token that includes this project."
+                  ;;
+                404)
+                  sentry_problem "Sentry has no project '${SENTRY_PROJECT}' in organization '${sentry_org}' (HTTP 404). SENTRY_PROJECT_${APP_KEY} must be the project's slug (Sentry > Settings > Projects), not its display name."
+                  ;;
+                *)
+                  echo "::warning::Could not verify the Sentry project (HTTP ${sentry_status}). Continuing; if source-map upload fails during the Xcode archive, check SENTRY_PROJECT_${APP_KEY} and SENTRY_AUTH_TOKEN."
+                  ;;
+              esac
+            fi
           fi
 
           if [[ "$EXPO_PUBLIC_DEMO_MODE" == "true" ]]; then
@@ -757,6 +807,12 @@ jobs:
       - name: Archive — ${{ matrix.app.route }}
         env:
           NODE_ENV: production
+          # Off unless the repo variable SENTRY_ALLOW_FAILURE_<APP> is "true".
+          # When on, a failed Sentry source-map upload ("API request failed")
+          # no longer fails the archive; the build just ships without source
+          # maps. Meant as a temporary switch while a Sentry secret is wrong:
+          # delete the variable once it is fixed.
+          SENTRY_ALLOW_FAILURE: ${{ vars[format('SENTRY_ALLOW_FAILURE_{0}', matrix.app.key)] }}
           WORKSPACE: ${{ steps.xcode.outputs.workspace }}
           SCHEME: ${{ steps.xcode.outputs.scheme }}
         run: |
