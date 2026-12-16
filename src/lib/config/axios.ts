@@ -131,6 +131,13 @@ axiosPrivate.interceptors.response.use(
       `${error?.config?.method?.toUpperCase()} ${error?.config?.url}`,
     );
 
+    if (status === 403 && error?.response?.data?.code === "student_inactive") {
+      if (!isLoggingOut) {
+        await performLogout();
+      }
+      return Promise.reject(error);
+    }
+
     if (status === 401) {
       // Reported here rather than by the query/mutation caches: those skip
       // every 401 outright ("handled by the axios interceptor"), and one

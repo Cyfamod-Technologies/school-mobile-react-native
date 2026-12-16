@@ -43,16 +43,22 @@ const mapPeriod = (period?: BackendPeriod | null): SchoolPeriod | undefined =>
     : undefined;
 
 interface BackendResultPageSettings {
+  print_text_percent?: number;
+  print_spacing_percent?: number;
   comment_mode?: "manual" | "range" | null;
   require_pin_for_pdf_download?: boolean | null;
 }
 
 export interface UpdateResultPageSettingsParams {
+  printTextPercent?: number;
+  printSpacingPercent?: number;
   requirePinForPdfDownload?: boolean;
   commentMode?: "manual" | "range";
 }
 
 let demoRequirePinForPdfDownload = true;
+let demoPrintTextPercent = 100;
+let demoPrintSpacingPercent = 100;
 
 const SchoolService = {
   /**
@@ -89,14 +95,14 @@ const SchoolService = {
   },
 
   /**
-   * `GET /settings/result-page`. Only `comment_mode` and
-   * `require_pin_for_pdf_download` are consumed today — extend this mapping
-   * if the other display toggles are needed later.
+   * School-wide result access and term-report print sizing settings.
    */
   getResultPageSettings: async (): Promise<ResultPageSettings> => {
     if (isDemoModeEnabled) {
       await demoDelay(150);
       return {
+        printTextPercent: demoPrintTextPercent,
+        printSpacingPercent: demoPrintSpacingPercent,
         commentMode: "manual",
         requirePinForPdfDownload: demoRequirePinForPdfDownload,
       };
@@ -106,6 +112,8 @@ const SchoolService = {
       data: BackendResultPageSettings;
     }>("/settings/result-page");
     return {
+      printTextPercent: Number(data.data.print_text_percent ?? 100),
+      printSpacingPercent: Number(data.data.print_spacing_percent ?? 100),
       commentMode: data.data.comment_mode === "range" ? "range" : "manual",
       requirePinForPdfDownload: data.data.require_pin_for_pdf_download ?? true,
     };
@@ -121,19 +129,29 @@ const SchoolService = {
   ): Promise<ResultPageSettings> => {
     if (isDemoModeEnabled) {
       await demoDelay(200);
+      if (params.printTextPercent !== undefined)
+        demoPrintTextPercent = params.printTextPercent;
+      if (params.printSpacingPercent !== undefined)
+        demoPrintSpacingPercent = params.printSpacingPercent;
       if (params.requirePinForPdfDownload !== undefined) {
         demoRequirePinForPdfDownload = params.requirePinForPdfDownload;
       }
       return {
+        printTextPercent: demoPrintTextPercent,
+        printSpacingPercent: demoPrintSpacingPercent,
         commentMode: "manual",
         requirePinForPdfDownload: demoRequirePinForPdfDownload,
       };
     }
 
-    const payload: Record<string, boolean | string> = {};
+    const payload: Record<string, boolean | string | number> = {};
     if (params.requirePinForPdfDownload !== undefined) {
       payload.require_pin_for_pdf_download = params.requirePinForPdfDownload;
     }
+    if (params.printTextPercent !== undefined)
+      payload.print_text_percent = params.printTextPercent;
+    if (params.printSpacingPercent !== undefined)
+      payload.print_spacing_percent = params.printSpacingPercent;
     if (params.commentMode !== undefined) {
       payload.comment_mode = params.commentMode;
     }
@@ -142,6 +160,8 @@ const SchoolService = {
       data: BackendResultPageSettings;
     }>("/settings/result-page", payload);
     return {
+      printTextPercent: Number(data.data.print_text_percent ?? 100),
+      printSpacingPercent: Number(data.data.print_spacing_percent ?? 100),
       commentMode: data.data.comment_mode === "range" ? "range" : "manual",
       requirePinForPdfDownload: data.data.require_pin_for_pdf_download ?? true,
     };

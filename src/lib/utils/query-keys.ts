@@ -109,6 +109,8 @@ export const QUERY_KEYS = {
       ["attendance", "mode", context] as const,
   },
   resultEntry: {
+    subjects: (sessionId: string, classId: string, classArmId: string) =>
+      ["resultEntry", "subjects", sessionId, classId, classArmId] as const,
     components: (filters: {
       subjectId: string;
       sessionId: string;

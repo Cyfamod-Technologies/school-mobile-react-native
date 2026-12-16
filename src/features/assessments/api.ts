@@ -35,6 +35,30 @@ const CONTEXT_ARM_NAMES: Record<string, string> = {
 };
 
 const AssessmentService = {
+  getAssignedSubjectIds: async (
+    sessionId: string,
+    classId: string,
+    classArmId: string,
+  ): Promise<string[]> => {
+    if (isDemoModeEnabled) {
+      const { default: ReferenceDataService } =
+        await import("~/features/reference-data/api");
+      return (await ReferenceDataService.getSubjects()).map(
+        (subject) => subject.id,
+      );
+    }
+    const { data } = await axiosPrivate.get<{ data: string[] }>(
+      "/results/assigned-subjects",
+      {
+        params: {
+          session_id: sessionId,
+          school_class_id: classId,
+          class_arm_id: classArmId || undefined,
+        },
+      },
+    );
+    return data.data.map(String);
+  },
   getComponents: async (
     filters: AssessmentComponentFilters,
   ): Promise<AssessmentComponent[]> => {
@@ -173,7 +197,11 @@ const AssessmentService = {
         if (student)
           demoScores.set(
             rosterKey(payload, student.admissionNumber),
-            row.scores,
+            Object.fromEntries(
+              Object.entries(row.scores).filter(
+                (entry): entry is [string, number] => entry[1] !== null,
+              ),
+            ),
           );
       }
       return { saved: payload.results.length };

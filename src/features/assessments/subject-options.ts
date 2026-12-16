@@ -8,8 +8,11 @@ export function resultEntrySubjects(
   classId: string,
   classArmId: string,
   isAdmin: boolean,
+  assignedSubjectIds: string[],
 ): ReferenceOption[] {
   if (!classId) return [];
+  const assigned = new Set(assignedSubjectIds);
+  subjects = subjects.filter((subject) => assigned.has(subject.id));
   if (isAdmin) return subjects;
 
   const matching = assignments.filter(

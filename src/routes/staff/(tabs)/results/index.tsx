@@ -1,3 +1,4 @@
+import { parseScoreEntry } from "~/features/assessments/score-entry";
 import {
   useEffect,
   useMemo,
@@ -43,12 +44,13 @@ type ScoreEntries = Record<string, Record<string, string>>;
 /** How long a row stays quiet after the last keystroke before it saves. */
 const AUTOSAVE_DELAY = 800;
 
-type SaveStatus = "pending" | "saved" | "error" | "invalid";
+type SaveStatus = "none" | "pending" | "saved" | "error" | "invalid";
 
 const STATUS_BADGE: Record<
   SaveStatus,
   { label: string; variant: ComponentProps<typeof Badge>["variant"] }
 > = {
+  none: { label: "Not recorded", variant: "outline" },
   pending: { label: "Pending", variant: "warning" },
   saved: { label: "Saved", variant: "success" },
   error: { label: "Not saved", variant: "destructive" },
@@ -76,6 +78,8 @@ export default function ResultEntryScreen() {
 
   // Debounced saves fire outside React's render cycle, so they read the latest
   // scores from a ref rather than a captured `scores` snapshot.
+  const saveQueuesRef = useRef<Record<string, Promise<void>>>({});
+  const revisionsRef = useRef<Record<string, number>>({});
   const scoresRef = useRef<ScoreEntries>({});
   const timersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   // Mirrors timersRef's keys so a still-armed timer can be flushed instead of
@@ -111,7 +115,7 @@ export default function ResultEntryScreen() {
     data: subjects,
     isLoading: isLoadingSubjects,
     isError: isSubjectsError,
-  } = useResultEntrySubjects(classId, classArmId);
+  } = useResultEntrySubjects(sessionId, classId, classArmId);
   const {
     data: components,
     isFetching: isFetchingComponents,
@@ -186,7 +190,7 @@ export default function ResultEntryScreen() {
     for (const student of roster) {
       next[student.id] = {};
       for (const [componentId, value] of Object.entries(student.scores)) {
-        if (value !== undefined) {
+        if (value != null) {
           next[student.id][componentId] = String(value);
         }
       }
@@ -244,37 +248,44 @@ export default function ResultEntryScreen() {
   ) => {
     const key = student.id;
     const entered = scoresRef.current[key] ?? {};
-    const parsed: Record<string, number> = {};
-
-    for (const component of entryComponents) {
-      const value = entered[component.id];
-      if (!isValidScore(value, component.maxScore)) {
-        setSaveStatus((prev) => ({ ...prev, [key]: "invalid" }));
-        return;
-      }
-      if (value == null || value === "") continue;
-      parsed[component.id] = Number(value);
-    }
-
-    // Everything cleared — nothing to send, and the API has no delete semantics.
-    if (Object.keys(parsed).length === 0) {
-      setSaveStatus((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
+    const parsed = parseScoreEntry(entered, entryComponents);
+    if (!parsed) {
+      setSaveStatus((prev) => ({ ...prev, [key]: "invalid" }));
       return;
     }
 
-    // Each request needs its own completion handler: mutate's per-call
-    // callbacks only run for the latest call when several rows save together.
-    void autosaveResults({
-      ...filters,
-      results: [{ studentId: student.id, scores: parsed }],
-    }).then(
-      () => setSaveStatus((prev) => ({ ...prev, [key]: "saved" })),
-      () => setSaveStatus((prev) => ({ ...prev, [key]: "error" })),
-    );
+    const queueKey = `${JSON.stringify(filters)}|${key}`;
+    const revision = revisionsRef.current[key];
+    const snapshot = JSON.stringify(entered);
+    const previous = saveQueuesRef.current[queueKey] ?? Promise.resolve();
+    saveQueuesRef.current[queueKey] = previous
+      .catch(() => {})
+      .then(async () => {
+        try {
+          await autosaveResults({
+            ...filters,
+            results: [{ studentId: student.id, scores: parsed }],
+          });
+          if (
+            seededContextRef.current === JSON.stringify(filters) &&
+            revisionsRef.current[key] === revision &&
+            JSON.stringify(scoresRef.current[key] ?? {}) === snapshot
+          ) {
+            setSaveStatus((prev) => ({
+              ...prev,
+              [key]: Object.values(parsed).some((score) => score !== null)
+                ? "saved"
+                : "none",
+            }));
+          }
+        } catch {
+          if (
+            seededContextRef.current === JSON.stringify(filters) &&
+            revisionsRef.current[key] === revision
+          )
+            setSaveStatus((prev) => ({ ...prev, [key]: "error" }));
+        }
+      });
   };
 
   const handleScoreChange = (
@@ -284,6 +295,7 @@ export default function ResultEntryScreen() {
   ) => {
     if (!canEditArm(student.classArmId ?? classArmId)) return;
     const key = student.id;
+    revisionsRef.current[key] = (revisionsRef.current[key] ?? 0) + 1;
     const next: ScoreEntries = {
       ...scoresRef.current,
       [key]: { ...scoresRef.current[key], [componentId]: value },
@@ -515,7 +527,11 @@ export default function ResultEntryScreen() {
           ) : (
             <>
               {filteredRoster.map((student) => {
-                const status = saveStatus[student.id];
+                const status =
+                  saveStatus[student.id] ??
+                  (Object.values(student.scores).some((score) => score != null)
+                    ? "saved"
+                    : "none");
                 return (
                   <View
                     key={student.id}

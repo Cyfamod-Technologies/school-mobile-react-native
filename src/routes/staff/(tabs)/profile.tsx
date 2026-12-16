@@ -17,6 +17,7 @@ import { LogoutCard } from "~/components/logout-card";
 import { PrivacyPolicyCard } from "~/components/privacy-policy-card";
 import { ProfileInfoRow } from "~/components/profile-info-row";
 import { FormField } from "~/components/forms/form-field";
+import { Select } from "~/components/ui/select";
 import { SelectField } from "~/components/forms/select-field";
 // Only used by the commented-out Employment Start Date field below.
 // import { DateField } from "~/components/forms/date-field";
@@ -226,6 +227,44 @@ function ResultSettingsCard() {
           Controls how students access their result PDFs from the app.
         </Text>
       </View>
+      <Text className="text-sm text-muted-foreground">
+        A4 term result sizing is saved for your school. 100% keeps the default
+        layout. Reduce spacing first, then text size, and check the downloaded
+        PDF.
+      </Text>
+      <Select
+        label="Result text size"
+        value={String(settings?.printTextPercent ?? 100)}
+        options={Array.from({ length: 9 }, (_, i) => ({
+          label: `${70 + i * 5}%`,
+          value: String(70 + i * 5),
+        }))}
+        disabled={isPending || !settings}
+        onValueChange={(value) =>
+          updateSettings({ printTextPercent: Number(value) })
+        }
+      />
+      <Select
+        label="Result spacing"
+        value={String(settings?.printSpacingPercent ?? 100)}
+        options={Array.from({ length: 15 }, (_, i) => ({
+          label: `${40 + i * 5}%`,
+          value: String(40 + i * 5),
+        }))}
+        disabled={isPending || !settings}
+        onValueChange={(value) =>
+          updateSettings({ printSpacingPercent: Number(value) })
+        }
+      />
+      <Button
+        variant="outline"
+        disabled={isPending || !settings}
+        onPress={() =>
+          updateSettings({ printTextPercent: 100, printSpacingPercent: 100 })
+        }
+      >
+        Reset result sizing
+      </Button>
       <SkillScopeRow
         label="Require PIN to download result PDF"
         checked={requirePin}

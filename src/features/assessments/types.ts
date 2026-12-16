@@ -33,6 +33,6 @@ export interface ResultEntryStudent {
 export interface SubmitResultsPayload extends ResultEntryFilters {
   results: {
     studentId: string;
-    scores: Record<string, number>;
+    scores: Record<string, number | null>;
   }[];
 }

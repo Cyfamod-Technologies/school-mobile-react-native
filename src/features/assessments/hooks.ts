@@ -31,10 +31,20 @@ const rosterFiltersOf = ({
   subjectId,
 });
 
-export function useResultEntrySubjects(classId: string, classArmId: string) {
+export function useResultEntrySubjects(
+  sessionId: string,
+  classId: string,
+  classArmId: string,
+) {
   const isAdmin = useIsAdmin();
   const subjects = useSubjects();
   const dashboard = useGetStaffDashboard();
+  const assigned = useQuery({
+    queryKey: QUERY_KEYS.resultEntry.subjects(sessionId, classId, classArmId),
+    queryFn: () =>
+      AssessmentService.getAssignedSubjectIds(sessionId, classId, classArmId),
+    enabled: !!sessionId && !!classId,
+  });
 
   return {
     data: resultEntrySubjects(
@@ -43,9 +53,14 @@ export function useResultEntrySubjects(classId: string, classArmId: string) {
       classId,
       classArmId,
       isAdmin,
+      assigned.data ?? [],
     ),
-    isLoading: subjects.isLoading || (!isAdmin && dashboard.isLoading),
-    isError: subjects.isError || (!isAdmin && dashboard.isError),
+    isLoading:
+      subjects.isLoading ||
+      assigned.isFetching ||
+      (!isAdmin && dashboard.isLoading),
+    isError:
+      subjects.isError || assigned.isError || (!isAdmin && dashboard.isError),
   };
 }
 
@@ -121,7 +136,18 @@ export function useAutosaveResults() {
             (result) => result.studentId === student.id,
           );
           return row
-            ? { ...student, scores: { ...student.scores, ...row.scores } }
+            ? {
+                ...student,
+                scores: {
+                  ...student.scores,
+                  ...Object.fromEntries(
+                    Object.entries(row.scores).map(([id, value]) => [
+                      id,
+                      value ?? undefined,
+                    ]),
+                  ),
+                },
+              }
             : student;
         }),
       );
