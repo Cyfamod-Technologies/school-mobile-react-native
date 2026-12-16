@@ -40,6 +40,8 @@ export interface SchoolBranding {
  * to download their result PDF — see `~/features/student/api.ts`.
  */
 export interface ResultPageSettings {
+  printTextPercent: number;
+  printSpacingPercent: number;
   commentMode: "manual" | "range";
   requirePinForPdfDownload: boolean;
 }
