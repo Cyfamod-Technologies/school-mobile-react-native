@@ -25,14 +25,13 @@ export function useGetStaffDashboard() {
   return useQuery<StaffDashboard, Error>({
     queryKey: QUERY_KEYS.staffDashboard.root,
     queryFn: StaffService.getDashboard,
+    refetchOnWindowFocus: "always",
     select: (dashboard) => {
       const currentSessionId = sessionId || dashboard.currentSessionId;
       // Never infer the current session from the first historical allocation.
       const classes = currentSessionId
         ? dashboard.classes.filter(
-            (assignment) =>
-              !assignment.sessionId ||
-              assignment.sessionId === currentSessionId,
+            (assignment) => assignment.sessionId === currentSessionId,
           )
         : [];
       return {
@@ -114,6 +113,7 @@ export function useInvalidateDashboardOnSessionChange() {
       queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.staffDashboard.root,
       });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.reference.classes });
     }
     lastSessionId.current = sessionId;
   }, [school?.currentSession?.id, queryClient]);

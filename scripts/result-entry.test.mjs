@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseScoreEntry } from "../src/features/assessments/score-entry.ts";
-import { resultEntrySubjects } from "../src/features/assessments/subject-options.ts";
+import {
+  resultEntryClasses,
+  resultEntrySubjects,
+} from "../src/features/assessments/subject-options.ts";
 
 const components = [
   { id: "ca", label: "CA", maxScore: 40 },
@@ -72,5 +75,34 @@ test("subject teachers are restricted to their teaching arm and subjects", () =>
       "physics",
     ]),
     [],
+  );
+});
+
+test("result entry classes use only current session assignments for teachers", () => {
+  const classes = [
+    { id: "old", name: "Old class" },
+    { id: "current", name: "Current class" },
+  ];
+  const assignments = [
+    { classId: "old", className: "Old class", sessionId: "old-session" },
+    { classId: "old", className: "Old class", sessionId: "" },
+    {
+      classId: "current",
+      className: "Current class",
+      sessionId: "current-session",
+    },
+  ];
+  assert.deepEqual(
+    resultEntryClasses(classes, assignments, "current-session", false),
+    [classes[1]],
+  );
+  assert.deepEqual(
+    resultEntryClasses(classes, assignments, "unassigned-session", false),
+    [],
+  );
+  assert.deepEqual(resultEntryClasses(classes, assignments, "", false), []);
+  assert.deepEqual(
+    resultEntryClasses(classes, assignments, "current-session", true),
+    classes,
   );
 });

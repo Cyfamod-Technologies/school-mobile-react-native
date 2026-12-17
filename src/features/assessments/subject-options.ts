@@ -29,3 +29,24 @@ export function resultEntrySubjects(
   );
   return subjects.filter((subject) => taughtIds.has(subject.id));
 }
+
+export function resultEntryClasses(
+  classes: ReferenceOption[],
+  assignments: StaffClass[],
+  sessionId: string,
+  isAdmin: boolean,
+): ReferenceOption[] {
+  if (isAdmin) return classes;
+  if (!sessionId) return [];
+  const assigned = new Map<string, ReferenceOption>();
+  assignments
+    .filter((assignment) => assignment.sessionId === sessionId)
+    .forEach((assignment) => {
+      if (assignment.classId)
+        assigned.set(assignment.classId, {
+          id: assignment.classId,
+          name: assignment.className,
+        });
+    });
+  return Array.from(assigned.values());
+}

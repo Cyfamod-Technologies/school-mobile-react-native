@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS } from "~/lib/utils/query-keys";
-import { useSubjects } from "~/features/reference-data/hooks";
+import { useClasses, useSubjects } from "~/features/reference-data/hooks";
 import { useGetStaffDashboard, useIsAdmin } from "~/features/staff/hooks";
-import { resultEntrySubjects } from "./subject-options";
+import { resultEntryClasses, resultEntrySubjects } from "./subject-options";
 import AssessmentService from "./api";
 import type {
   AssessmentComponent,
@@ -31,6 +31,22 @@ const rosterFiltersOf = ({
   subjectId,
 });
 
+export function useResultEntryClasses(sessionId: string) {
+  const isAdmin = useIsAdmin();
+  const classes = useClasses(isAdmin);
+  const dashboard = useGetStaffDashboard();
+  return {
+    data: resultEntryClasses(
+      classes.data ?? [],
+      dashboard.data?.classes ?? [],
+      sessionId,
+      isAdmin,
+    ),
+    isLoading: isAdmin ? classes.isLoading : dashboard.isLoading,
+    isError: isAdmin ? classes.isError : dashboard.isError,
+  };
+}
+
 export function useResultEntrySubjects(
   sessionId: string,
   classId: string,
@@ -49,7 +65,9 @@ export function useResultEntrySubjects(
   return {
     data: resultEntrySubjects(
       subjects.data ?? [],
-      dashboard.data?.classes ?? [],
+      (dashboard.data?.classes ?? []).filter(
+        (assignment) => assignment.sessionId === sessionId,
+      ),
       classId,
       classArmId,
       isAdmin,

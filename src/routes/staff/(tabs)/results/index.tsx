@@ -20,13 +20,14 @@ import {
   useGetAssessmentComponents,
   useGetResultEntryRoster,
   useResultEntrySubjects,
+  useResultEntryClasses,
 } from "~/features/assessments/hooks";
 import type {
   AssessmentComponent,
   ResultEntryFilters,
   ResultEntryStudent,
 } from "~/features/assessments/types";
-import { useClassArms, useClasses } from "~/features/reference-data/hooks";
+import { useClassArms } from "~/features/reference-data/hooks";
 import type { ReferenceOption } from "~/features/reference-data/types";
 import {
   useCanEditResults,
@@ -105,7 +106,8 @@ export default function ResultEntryScreen() {
     termName,
     isLoading: isLoadingDashboard,
   } = useCurrentAcademicPeriod();
-  const { data: classes } = useClasses();
+  const { data: classes, isLoading: isLoadingClasses } =
+    useResultEntryClasses(sessionId);
   const {
     data: classArms,
     isLoading: isLoadingArms,
@@ -215,6 +217,29 @@ export default function ResultEntryScreen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (isLoadingClasses) return;
+    const stillAssigned = classes.some(
+      (schoolClass) => schoolClass.id === classId,
+    );
+    if (
+      (classId && !stillAssigned) ||
+      (activeFilters && activeFilters.sessionId !== sessionId)
+    ) {
+      Object.values(timersRef.current).forEach(clearTimeout);
+      timersRef.current = {};
+      pendingSavesRef.current = {};
+      seededContextRef.current = null;
+      setActiveFilters(null);
+      setClassId("");
+      setClassArmId("");
+      setSubjectId("");
+      scoresRef.current = {};
+      setScores({});
+      setSaveStatus({});
+    }
+  }, [sessionId, classes, isLoadingClasses, classId, activeFilters]);
 
   const handleLoadStudents = () => {
     void refetchComponents();
