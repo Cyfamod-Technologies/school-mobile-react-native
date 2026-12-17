@@ -40,10 +40,11 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { networkFailureDetail, retryDelay } from "./app-version-network.mjs";
+
 const VALID_APPS = new Set(["staff", "student"]);
 const VALID_PLATFORMS = new Set(["ios", "android"]);
-const ATTEMPTS = 3;
-const RETRY_DELAY_MS = 3000;
+const ATTEMPTS = 5;
 
 // Node's fetch defaults to `User-Agent: node`, which is useless in a WAF log
 // and impossible to write an allow rule against. This is a stable selector a
@@ -126,6 +127,7 @@ async function publishTo(baseUrl) {
     try {
       response = await fetch(endpoint, {
         method: "POST",
+        redirect: "error",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
@@ -137,12 +139,12 @@ async function publishTo(baseUrl) {
       });
     } catch (error) {
       // Transport-level only — worth another try.
-      lastError = `network error: ${error.message}`;
+      lastError = networkFailureDetail(error);
       if (attempt < ATTEMPTS) {
         console.error(
           `  attempt ${attempt}/${ATTEMPTS} failed (${lastError}), retrying…`,
         );
-        await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+        await new Promise((r) => setTimeout(r, retryDelay(attempt)));
       }
       continue;
     }
@@ -181,7 +183,11 @@ async function publishTo(baseUrl) {
     // deployment, a build number lower than what is already published.
     // Retrying cannot change any of those, and doing so would only bury
     // the real message under two more identical failures.
-    if (response.status >= 400 && response.status < 500) {
+    if (
+      response.status >= 400 &&
+      response.status < 500 &&
+      response.status !== 429
+    ) {
       return { ok: false, error: `HTTP ${response.status}: ${detail}` };
     }
 
@@ -190,7 +196,7 @@ async function publishTo(baseUrl) {
       console.error(
         `  attempt ${attempt}/${ATTEMPTS} failed (${lastError}), retrying…`,
       );
-      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+      await new Promise((r) => setTimeout(r, retryDelay(attempt)));
     }
   }
 
@@ -268,7 +274,7 @@ if (failed.length > 0) {
   // so it must not be possible to scroll past it.
   console.error(
     `\n::error::The release IS published to Play — only the version endpoint update failed ` +
-      `(${failed.length}/${results.length} deployment(s)). Re-run this step, or POST it by hand: ` +
+      `(${failed.length}/${results.length} deployment(s)). Run the "Recover app version endpoint" workflow with this app/platform/build (no Play upload), or POST it by hand: ` +
       `{"app":"${app}","platform":"${platform}","build":${build}}. Re-sending the same number is a safe no-op.`,
   );
   process.exit(1);

@@ -1,0 +1,52 @@
+name: Recover app version endpoint
+
+on:
+  workflow_dispatch:
+    inputs:
+      route:
+        description: App already accepted by the store
+        required: true
+        type: choice
+        options: [staff, student]
+      platform:
+        description: Store platform
+        required: true
+        type: choice
+        options: [android, ios]
+      build:
+        description: Build number already accepted by the store (not the public version)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recover-app-version-${{ inputs.route }}-${{ inputs.platform }}
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Retry backend version update only
+        env:
+          APP_VERSION_PUBLISH_KEY: ${{ secrets.APP_VERSION_PUBLISH_KEY }}
+          EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PUBLIC_SCHOOL_API_BASE_URL }}
+          EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_PRIVATE_SCHOOL_API_BASE_URL }}
+          ROUTE: ${{ inputs.route }}
+          PLATFORM: ${{ inputs.platform }}
+          BUILD_NUMBER: ${{ inputs.build }}
+        run: node scripts/publish-app-version.mjs "$ROUTE" "$PLATFORM" "$BUILD_NUMBER"
+      - name: Keep endpoint update report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: version-endpoint-${{ inputs.route }}-${{ inputs.platform }}
+          path: local-builds/android/version-publish-*.json
+          if-no-files-found: ignore

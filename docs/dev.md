@@ -178,6 +178,18 @@ exists to prevent. Re-running the step is safe — re-posting the same number is
 a no-op on the backend — and the Discord message says explicitly that the
 release shipped and only this update failed.
 
+For a partial failure, run **Recover app version endpoint**
+(`recover-app-version.yml`) in GitHub Actions with the app, platform, and
+build number already accepted by the store. For the reported failure use
+`student`, `android`, `22`, provided a newer build has not since shipped.
+This workflow only retries the backend POSTs; it does not build or upload to Play.
+Both deployments are retried safely, and a JSON report is kept as an artifact.
+The script makes five attempts with increasing delays for network/server errors
+and HTTP 429. Authentication and other non-transient 4xx errors fail immediately.
+Network failures include transport codes such as `ENOTFOUND` (DNS),
+`ETIMEDOUT` (connection timeout), or TLS certificate codes when available.
+A transport failure alone does not establish that a WAF blocked the request.
+
 Requires the `APP_VERSION_PUBLISH_KEY` secret, which must match
 `APP_VERSION_PUBLISH_KEY` on every backend deployment. A deployment missing it
 answers `503` and fails the step.
