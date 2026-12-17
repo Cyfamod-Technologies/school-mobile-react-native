@@ -5,6 +5,9 @@ import { axiosPrivate } from "~/lib/config/axios";
 import { getToken } from "~/lib/secure-storage";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
 import { isLocalImageUri, toDateInputValue } from "~/lib/utils/helpers";
+import { extractApiErrorMessage } from "~/lib/utils/error-handler";
+import { ensureResultCacheDirectory } from "~/lib/utils/result-files";
+import { Asset } from "expo-asset";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { DEMO_CHILD_DASHBOARDS, DEMO_STUDENT_DASHBOARD } from "./demo-data";
@@ -40,6 +43,69 @@ function sanitizeForFilename(value: string): string {
     .trim()
     .replace(/[^a-zA-Z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+const RESULT_DOWNLOAD_FALLBACK_MESSAGE =
+  "Could not download your result. Please try again.";
+
+/** Copy for a failed `download.pdf` whose body carried no usable message. */
+function fallbackDownloadMessage(status: number): string {
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 404) {
+    return "No result was found for the selected session and term.";
+  }
+  return RESULT_DOWNLOAD_FALLBACK_MESSAGE;
+}
+
+/**
+ * `downloadAsync` writes the response body to disk whatever the status, so a
+ * rejected download leaves the backend's JSON error (e.g. "This PIN has
+ * expired.") in the file it was asked to create. Reads that message, then
+ * deletes the file so an error body is never mistaken for a result later.
+ */
+async function readDownloadErrorMessage(
+  uri: string,
+  status: number,
+): Promise<string> {
+  let message: string | undefined;
+  try {
+    const body = await FileSystem.readAsStringAsync(uri);
+    try {
+      message = extractApiErrorMessage(JSON.parse(body));
+    } catch {
+      message = extractApiErrorMessage(body);
+    }
+  } catch {
+    // Nothing readable was written; fall through to the status-based copy.
+  } finally {
+    await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+  }
+  return message ?? fallbackDownloadMessage(status);
+}
+
+/**
+ * Demo mode has no backend to fetch from, so it copies a bundled sample
+ * result into the cache instead — that way viewing, saving and sharing all
+ * work end to end in a demo build, the same as with a real result.
+ */
+async function copyDemoResultTo(localUri: string): Promise<string> {
+  const [asset] = await Asset.loadAsync(
+    require("../../../assets/demo/sample-result.pdf"),
+  );
+  if (!asset?.localUri) {
+    throw new Error("The sample result could not be loaded.");
+  }
+  await FileSystem.deleteAsync(localUri, { idempotent: true });
+  await FileSystem.copyAsync({ from: asset.localUri, to: localUri });
+  return localUri;
+}
+
+/** Header names arrive in whatever case the platform's HTTP stack used. */
+function isPdfResponse(headers: Record<string, string>): boolean {
+  const contentType = Object.entries(headers).find(
+    ([name]) => name.toLowerCase() === "content-type",
+  )?.[1];
+  return contentType?.toLowerCase().includes("application/pdf") ?? false;
 }
 
 interface BackendParent {
@@ -499,37 +565,18 @@ const StudentService = {
   },
 
   /**
-   * Validates a result PIN — ownership, session/term match, active, not
-   * expired, usage limit not reached — without consuming a use of it. Called
-   * before `downloadResult` below so a bad PIN gets the API's own error
-   * message instead of `download.pdf`'s bare status code, and so a rejected
-   * PIN never reaches (or burns a use against) the download endpoint.
-   */
-  previewResult: async ({
-    session,
-    term,
-    pin,
-  }: ValidateResultParams): Promise<void> => {
-    if (isDemoModeEnabled) {
-      await demoDelay(200);
-      return;
-    }
-
-    await axiosPrivate.post("/student/results/preview", {
-      session_id: session,
-      term_id: term,
-      pin_code: pin.trim(),
-    });
-  },
-
-  /**
-   * `GET /student/results/download.pdf` also validates `pin_code` itself
-   * (active/expired/usage-limit) whenever the school requires one — see
-   * `require_pin_for_pdf_download` in `GET /student/sessions`'s `meta` and
-   * `GET /settings/result-page`. When a school has turned that requirement
-   * off, `pin_code` is accepted but optional. `previewResult` above still
-   * runs first whenever a PIN was entered, since this endpoint only returns
-   * a bare HTTP status on rejection, not the API's actual error message.
+   * `GET /student/results/download.pdf` validates `pin_code` itself
+   * (ownership, session/term match, active, expired, usage limit) whenever
+   * the school requires one — see `require_pin_for_pdf_download` in
+   * `GET /student/sessions`'s `meta` and `GET /settings/result-page`. When a
+   * school has turned that requirement off, `pin_code` is accepted but
+   * optional.
+   *
+   * There is deliberately no separate `POST /student/results/preview` call
+   * first. The backend counts a PIN use on *every* successful validation,
+   * preview included, so checking the PIN there and then downloading spent
+   * two uses per download. The download endpoint's own error body is read
+   * instead (see `readDownloadErrorMessage`).
    */
   downloadResult: async ({
     session,
@@ -544,18 +591,20 @@ const StudentService = {
         ? `${sanitizeForFilename(studentName)}-${sanitizeForFilename(sessionName)}-${sanitizeForFilename(termName)}-term.pdf`
         : `student-result-${session}-${term}-term.pdf`;
 
+    const cacheDirectory = await ensureResultCacheDirectory();
+    if (!cacheDirectory) {
+      throw new Error("The device cache is unavailable.");
+    }
+    const localUri = `${cacheDirectory}${fileName}`;
+
     if (isDemoModeEnabled) {
       await demoDelay(450);
-      return { fileName };
-    }
-
-    if (pin.trim()) {
-      await StudentService.previewResult({ session, term, pin });
+      return { fileName, localUri: await copyDemoResultTo(localUri) };
     }
 
     const baseUrl = await getApiBaseUrl();
-    if (!baseUrl || !FileSystem.cacheDirectory) {
-      throw new Error("The API URL or device cache is unavailable.");
+    if (!baseUrl) {
+      throw new Error("The API URL is unavailable.");
     }
     const token = await getToken();
     if (!token) throw new Error("You must sign in before downloading results.");
@@ -564,21 +613,36 @@ const StudentService = {
     if (pin.trim()) query.set("pin_code", pin.trim());
 
     const remoteUrl = `${baseUrl.replace(/\/$/, "")}/student/results/download.pdf?${query}`;
-    const localUri = `${FileSystem.cacheDirectory}${fileName}`;
     const downloaded = await FileSystem.downloadAsync(remoteUrl, localUri, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/pdf" },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        // JSON must come first. Laravel only renders errors as JSON when the
+        // *first* accepted type is JSON (`Request::wantsJson`); with
+        // `application/pdf` alone a rejected PIN becomes a redirect, which
+        // `downloadAsync` follows to an HTML page and reports as a 200. A
+        // successful download is still sent as `application/pdf`.
+        Accept: "application/json, application/pdf",
+      },
     });
     if (downloaded.status < 200 || downloaded.status >= 300) {
-      throw new Error(`Result download failed (${downloaded.status}).`);
+      const message = await readDownloadErrorMessage(
+        downloaded.uri,
+        downloaded.status,
+      );
+      throw new Error(message);
+    }
+    if (!isPdfResponse(downloaded.headers)) {
+      await FileSystem.deleteAsync(downloaded.uri, { idempotent: true });
+      throw new Error(RESULT_DOWNLOAD_FALLBACK_MESSAGE);
     }
 
     // Fetches into the cache only — the cache dir is temporary and the OS can
     // purge it. Persisting it is a separate, explicit step (`saveToDevice`
     // below), chosen after the fact rather than assumed, so one fetch can
-    // back either "Save to Phone" or "Share" without hitting the backend
-    // twice — the backend counts each `download.pdf` call as one use of the
-    // PIN, so re-fetching just to switch actions would burn a second use for
-    // what the student experiences as one download.
+    // back "View", "Save to Phone" and "Share" without hitting the backend
+    // again — the backend counts each `download.pdf` call as one use of the
+    // PIN, so re-fetching just to switch actions would burn another use for
+    // what the student experiences as one result.
     return { fileName, localUri: downloaded.uri };
   },
 

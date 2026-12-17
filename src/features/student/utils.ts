@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import type { StudentProfile } from "./types";
 
 /**
@@ -30,4 +31,15 @@ export function isBiodataComplete(profile: StudentProfile): boolean {
   return REQUIRED_BIODATA_FIELDS.every(
     (field) => (profile[field] ?? "").toString().trim().length > 0,
   );
+}
+
+/**
+ * Where "Download" put the result, in words a student can follow — the
+ * locations differ per platform (see `saveToDeviceSilently` in `./api`), and
+ * "where did my result go?" is the complaint the in-app viewer exists for.
+ */
+export function getSavedResultMessage(): string {
+  return Platform.OS === "ios"
+    ? "Saved. Find it in the Files app under On My iPhone."
+    : "Saved to your Downloads folder.";
 }

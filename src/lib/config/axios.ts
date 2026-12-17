@@ -9,6 +9,7 @@ import { queryClient } from "~/providers/tanstack-query";
 import { getApiBaseUrl } from "~/lib/config/api-base-url";
 import { scrubPathIdentifiers } from "~/lib/config/sentry";
 import { reportSilentFailure } from "~/lib/utils/error-reporting";
+import { clearCachedResults } from "~/lib/utils/result-files";
 import {
   createLogId,
   debugStore,
@@ -80,6 +81,8 @@ export async function performLogout() {
   await deleteToken();
   useAuthStore.getState().clearAuthToken();
   useUnauthorizedStore.getState().hide();
+  // Not awaited: removing files must never delay leaving the session.
+  void clearCachedResults();
   router.replace("/(auth)/login");
 
   // Deferred by one task so the navigation has committed and the

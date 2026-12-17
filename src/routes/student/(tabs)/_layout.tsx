@@ -167,6 +167,14 @@ export default function TabLayout() {
           listing it in the tab bar with a default label. */}
         <Tabs.Screen name="result-pins" options={{ href: null }} />
 
+        {/* Opened from View Result on the Results page. The tab bar is hidden
+          so the PDF gets the whole screen and the Download/Share row isn't
+          covered by the floating bar. */}
+        <Tabs.Screen
+          name="result-viewer"
+          options={{ href: null, tabBarStyle: { display: "none" } }}
+        />
+
         {/* Reached from the dashboard's quick actions. Off the tab bar because
           a parent account has no attendance of its own to show — the endpoint
           resolves the student from the token. */}
