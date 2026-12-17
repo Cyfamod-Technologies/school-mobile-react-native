@@ -280,6 +280,7 @@ const buildConfig = ({ config }: ConfigContext): ExpoConfig =>
     name: getAppName(),
     slug: SLUG,
     version: APP_VERSION,
+    // Android activity orientation is configured by the release-quality plugin.
     orientation: "portrait",
     userInterfaceStyle: "light",
     newArchEnabled: true,
@@ -378,6 +379,7 @@ const buildConfig = ({ config }: ConfigContext): ExpoConfig =>
       ...sentryPlugin,
       ...firebasePlugin,
       ...notificationsPlugin,
+      "./plugins/with-android-release-quality",
     ],
     experiments: {
       typedRoutes: true,
