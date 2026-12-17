@@ -1,6 +1,12 @@
+import { Buffer } from "node:buffer";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { networkFailureDetail, retryDelay } from "./app-version-network.mjs";
+import {
+  networkFailureDetail,
+  publishRequest,
+  retryDelay,
+} from "./app-version-network.mjs";
 
 test("reports nested transport codes without leaking request data", () => {
   const error = new TypeError("fetch failed", {
@@ -56,7 +62,7 @@ test("publisher retries a transport failure and still updates both deployments",
       let calls = 0;
       globalThis.setTimeout = (callback) => { queueMicrotask(callback); return 0; };
       globalThis.fetch = async () => {
-        if (++calls === 1) throw new TypeError('fetch failed', { cause: { code: 'ETIMEDOUT' } });
+        if (++calls === 1) throw new TypeError('fetch failed', { cause: { code: 'EAI_AGAIN' } });
         if (calls === 2) return { ok: false, status: 429, text: async () => "rate limited" };
         return { ok: true };
       };
@@ -94,4 +100,107 @@ test("publisher retries a transport failure and still updates both deployments",
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("transport failure retries using IPv4 HTTPS with the original POST", async () => {
+  const { EventEmitter } = await import("node:events");
+  const options = {
+    method: "POST",
+    headers: { "X-App-Version-Key": "test-key" },
+    body: '{"build":24}',
+  };
+  let sent;
+  const response = await publishRequest(
+    "https://one.invalid/api/v1/app-version",
+    options,
+    {
+      fetch: async () => {
+        throw Object.assign(new Error("unreachable"), { code: "ENETUNREACH" });
+      },
+      request: (url, connection, onResponse) => {
+        assert.equal(url.protocol, "https:");
+        assert.equal(connection.family, 4);
+        assert.equal(connection.rejectUnauthorized, undefined);
+        assert.equal(connection.method, "POST");
+        assert.equal(connection.headers, options.headers);
+        assert.equal(connection.signal.aborted, false);
+        const req = new EventEmitter();
+        req.end = (body) => {
+          sent = body;
+          const res = new EventEmitter();
+          res.statusCode = 200;
+          onResponse(res);
+          res.emit("data", Buffer.from('{"ok":true}'));
+          res.emit("end");
+        };
+        return req;
+      },
+    },
+  );
+  assert.equal(sent, options.body);
+  assert.equal(response.ok, true);
+  assert.equal(await response.text(), '{"ok":true}');
+});
+
+test("HTTP responses and certificate failures do not trigger a transport fallback", async () => {
+  let requests = 0;
+  const dependencies = {
+    request: () => {
+      requests++;
+      throw new Error("unexpected fallback");
+    },
+  };
+  const response = { ok: false, status: 401 };
+  assert.equal(
+    await publishRequest(
+      "https://one.invalid",
+      {},
+      { ...dependencies, fetch: async () => response },
+    ),
+    response,
+  );
+  await assert.rejects(
+    publishRequest(
+      "https://one.invalid",
+      {},
+      {
+        ...dependencies,
+        fetch: async () => {
+          throw Object.assign(new Error("certificate rejected"), {
+            code: "CERT_HAS_EXPIRED",
+          });
+        },
+      },
+    ),
+    /certificate rejected/,
+  );
+  assert.equal(requests, 0);
+});
+
+test("failure of both network paths retains transport diagnostics", async () => {
+  const { EventEmitter } = await import("node:events");
+  await assert.rejects(
+    publishRequest(
+      "https://one.invalid",
+      { method: "POST", body: "{}" },
+      {
+        fetch: async () => {
+          throw Object.assign(new Error("no route"), { code: "ENETUNREACH" });
+        },
+        request: () => {
+          const req = new EventEmitter();
+          req.end = () =>
+            queueMicrotask(() =>
+              req.emit(
+                "error",
+                Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }),
+              ),
+            );
+          return req;
+        },
+      },
+    ),
+    (error) =>
+      networkFailureDetail(error) === "network error: ENETUNREACH, ETIMEDOUT",
+  );
 });
