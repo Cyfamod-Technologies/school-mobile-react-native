@@ -189,6 +189,16 @@ and HTTP 429. Authentication and other non-transient 4xx errors fail immediately
 Network failures include transport codes such as `ENOTFOUND` (DNS),
 `ETIMEDOUT` (connection timeout), or TLS certificate codes when available.
 A transport failure alone does not establish that a WAF blocked the request.
+For connection timeouts or unreachable routes, the publisher also tries an
+IPv4-only HTTPS POST with its own 20-second deadline. This avoids an unusable
+IPv6 path and gives IPv4 a full connection window. Certificate validation,
+the original hostname, and the shared key remain required; redirects are not
+followed. A successful alternate connection logs `IPv4 fallback connected`.
+If both paths fail, the endpoint remains unpublished and the job stays failed:
+check runner egress/firewall rules and the backend's DNS and port 443 reachability.
+Retry the endpoint recovery workflow for the latest store-accepted build (for
+this report: Student Android build 24, unless superseded). Do not rebuild or
+re-upload the app merely to retry this POST.
 
 Requires the `APP_VERSION_PUBLISH_KEY` secret, which must match
 `APP_VERSION_PUBLISH_KEY` on every backend deployment. A deployment missing it

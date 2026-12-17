@@ -40,7 +40,11 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { networkFailureDetail, retryDelay } from "./app-version-network.mjs";
+import {
+  networkFailureDetail,
+  publishRequest,
+  retryDelay,
+} from "./app-version-network.mjs";
 
 const VALID_APPS = new Set(["staff", "student"]);
 const VALID_PLATFORMS = new Set(["ios", "android"]);
@@ -125,7 +129,7 @@ async function publishTo(baseUrl) {
     let response;
 
     try {
-      response = await fetch(endpoint, {
+      response = await publishRequest(endpoint, {
         method: "POST",
         redirect: "error",
         headers: {
