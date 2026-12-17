@@ -41,6 +41,11 @@ A results view scoped to the student's own record:
 - Likely needs a session/term switcher once historical results exist, not
   just the current term.
 - Read-only; no student-side editing of results.
+- **View Result** opens the PDF in an in-app viewer (zoom, page through,
+  Download and Share). **Download Result** saves it to Downloads (Android) or
+  Files → On My iPhone (iOS). Both reuse one fetch, so one result costs one
+  PIN use — see
+  [Student In-App Result Viewer Spec](./plan/student-in-app-result-viewer-spec.md).
 
 ## Quick actions
 

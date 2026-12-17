@@ -26,3 +26,5 @@ out of scope for these planning docs.
 - [Staff Student Detail Read-Only Spec](./staff-student-detail-readonly-spec.md)
 - [App Update Detection Spec](./app-update-detection-spec.md) — why the update
   modal never fires, and the options for fixing it (decision pending)
+- [Student In-App Result Viewer Spec](./student-in-app-result-viewer-spec.md) —
+  view results in the app instead of only downloading them (proposed)
