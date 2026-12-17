@@ -1,7 +1,7 @@
 # Student In-App Result Viewer Spec
 
-Status: **implemented 2026-12-17** (release records `student/v1.8.0-b28`,
-`staff/v1.4.5-b33`). Tested in demo builds on the iOS simulator and an
+Status: **implemented 2026-12-17** (release records `student/v1.8.0-b30`,
+`staff/v1.4.7-b35`). Tested in demo builds on the iOS simulator and an
 Android emulator; not yet on a physical device or against the real backend.
 See
 [What shipped](#what-shipped) for where it differs from the plan below.
@@ -134,8 +134,8 @@ needs a backend change and a check of how the web portal relies on `preview`
 counting a use.
 
 **Decided 2026-12-17: option B**, implemented ahead of the viewer
-(`StudentService.downloadResult`; release records `student/v1.7.4-b27` and
-`staff/v1.4.4-b32`). Doing it needed one more change: `download.pdf` is now
+(`StudentService.downloadResult`; release records `student/v1.7.6-b29` and
+`staff/v1.4.6-b34`). Doing it needed one more change: `download.pdf` is now
 requested with `Accept: application/json, application/pdf`. Laravel renders
 errors as JSON only when JSON is the first accepted type; with
 `application/pdf` alone, a rejected PIN became a redirect that
