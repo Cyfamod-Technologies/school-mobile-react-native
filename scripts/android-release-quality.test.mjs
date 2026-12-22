@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import releaseQuality from "../plugins/with-android-release-quality.js";
 
-const { allowAdaptiveActivities, optimizeAppGradle, upgradeProjectGradle } =
-  releaseQuality;
+const {
+  addExpoRecordKeepRules,
+  allowAdaptiveActivities,
+  optimizeAppGradle,
+  upgradeProjectGradle,
+} = releaseQuality;
 
 test("removes both reported orientation locks without losing activity settings", () => {
   const manifest = {
@@ -68,4 +72,24 @@ test("enables optimization with an idempotent prebuild transform", () => {
   const pinned = upgradeProjectGradle(project);
   assert.match(pinned, /gradle:8\.13\.2/);
   assert.equal(upgradeProjectGradle(pinned), pinned);
+});
+
+test("keeps Expo Record annotations once, preserving existing rules", () => {
+  const template =
+    "# react-native-reanimated\n-keep class com.swmansion.reanimated.** { *; }\n";
+  const rules = addExpoRecordKeepRules(template);
+  assert.ok(rules.startsWith(template));
+  assert.match(
+    rules,
+    /^-keep class expo\.modules\.kotlin\.records\.\*\* \{ \*; \}$/m,
+  );
+  assert.equal(addExpoRecordKeepRules(rules), rules);
+  const extra = `${rules}# expo-build-properties rules\n`;
+  const reapplied = addExpoRecordKeepRules(extra);
+  assert.equal(reapplied.match(/expo\.modules\.kotlin\.records/g).length, 1);
+  assert.match(reapplied, /# expo-build-properties rules/);
+  assert.match(
+    addExpoRecordKeepRules("-dontwarn foo"),
+    /^-dontwarn foo\n# @generated/,
+  );
 });

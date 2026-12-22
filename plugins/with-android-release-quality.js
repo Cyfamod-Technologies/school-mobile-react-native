@@ -1,7 +1,10 @@
+const fs = require("node:fs");
+const path = require("node:path");
 const {
   AndroidConfig,
   withAndroidManifest,
   withAppBuildGradle,
+  withDangerousMod,
   withGradleProperties,
   withProjectBuildGradle,
 } = require("expo/config-plugins");
@@ -11,6 +14,40 @@ const {
 const ANDROID_GRADLE_PLUGIN_VERSION = "8.13.2";
 const SCANNER_ACTIVITY =
   "com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity";
+
+const PROGUARD_BLOCK_START =
+  "# @generated begin with-android-release-quality - expo record keep rules";
+const PROGUARD_BLOCK_END = "# @generated end with-android-release-quality";
+// With `proguard-android-optimize.txt`, R8 renames the `@Field` annotation in
+// expo-modules-core and strips its Kotlin metadata. Expo reads Record fields
+// (option objects such as SecureStoreOptions) through kotlin-reflect, so every
+// Record argument then fails with a NullPointerException ("The 3rd argument
+// cannot be cast to type ...SecureStoreOptions"). expo-modules-core's own
+// consumer rules keep the Record classes but not these annotations.
+const EXPO_RECORD_KEEP_RULES = [
+  "# Expo Record field annotations (@Field, @Required, validators) are read",
+  "# reflectively when converting JS objects to native option Records.",
+  "-keep class expo.modules.kotlin.records.** { *; }",
+];
+
+/** @param {string} contents @returns {string} */
+function addExpoRecordKeepRules(contents) {
+  const start = contents.indexOf(PROGUARD_BLOCK_START);
+  const end = contents.indexOf(PROGUARD_BLOCK_END);
+  let base = contents;
+  if (start !== -1 && end > start) {
+    base =
+      contents.slice(0, start) +
+      contents.slice(end + PROGUARD_BLOCK_END.length).replace(/^\n/, "");
+  }
+  const block = [
+    PROGUARD_BLOCK_START,
+    ...EXPO_RECORD_KEEP_RULES,
+    PROGUARD_BLOCK_END,
+  ].join("\n");
+  const separator = base === "" || base.endsWith("\n") ? "" : "\n";
+  return `${base}${separator}${block}\n`;
+}
 
 /** @param {string} contents @returns {string} */
 function optimizeAppGradle(contents) {
@@ -85,6 +122,19 @@ const withAndroidReleaseQuality = function (config) {
     mod.modResults.contents = optimizeAppGradle(mod.modResults.contents);
     return mod;
   });
+  config = withDangerousMod(config, [
+    "android",
+    async (mod) => {
+      const rulesFile = path.join(
+        mod.modRequest.platformProjectRoot,
+        "app",
+        "proguard-rules.pro",
+      );
+      const contents = await fs.promises.readFile(rulesFile, "utf8");
+      await fs.promises.writeFile(rulesFile, addExpoRecordKeepRules(contents));
+      return mod;
+    },
+  ]);
   return withGradleProperties(config, (mod) => {
     const properties = {
       "android.enableMinifyInReleaseBuilds": "true",
@@ -102,6 +152,7 @@ const withAndroidReleaseQuality = function (config) {
 };
 
 module.exports = withAndroidReleaseQuality;
+module.exports.addExpoRecordKeepRules = addExpoRecordKeepRules;
 module.exports.allowAdaptiveActivities = allowAdaptiveActivities;
 module.exports.optimizeAppGradle = optimizeAppGradle;
 module.exports.upgradeProjectGradle = upgradeProjectGradle;
